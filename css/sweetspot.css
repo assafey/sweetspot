@@ -64,7 +64,7 @@ input, textarea { user-select: text; }
 .stepper { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .sbtn { width: 48px; height: 48px; border-radius: 14px; background: var(--surface-3); color: var(--text); font-size: 24px; line-height: 1; flex-shrink: 0; }
 .sbtn.sm { width: 44px; height: 44px; font-size: 22px; border-radius: 12px; }
-.bigval { font-family: var(--mono); font-size: 38px; font-weight: 500; text-align: center; min-width: 0; flex: 1; overflow: hidden; white-space: nowrap; }
+.bigval { color: inherit; padding: 6px 0; border-radius: 12px; font-family: var(--mono); font-size: 38px; font-weight: 500; text-align: center; min-width: 0; flex: 1; overflow: hidden; white-space: nowrap; }
 .pill { height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line-2); color: var(--text-2); font-size: 13px; }
 .pill.on { background: var(--cream); border-color: var(--cream); color: var(--ink); }
 .btn { height: 52px; padding: 0 20px; border-radius: 14px; background: var(--surface-3); color: var(--text); font-size: 15px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
@@ -192,3 +192,4 @@ input[type=range] { width: 100%; accent-color: var(--cream); }
 
 .spin { width: 20px; height: 20px; border-radius: 50%; border: 2.5px solid var(--line-2); border-top-color: var(--cream); display: inline-block; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+button.bigval:active { background: var(--surface-2); }

@@ -49,21 +49,21 @@ export function renderSetup(el) {
         <div class="card">
           <div class="row label"><span>Grind</span></div>
           <div class="stepper"><button class="sbtn" data-nudge="grind" data-dir="-1" aria-label="Grind finer">−</button>
-            <div class="bigval">${esc(ctx.grinderSetting || '–')}</div>
+            <button class="bigval" data-open="grindDial" aria-label="Open the grind dial">${esc(ctx.grinderSetting || '–')}</button>
             <button class="sbtn" data-nudge="grind" data-dir="1" aria-label="Grind coarser">+</button></div>
           <div class="row" style="font-size:12px;color:var(--muted)"><span>finer</span><span>coarser</span></div>
         </div>
         <div class="card">
           <div class="row label"><span>Dose · g</span><span class="mono">in</span></div>
           <div class="stepper"><button class="sbtn" data-nudge="dose" data-dir="-1" aria-label="Less coffee">−</button>
-            <div class="bigval">${fx(dose)}</div>
+            <button class="bigval" data-open="doseDrum" aria-label="Open the dose drum">${fx(dose)}</button>
             <button class="sbtn" data-nudge="dose" data-dir="1" aria-label="More coffee">+</button></div>
           <button data-act="dose-scale" style="height:28px;color:var(--green);font-size:12px" data-live="dose-scale">Read from scale</button>
         </div>
         <div class="card">
           <div class="row label"><span>Target yield · g</span><span class="mono" style="color:var(--text)">${dose && yld ? '1:' + (yld / dose).toFixed(2) : yld === 0 ? 'off' : ''}</span></div>
           <div class="stepper"><button class="sbtn" data-nudge="yield" data-dir="-1" aria-label="Less yield">−</button>
-            <div class="bigval">${fx(yld)}</div>
+            <button class="bigval" data-open="yieldDrum" aria-label="Open the target yield drum">${fx(yld)}</button>
             <button class="sbtn" data-nudge="yield" data-dir="1" aria-label="More yield">+</button></div>
           <div class="ratios">${[2, 2.5, 3].map((r) => `<button class="pill" data-ratio="${r}">1:${r}</button>`).join('')}</div>
           ${yieldNote(yld)}
@@ -119,6 +119,7 @@ export function renderSetup(el) {
   }));
   const on = (act, fn) => { const b = el.querySelector(`[data-act="${act}"]`); b && b.addEventListener('click', fn); };
   on('add-coffee', () => openSheet('addCoffee'));
+  el.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => openSheet(b.dataset.open)));
   on('yield-reset', actions.resetYieldToProfile);
   on('add-slot', () => openSheet('pickProfile', { slot: state.quickProfiles.length }));
   on('all-profiles', () => openSheet('pickProfile', {}));

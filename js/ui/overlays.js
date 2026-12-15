@@ -5,6 +5,7 @@ import { actions, useDemo } from '../controller.js';
 import { gatewayAddress, api } from '../api.js';
 import { esc, fx, icon, clamp, round } from '../util.js';
 import { steamCurve } from '../steam.js';
+import { drawGrind, drawDrum, dragSurface, fmt } from './dials.js';
 import { update, updateAvailable, checkForUpdate, installUpdate, REPO } from '../updater.js';
 import { geminiKey, readBag, readLink, readText, toForm, testKey } from '../gemini.js';
 
@@ -79,6 +80,11 @@ export function openSheet(kind, opts = {}) {
   if (kind === 'scanCoffee') draft = { photos: opts.photos || [], busy: false, error: null };
   if (kind === 'aiProgress') draft = opts.job;
   if (kind === 'geminiKey') draft = { key: '' };
+  if (kind === 'grindDial' || kind === 'doseDrum' || kind === 'yieldDrum') {
+    const ctx = (state.workflow && state.workflow.context) || {};
+    const v = kind === 'grindDial' ? (parseFloat(ctx.grinderSetting) || 0) : kind === 'doseDrum' ? (ctx.targetDoseWeight || 18) : (ctx.targetYield || (ctx.targetDoseWeight || 18) * 2);
+    draft = { v: Math.round(v * 10) / 10, orig: Math.round(v * 10) / 10 };
+  }
   if (kind === 'geminiTest') draft = { results: {}, done: false };
   if (kind === 'pickProfile') draft = { q: '' };
   if (kind === 'settings') draft = {};
@@ -123,7 +129,7 @@ const RANGES = {
 function renderSheet() {
   const el = sheet();
   const { kind, opts } = current;
-  el.classList.toggle('wide', ['steam', 'addCoffee', 'editCoffee', 'scanCoffee'].includes(kind));
+  el.classList.toggle('wide', ['steam', 'addCoffee', 'editCoffee', 'scanCoffee', 'grindDial'].includes(kind));
   let html = '';
 
   if (kind === 'flush') {
@@ -267,6 +273,55 @@ function renderSheet() {
         </div>`;
   }
 
+  if (kind === 'grindDial') {
+    const d = +(draft.v - draft.orig).toFixed(1);
+    html = head('Grind', 'Slide the dial like on your grinder. Each mark is 0.1.')
+      + `<div style="display:flex;align-items:baseline;justify-content:center;gap:16px">
+          <span class="mono" data-dv style="font-size:88px;font-weight:500;line-height:1">${fmt(draft.v)}</span>
+          <span class="faint" data-dd style="font-size:14px">${d === 0 ? 'unchanged' : `was ${fmt(draft.orig)} · ${d > 0 ? '+' : ''}${d.toFixed(1)} ${d > 0 ? 'coarser' : 'finer'}`}</span></div>
+        <div style="display:flex;flex-direction:column;align-items:center">
+          <div data-dial style="position:relative;width:100%;height:150px;border-radius:18px;overflow:hidden;touch-action:none;cursor:grab;background:linear-gradient(90deg,#171413 0%,#221E1B 20%,#2E2825 50%,#221E1B 80%,#171413 100%);box-shadow:inset 0 1px 0 #3A332F,inset 0 -1px 0 #151211"></div>
+          <div style="width:4px;height:58px;background:var(--cream);border-radius:2px;margin-top:-2px"></div>
+          <div class="row faint" style="width:100%;margin-top:-22px;font-size:13px"><span>← coarser</span><span>finer →</span></div>
+        </div>
+        <div class="row">
+          <span style="display:flex;gap:10px">
+            <button class="btn" data-nudge-d="-0.1">− 0.1 finer</button><button class="btn" data-nudge-d="0.1">+ 0.1 coarser</button>
+            ${d !== 0 ? `<button class="btn" style="background:transparent;border:1px solid var(--line-2)" data-dial-reset>Back to ${fmt(draft.orig)}</button>` : ''}
+          </span>
+          <span style="display:flex;gap:10px"><button class="btn" data-x>Cancel</button><button class="btn primary" data-dial-done>Done</button></span>
+        </div>`;
+  }
+
+  if (kind === 'doseDrum' || kind === 'yieldDrum') {
+    const y = kind === 'yieldDrum';
+    const ctx = (state.workflow && state.workflow.context) || {};
+    const dose = ctx.targetDoseWeight || 18;
+    const prof = state.yieldFromProfile;
+    const info = y
+      ? (!prof ? `Ratio 1:${(draft.v / dose).toFixed(2)}` : Math.abs(draft.v - prof) < 0.05 ? 'From the profile · the shot stops here' : `Changed · profile says ${fmt(prof)} g · ratio 1:${(draft.v / dose).toFixed(2)}`)
+      : (state.scale.connected ? `Scale reads ${fmt(state.scale.weight)} g` : 'Scale not connected');
+    const chip = (label, val, color) => `<button class="pill" data-set-v="${val}" style="height:44px;${color ? `color:${color};border-color:${color}` : ''}${Math.abs(draft.v - val) < 0.05 ? ';background:var(--cream);color:var(--ink);border-color:var(--cream)' : ''}">${label}</button>`;
+    const chips = y
+      ? [2, 2.5, 3].map((r) => chip('1:' + r, Math.round(dose * r * 10) / 10)).join('') + (prof ? chip('Profile ' + fmt(prof), prof, 'var(--amber)') : '')
+      : (state.scale.connected && state.scale.weight > 1 ? chip('Use scale · ' + fmt(state.scale.weight) + ' g', Math.round(state.scale.weight * 10) / 10, 'var(--green)') : '') + chip('18.0', 18) + chip('20.0', 20);
+    html = `<div style="display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:28px;height:560px">
+        <div style="display:flex;flex-direction:column;gap:18px;min-width:0">
+          <div><h2>${y ? 'Target yield' : 'Dose'}</h2><div class="faint" style="font-size:13px;margin-top:4px">Slide the drum up or down. Each mark is 0.1 g.</div></div>
+          <div style="display:flex;align-items:baseline;gap:10px"><span class="mono" data-dv style="font-size:96px;font-weight:500;line-height:1">${fmt(draft.v)}</span><span class="faint" style="font-size:22px">g</span></div>
+          <div data-dd style="font-size:15px;color:${y && prof && Math.abs(draft.v - prof) >= 0.05 ? 'var(--amber)' : 'var(--muted)'}">${info}</div>
+          <div style="display:flex;gap:10px"><button class="btn" data-nudge-d="-0.1">− 0.1 g</button><button class="btn" data-nudge-d="0.1">+ 0.1 g</button></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">${chips}</div>
+          <div style="margin-top:auto;display:flex;gap:10px"><button class="btn primary" data-dial-done style="padding:0 34px">Done</button><button class="btn" data-x>Cancel</button></div>
+        </div>
+        <div style="position:relative">
+          <div data-dial style="position:absolute;inset:0;border-radius:20px;overflow:hidden;touch-action:none;cursor:grab;background:linear-gradient(180deg,#171413 0%,#221E1B 18%,#2E2825 50%,#221E1B 82%,#171413 100%);box-shadow:inset 1px 0 0 #3A332F,inset -1px 0 0 #151211"></div>
+          <div style="position:absolute;left:-6px;right:-6px;top:50%;height:52px;margin-top:-26px;border-top:2px solid var(--cream);border-bottom:2px solid var(--cream);background:rgba(242,232,220,.06);border-radius:4px;pointer-events:none"></div>
+          <div style="position:absolute;left:-18px;top:50%;margin-top:-10px;border-top:10px solid transparent;border-bottom:10px solid transparent;border-left:13px solid var(--cream);pointer-events:none"></div>
+        </div>
+      </div>`;
+  }
+
   if (kind === 'geminiTest') {
     const rows = [['reach', 'The tablet can reach Google'], ['key', 'Google accepts the key'], ['model', 'A Gemini model answers']];
     const r = draft.results;
@@ -329,12 +384,42 @@ function renderSheet() {
   el.innerHTML = html;
   bindSheet(el);
   if (kind === 'scanCoffee') attachCamera(el);
+  if (kind === 'grindDial' || kind === 'doseDrum' || kind === 'yieldDrum') mountDial(el, kind);
   if (kind === 'geminiTest' && !draft.started) {
     const d = draft;
     d.started = true;
     testKey((res) => { d.results[res.id] = res; if (draft === d) renderSheet(); })
       .finally(() => { d.done = true; if (draft === d) renderSheet(); });
   }
+}
+
+// ---------------- grind dial / dose & yield drums ----------------
+function mountDial(el, kind) {
+  const host = el.querySelector('[data-dial]');
+  const ctx = (state.workflow && state.workflow.context) || {};
+  const dose = ctx.targetDoseWeight || 18;
+  const drumOpts = kind === 'yieldDrum'
+    ? { ppu: 46, tag: (n) => '1:' + (n / dose).toFixed(1), marker: state.yieldFromProfile ? { value: state.yieldFromProfile, text: 'profile', color: '#F5A524' } : null }
+    : { ppu: 64, marker: state.scale.connected && state.scale.weight > 1 ? { value: Math.round(state.scale.weight * 10) / 10, text: 'scale', color: '#3DDC97' } : null };
+  const draw = () => (kind === 'grindDial' ? drawGrind(host, draft.v) : drawDrum(host, draft.v, drumOpts));
+  draw();
+  let from = draft.v, lastTenth = Math.round(draft.v * 10);
+  dragSurface(host, {
+    axis: kind === 'grindDial' ? 'x' : 'y',
+    onStart: () => { from = draft.v; },
+    onDelta: (px) => {
+      // drag right / down → higher numbers come under the pointer, like turning the dial
+      const ppu = kind === 'grindDial' ? 120 : drumOpts.ppu;
+      draft.v = Math.max(0, from + px / ppu);
+      const tenth = Math.round(draft.v * 10);
+      if (tenth !== lastTenth) { lastTenth = tenth; if (navigator.vibrate) navigator.vibrate(4); }
+      draw();
+      const shown = Math.round(draft.v * 10) / 10;
+      el.querySelector('[data-dv]').textContent = fmt(shown);
+    },
+  });
+  // settle on the nearest mark when released
+  host.addEventListener('pointerup', () => { draft.v = Math.round(draft.v * 10) / 10; renderSheet(); });
 }
 
 // ---------------- Gemini progress ----------------
@@ -512,6 +597,17 @@ function bindSheet(el) {
   if (aiB) aiB.addEventListener('click', () => { const j = draft; j.status = 'cancelled'; aiBack(j); });
   const aiR = el.querySelector('[data-ai-retry]');
   if (aiR) aiR.addEventListener('click', () => { const j = draft; runAi(j.kind, j.kind === 'bag' ? { photos: j.photos } : j.kind === 'link' ? { url: j.url, form: j.form } : { text: j.text, form: j.form }); });
+  el.querySelectorAll('[data-nudge-d]').forEach((b) => b.addEventListener('click', () => { draft.v = Math.max(0, Math.round((draft.v + +b.dataset.nudgeD) * 10) / 10); renderSheet(); }));
+  el.querySelectorAll('[data-set-v]').forEach((b) => b.addEventListener('click', () => { draft.v = +b.dataset.setV; renderSheet(); }));
+  const dreset = el.querySelector('[data-dial-reset]');
+  if (dreset) dreset.addEventListener('click', () => { draft.v = draft.orig; renderSheet(); });
+  const ddone = el.querySelector('[data-dial-done]');
+  if (ddone) ddone.addEventListener('click', () => {
+    if (kind === 'grindDial') actions.setGrind(draft.v);
+    if (kind === 'doseDrum') actions.setDose(draft.v);
+    if (kind === 'yieldDrum') actions.setYield(draft.v);
+    closeAll();
+  });
   const qi = el.querySelector('[data-q]');
   if (qi) qi.addEventListener('input', () => {
     draft.q = qi.value;
