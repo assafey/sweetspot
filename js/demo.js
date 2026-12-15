@@ -38,6 +38,7 @@ const PROFILES = [
 
 export function createDemo() {
   const listeners = { machine: new Set(), scale: new Set(), water: new Set(), app: new Set() };
+  const presence = { userPresenceEnabled: true, sleepTimeoutMinutes: 30, keepAwakeUntil: null, schedules: [{ id: 'w1', time: '07:00', daysOfWeek: [1, 2, 3, 4, 5], enabled: true, keepAwakeFor: 120 }] };
   const store = new Map([['quickProfiles', PROFILES.slice(0, 5).map((p) => p.id)]]);
   const beans = [
     { id: 'b1', name: 'Ethiopia Guji Hambela', roaster: 'Local roastery', processing: 'washed', roastLevel: 'light', roastDays: 12 },
@@ -151,6 +152,12 @@ export function createDemo() {
     getShot: (id) => ok(shots.find((s) => s.id === id)),
     deleteShot: (id) => { const i = shots.findIndex((s) => s.id === id); if (i >= 0) shots.splice(i, 1); return ok({}); },
     updateShot: (id, patch) => { const s = shots.find((x) => x.id === id); if (s) s.annotations = { ...s.annotations, ...(patch.annotations || {}) }; return ok(s); },
+    heartbeat: () => ok({ timeout: presence.userPresenceEnabled ? presence.sleepTimeoutMinutes * 60 : -1 }),
+    getPresence: () => ok({ ...presence, schedules: presence.schedules.map((x) => ({ ...x })) }),
+    setPresence: (p) => { Object.assign(presence, p); return ok(presence); },
+    addSchedule: (x) => { const s = { id: 'w' + Date.now(), enabled: true, daysOfWeek: [], ...x }; presence.schedules.push(s); return ok(s); },
+    updateSchedule: (id, p) => { const s = presence.schedules.find((y) => y.id === id); Object.assign(s, p); if (p.keepAwakeFor === 0) delete s.keepAwakeFor; return ok(s); },
+    deleteSchedule: (id) => { presence.schedules = presence.schedules.filter((y) => y.id !== id); return ok({}); },
     storeGet: (k) => ok(store.has(k) ? store.get(k) : null),
     storeSet: (k, v) => { store.set(k, v); return ok(v); },
     onMachine: (fn) => sub(listeners.machine, fn),

@@ -11,6 +11,15 @@ const STATE_TO_KIND = { flush: 'flush', hotWater: 'water', steam: 'steam', steam
 
 // ---------------- boot ----------------
 
+// Tell Decaid someone is using the tablet, so the machine's auto-sleep timer
+// restarts on every touch (at most once a minute).
+let lastBeat = 0;
+document.addEventListener('pointerdown', () => {
+  if (Date.now() - lastBeat < 60000 || !api.heartbeat) return;
+  lastBeat = Date.now();
+  api.heartbeat().catch(() => {});
+}, { capture: true, passive: true });
+
 export async function boot() {
   if (state.connection === 'demo') return; // user chose the demo while we were retrying
   const mode = await connect();

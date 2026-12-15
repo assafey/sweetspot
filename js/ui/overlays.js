@@ -3,7 +3,7 @@
 import { state, prefs, savePrefs } from '../store.js';
 import { actions, useDemo } from '../controller.js';
 import { gatewayAddress, api } from '../api.js';
-import { esc, fx, icon, clamp, round } from '../util.js';
+import { esc, fx, icon, clamp, round, toast } from '../util.js';
 import { steamCurve } from '../steam.js';
 import { drawGrind, drawDrum, dragSurface, fmt } from './dials.js';
 import { update, updateAvailable, checkForUpdate, installUpdate, REPO } from '../updater.js';
@@ -41,8 +41,8 @@ export function openDrawer() {
       <button class="ditem" disabled style="opacity:.5">Shot history<span class="faint" style="font-size:12px">next version</span></button>
     </div>
     ${state.connection === 'demo' ? '<div class="dgroup"><span class="h">DEMO</span><button class="ditem" data-demo-ghc>Press group head “start”<span class="faint">›</span></button></div>' : ''}
-    <div class="dgroup"><span class="h">SKIN</span>
-      <button class="ditem" data-sheet="settings">Sweetspot settings<span class="faint">›</span></button>
+    <div class="dgroup"><span class="h">SETTINGS</span>
+      <button class="ditem" data-sheet="settings">Settings<span class="faint">Machine · App ›</span></button>
     </div>
     <button class="btn" style="margin-top:auto" data-sleep>${icon.power}Sleep</button>`;
   d.hidden = false;
@@ -58,6 +58,21 @@ export function openDrawer() {
 
 let draft = {};
 let current = null;
+let settingsTab = 'machine';
+const machineCfg = { p: null, loading: false, error: '' };
+async function loadMachineCfg() {
+  machineCfg.loading = true; machineCfg.error = '';
+  try { const p = await api.getPresence(); machineCfg.p = { ...p, schedules: p.schedules || [] }; } catch (e) { machineCfg.error = e.message; }
+  machineCfg.loading = false;
+  if (current && current.kind === 'settings' && !sheet().hidden) renderSheet();
+}
+// change something on the machine, then re-read what Decaid saved
+async function machineDo(fn) {
+  try { await fn(); machineCfg.error = ''; } catch (e) { machineCfg.error = e.message; }
+  await loadMachineCfg();
+}
+const findSched = (id) => machineCfg.p.schedules.find((x) => x.id === id);
+const addMin = (t, d) => { const [h, m] = t.split(':').map(Number); const v = (h * 60 + m + d + 1440) % 1440; return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`; };
 
 export function openSheet(kind, opts = {}) {
   const wf = state.workflow || {};
@@ -87,7 +102,7 @@ export function openSheet(kind, opts = {}) {
   }
   if (kind === 'geminiTest') draft = { results: {}, done: false };
   if (kind === 'pickProfile') draft = { q: '' };
-  if (kind === 'settings') draft = {};
+  if (kind === 'settings') { draft = {}; if (opts && opts.tab) settingsTab = opts.tab; if (settingsTab === 'machine') loadMachineCfg(); }
   drawer().hidden = true;
   scrim().hidden = false;
   sheet().hidden = false;
@@ -129,7 +144,7 @@ const RANGES = {
 function renderSheet() {
   const el = sheet();
   const { kind, opts } = current;
-  el.classList.toggle('wide', ['steam', 'addCoffee', 'editCoffee', 'scanCoffee', 'grindDial'].includes(kind));
+  el.classList.toggle('wide', ['steam', 'addCoffee', 'editCoffee', 'scanCoffee', 'grindDial', 'settings'].includes(kind));
   let html = '';
 
   if (kind === 'flush') {
@@ -161,7 +176,7 @@ function renderSheet() {
           </div>
           ${over ? `<div class="warnbox"><span style="flex:1">The timer runs past your target. Milk would reach about ${Math.round(sim.endTemp)}°.</span><button class="btn primary" style="height:44px" data-fit="${sim.hitTime}">Set timer to ${sim.hitTime} s</button></div>` : ''}
           <div class="subcard" style="height:230px">${sim.svg(draft.duration)}</div>
-          <div class="faint" style="font-size:12px">Estimate only: assumes ${Math.round(prefs.steamEfficiency * 100)}% of the steam's heat reaches the milk. Measure a few pitchers and correct it in Sweetspot settings.</div>
+          <div class="faint" style="font-size:12px">Estimate only: assumes ${Math.round(prefs.steamEfficiency * 100)}% of the steam's heat reaches the milk. Measure a few pitchers and correct it in Settings → App.</div>
         </div>
         <div style="display:flex;flex-direction:column;gap:10px">
           ${rowStepper('flow', fx(draft.flow), 'Steam flow', 'ml/s of water to the heater')}
@@ -364,20 +379,57 @@ function renderSheet() {
     const row = (h, d, control) => `<div class="srow"><div><div class="h">${h}</div><div class="d">${d}</div></div>${control}</div>`;
     const num = (key, v, unit) => `<span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-pref="${key}" data-dir="-1" aria-label="Decrease">−</button><span class="mono" style="min-width:84px;text-align:center">${v}${unit}</span><button class="sbtn sm" data-pref="${key}" data-dir="1" aria-label="Increase">+</button></span>`;
     const tog = (key) => `<button class="toggle ${prefs[key] ? 'on' : ''}" data-tog="${key}" aria-label="${key}"></button>`;
-    html = head('Sweetspot settings', 'Stored on this tablet. Machine settings stay in Decaid.')
-      + `<div>
-        ${row('Minimum group temperature', 'Continue to brew stays locked below this', num('minGroupTemp', prefs.minGroupTemp, '°'))}
-        ${row('Minimum water in tank', 'Continue to brew stays locked below this', num('minTankMl', prefs.minTankMl, ' ml'))}
-        ${row('Require a connected scale', 'Continue to brew stays locked without one', tog('requireScale'))}
-        ${row('Tank level correction', `Machine reads ${state.tank.mm != null ? fx(state.tank.mm) + ' mm' : '–'} → ${state.tank.ml != null ? state.tank.ml + ' ml' : '–'}`, num('tankOffsetMm', prefs.tankOffsetMm, ' mm'))}
-        ${row('Milk estimate correction', 'Share of steam heat that reaches the milk', num('steamEfficiency', Math.round(prefs.steamEfficiency * 100), '%'))}
-        ${row('Gemini API key', geminiKey.get() ? `Set (${esc(geminiKey.masked())}) · used to read coffee bags, links and voice` : 'Not set · needed to read coffee bags, links and voice',
-          `<span style="display:flex;gap:8px">${geminiKey.get() ? '<button class="btn" data-go="geminiTest">Test</button>' : ''}<button class="btn" data-go="geminiKey">${geminiKey.get() ? 'Change' : 'Add key'}</button></span>`)}
-        ${row('Update automatically', 'Installs new versions when the machine is idle on the Coffee screen', tog('autoUpdate'))}
-        ${row(`Version ${update.current ? 'v' + update.current : ''}`, versionLine(), updateAvailable()
+    const group = (t) => `<div class="sgroup">${t}</div>`;
+    const tab = settingsTab;
+    const tabs = `<div class="tabs">${[['machine', 'Machine'], ['app', 'App']].map(([k, n]) => `<button class="tab ${tab === k ? 'on' : ''}" data-tab="${k}">${n}</button>`).join('')}</div>`;
+    let body = '';
+    if (tab === 'machine') {
+      const m = machineCfg;
+      if (m.loading && !m.p) body = '<div class="faint" style="padding:24px 0">Loading machine settings…</div>';
+      else if (m.error && !m.p) body = `<div style="padding:16px 0;color:var(--red)">Could not load machine settings: ${esc(m.error)} <button class="btn" data-mreload style="margin-left:10px">Try again</button></div>`;
+      else {
+        const p = m.p, on = p.userPresenceEnabled && p.sleepTimeoutMinutes > 0;
+        const awake = p.keepAwakeUntil && new Date(p.keepAwakeUntil) > new Date() ? ` · staying awake until ${new Date(p.keepAwakeUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '';
+        const DAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+        const sched = (x) => {
+          const days = x.daysOfWeek || [];
+          const hrs = x.keepAwakeFor ? x.keepAwakeFor / 60 : 0;
+          return `<div class="sched ${x.enabled ? '' : 'off'}">
+            <span style="display:flex;align-items:center;gap:6px"><button class="sbtn sm" data-st="${x.id}" data-d="-15" aria-label="Earlier">−</button><span class="mono" style="font-size:22px;min-width:76px;text-align:center">${esc(x.time)}</span><button class="sbtn sm" data-st="${x.id}" data-d="15" aria-label="Later">+</button></span>
+            <span style="display:flex;gap:4px">${DAYS.map((n, i) => `<button class="day ${!days.length || days.includes(i + 1) ? 'on' : ''}" data-sday="${x.id}" data-v="${i + 1}">${n}</button>`).join('')}</span>
+            <span style="display:flex;align-items:center;gap:6px"><span class="faint" style="font-size:12px">warm for</span><button class="sbtn sm" data-sk="${x.id}" data-d="-30" aria-label="Shorter">−</button><span class="mono" style="min-width:52px;text-align:center">${hrs ? fx(hrs) + ' h' : 'wake'}</span><button class="sbtn sm" data-sk="${x.id}" data-d="30" aria-label="Longer">+</button></span>
+            <span style="display:flex;align-items:center;gap:8px;margin-left:auto"><button class="toggle ${x.enabled ? 'on' : ''}" data-sen="${x.id}" aria-label="Schedule on or off"></button><button class="close" data-sdel="${x.id}" aria-label="Delete schedule">${icon.close}</button></span>
+          </div>`;
+        };
+        body = group('SLEEP')
+          + row('Sleep when idle', on ? `Goes to sleep after ${p.sleepTimeoutMinutes} min with no use${awake}` : 'Off · the machine stays warm until you tap Sleep', `<button class="toggle ${on ? 'on' : ''}" data-msleep aria-label="Sleep when idle"></button>`)
+          + (on ? row('Idle time before sleep', 'Any touch on this screen or use of the machine restarts it', `<span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-mto="-1" aria-label="Shorter">−</button><span class="mono" style="min-width:84px;text-align:center">${p.sleepTimeoutMinutes} min</span><button class="sbtn sm" data-mto="1" aria-label="Longer">+</button></span>`) : '')
+          + group('WAKE UP AND KEEP WARM')
+          + `<div class="faint" style="font-size:12px;margin:-4px 0 4px">The machine wakes at this time on the marked days and won't auto-sleep for the hours you set, so it's hot when you get to it.</div>`
+          + (p.schedules.length ? p.schedules.map(sched).join('') : '<div class="faint" style="font-size:13px;padding:8px 0">No schedules yet.</div>')
+          + `<div><button class="btn" data-sadd>+ Add a schedule</button></div>`
+          + group('WATER TANK')
+          + row('Tank level correction', `Machine reads ${state.tank.mm != null ? fx(state.tank.mm) + ' mm' : '–'} → ${state.tank.ml != null ? state.tank.ml + ' ml' : '–'}`, num('tankOffsetMm', prefs.tankOffsetMm, ' mm'))
+          + (m.error ? `<div style="color:var(--red);font-size:13px">${esc(m.error)}</div>` : '');
+      }
+    } else {
+      body = group('BREWING')
+        + row('Minimum group temperature', 'Continue to brew stays locked below this', num('minGroupTemp', prefs.minGroupTemp, '°'))
+        + row('Minimum water in tank', 'Continue to brew stays locked below this', num('minTankMl', prefs.minTankMl, ' ml'))
+        + row('Require a connected scale', 'Continue to brew stays locked without one', tog('requireScale'))
+        + row('Milk estimate correction', 'Share of steam heat that reaches the milk', num('steamEfficiency', Math.round(prefs.steamEfficiency * 100), '%'))
+        + group('COFFEE READING')
+        + row('Gemini API key', geminiKey.get() ? `Set (${esc(geminiKey.masked())}) · used to read coffee bags, links and voice` : 'Not set · needed to read coffee bags, links and voice',
+          `<span style="display:flex;gap:8px">${geminiKey.get() ? '<button class="btn" data-go="geminiTest">Test</button>' : ''}<button class="btn" data-go="geminiKey">${geminiKey.get() ? 'Change' : 'Add key'}</button></span>`)
+        + group('UPDATES')
+        + row('Update automatically', 'Installs new versions when the machine is idle on the Coffee screen', tog('autoUpdate'))
+        + row(`Version ${update.current ? 'v' + update.current : ''}`, versionLine(), updateAvailable()
           ? `<button class="btn primary" data-install>Install v${esc(update.latest)}</button>`
-          : `<button class="btn" data-check ${update.checking ? 'disabled' : ''}>${update.checking ? 'Checking…' : 'Check now'}</button>`)}
-      </div><div class="row"><span class="faint" style="font-size:12px">github.com/${REPO}</span><button class="btn primary" data-x>Done</button></div>`;
+          : `<button class="btn" data-check ${update.checking ? 'disabled' : ''}>${update.checking ? 'Checking…' : 'Check now'}</button>`);
+    }
+    html = head('Settings', tab === 'machine' ? 'Saved on the machine (Decaid), used by any screen or skin.' : 'Sweetspot’s own settings, stored on this tablet.')
+      + tabs + `<div>${body}</div>`
+      + `<div class="row"><span class="faint" style="font-size:12px">${tab === 'app' ? 'github.com/' + REPO : ''}</span><button class="btn primary" data-x>Done</button></div>`;
   }
 
   el.innerHTML = html;
@@ -657,10 +709,10 @@ function bindSheet(el) {
     const k = (draft.key || '').trim();
     if (!k) { el.querySelector('[data-f="key"]').focus(); return; }
     geminiKey.set(k);
-    if (opts.then) openSheet(opts.then); else openSheet('settings');
+    if (opts.then) openSheet(opts.then); else openSheet('settings', { tab: 'app' });
   });
   const keyRemove = el.querySelector('[data-key-remove]');
-  if (keyRemove) keyRemove.addEventListener('click', () => { geminiKey.set(''); openSheet('settings'); });
+  if (keyRemove) keyRemove.addEventListener('click', () => { geminiKey.set(''); openSheet('settings', { tab: 'app' }); });
   const del = el.querySelector('[data-confirm-delete]');
   if (del) del.addEventListener('click', async () => { closeAll(); await actions.deleteBean(opts.id); });
   const clear = el.querySelector('[data-clear]');
@@ -673,6 +725,49 @@ function bindSheet(el) {
     renderSheet();
   }));
   el.querySelectorAll('[data-tog]').forEach((b) => b.addEventListener('click', () => { savePrefs({ [b.dataset.tog]: !prefs[b.dataset.tog] }); renderSheet(); }));
+  el.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { settingsTab = b.dataset.tab; if (settingsTab === 'machine') loadMachineCfg(); renderSheet(); }));
+  const mre = el.querySelector('[data-mreload]');
+  if (mre) mre.addEventListener('click', () => { loadMachineCfg(); renderSheet(); });
+  const ms = el.querySelector('[data-msleep]');
+  if (ms) ms.addEventListener('click', () => {
+    const p = machineCfg.p, on = p.userPresenceEnabled && p.sleepTimeoutMinutes > 0;
+    machineDo(() => api.setPresence(on ? { userPresenceEnabled: false } : { userPresenceEnabled: true, sleepTimeoutMinutes: p.sleepTimeoutMinutes > 0 ? p.sleepTimeoutMinutes : 30 }));
+  });
+  const TO = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240];
+  el.querySelectorAll('[data-mto]').forEach((b) => b.addEventListener('click', () => {
+    const cur = machineCfg.p.sleepTimeoutMinutes, d = +b.dataset.mto;
+    const next = d > 0 ? (TO.find((v) => v > cur) || 240) : ([...TO].reverse().find((v) => v < cur) || 5);
+    machineCfg.p.sleepTimeoutMinutes = next; renderSheet();
+    machineDo(() => api.setPresence({ sleepTimeoutMinutes: next }));
+  }));
+  el.querySelectorAll('[data-st]').forEach((b) => b.addEventListener('click', () => {
+    const x = findSched(b.dataset.st); x.time = addMin(x.time, +b.dataset.d); renderSheet();
+    machineDo(() => api.updateSchedule(x.id, { time: x.time }));
+  }));
+  el.querySelectorAll('[data-sday]').forEach((b) => b.addEventListener('click', () => {
+    const x = findSched(b.dataset.sday), v = +b.dataset.v;
+    let days = x.daysOfWeek && x.daysOfWeek.length ? [...x.daysOfWeek] : [1, 2, 3, 4, 5, 6, 7];
+    days = days.includes(v) ? days.filter((d) => d !== v) : [...days, v].sort();
+    if (!days.length) return toast('Keep at least one day');
+    if (days.length === 7) days = []; // every day
+    x.daysOfWeek = days; renderSheet();
+    machineDo(() => api.updateSchedule(x.id, { daysOfWeek: days }));
+  }));
+  el.querySelectorAll('[data-sk]').forEach((b) => b.addEventListener('click', () => {
+    const x = findSched(b.dataset.sk); const v = clamp((x.keepAwakeFor || 0) + +b.dataset.d, 0, 720);
+    x.keepAwakeFor = v || undefined; renderSheet();
+    machineDo(() => api.updateSchedule(x.id, { keepAwakeFor: v || null }));
+  }));
+  el.querySelectorAll('[data-sen]').forEach((b) => b.addEventListener('click', () => {
+    const x = findSched(b.dataset.sen); x.enabled = !x.enabled; renderSheet();
+    machineDo(() => api.updateSchedule(x.id, { enabled: x.enabled }));
+  }));
+  el.querySelectorAll('[data-sdel]').forEach((b) => b.addEventListener('click', () => {
+    machineCfg.p.schedules = machineCfg.p.schedules.filter((x) => x.id !== b.dataset.sdel); renderSheet();
+    machineDo(() => api.deleteSchedule(b.dataset.sdel));
+  }));
+  const sadd = el.querySelector('[data-sadd]');
+  if (sadd) sadd.addEventListener('click', () => machineDo(() => api.addSchedule({ time: '07:00', daysOfWeek: [1, 2, 3, 4, 5], enabled: true, keepAwakeFor: 120 })));
   const check = el.querySelector('[data-check]');
   if (check) check.addEventListener('click', async () => { const p = checkForUpdate({ quiet: false }); renderSheet(); await p; if (current && current.kind === 'settings' && !sheet().hidden) renderSheet(); });
   const inst = el.querySelector('[data-install]');

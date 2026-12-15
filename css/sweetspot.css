@@ -193,3 +193,12 @@ input[type=range] { width: 100%; accent-color: var(--cream); }
 .spin { width: 20px; height: 20px; border-radius: 50%; border: 2.5px solid var(--line-2); border-top-color: var(--cream); display: inline-block; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 button.bigval:active { background: var(--surface-2); }
+.tabs { display: flex; gap: 6px; background: #151211; border-radius: 14px; padding: 4px; align-self: flex-start; }
+.tab { height: 40px; padding: 0 22px; border-radius: 10px; color: var(--muted); font-size: 15px; font-weight: 500; }
+.tab.on { background: var(--surface-3); color: var(--text); }
+.sgroup { font-size: 11px; letter-spacing: .12em; color: var(--muted); margin: 18px 0 6px; }
+.sgroup:first-child { margin-top: 2px; }
+.sched { display: flex; align-items: center; gap: 24px; flex-wrap: nowrap; padding: 10px 0; border-top: 1px solid var(--surface-3); }
+.sched.off > span:not(:last-child) { opacity: .45; }
+.day { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line-2); color: var(--muted); font-size: 12px; font-weight: 600; }
+.day.on { background: var(--cream); border-color: var(--cream); color: var(--ink); }

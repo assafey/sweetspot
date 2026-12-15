@@ -130,7 +130,7 @@ async function fail(res) {
 // photos: array of data URLs (image/jpeg)
 export async function readBag(photos, onStep = () => {}) {
   const key = geminiKey.get();
-  if (!key) throw new Error('Add your Gemini API key in Sweetspot settings first');
+  if (!key) throw new Error('Add your Gemini API key in Settings → App first');
   const body = {
     contents: [{
       role: 'user',
@@ -155,7 +155,7 @@ export async function readBag(photos, onStep = () => {}) {
 // voice typing): free text in any language → the same coffee fields.
 export async function readText(text, onStep = () => {}) {
   const key = geminiKey.get();
-  if (!key) throw new Error('Add your Gemini API key in Sweetspot settings first');
+  if (!key) throw new Error('Add your Gemini API key in Settings → App first');
   const body = {
     contents: [{ role: 'user', parts: [{ text: `Someone read the label of a coffee bag aloud (speech-to-text, may contain recognition mistakes, any language). Fill in the coffee's details from it.
 - Fix obvious speech-recognition errors in coffee terms (e.g. variety or region names) but do not invent facts.
@@ -178,7 +178,7 @@ What they said: ${JSON.stringify(text)}` }] }],
 const FIELDS = Object.keys(SCHEMA.properties).join(', ');
 export async function readLink(url, onStep = () => {}) {
   const key = geminiKey.get();
-  if (!key) throw new Error('Add your Gemini API key in Sweetspot settings first');
+  if (!key) throw new Error('Add your Gemini API key in Settings → App first');
   if (!/^https?:\/\/\S+\.\S+/.test(url)) throw new Error('That does not look like a web link');
   const body = {
     contents: [{ role: 'user', parts: [{ text: `Open this coffee roaster's product page and read the details of the coffee sold there: ${url}
