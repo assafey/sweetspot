@@ -6,6 +6,7 @@ Every shot follows one loop: **pick the coffee → brew → taste → adjust**.
 - **1 · Coffee**: choose the bag (with days off roast), grind, dose, target yield and one of up to six quick profiles. *Continue to brew* stays locked until the group head is at least 80°, the tank has at least 300 ml and the scale is connected (all adjustable).
 - **2 · Brew**: live pressure, water flow, cup flow (from the scale) and temperature, with the previous shot dashed underneath. Shots start from the group head.
 - **3 · Taste**: shot summary vs the previous shot, a rating, sour↔bitter balance, body and notes, plus a hint for the next shot. Saved to the shot in Decaid.
+- **Scan the bag**: in *Add a coffee*, hold the bag to the front camera, take up to 3 photos, and Gemini fills in name, roaster, roast date, origin, process, variety and more. Check and fix the fields, then save. Needs your own Gemini API key (Sweetspot settings); it stays on the tablet and goes only to Google.
 - **Header, always there**: Tare, Flush, Hot water, Steam. *Tap* runs it right where you are; *double-tap* opens its settings. Steam settings include an estimate of milk temperature over time.
 
 Design mockups: <https://claude.ai/artifact/5xK2mFa8tChBRV2iHYRid7>

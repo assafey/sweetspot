@@ -282,24 +282,25 @@ export const actions = {
     patchContext({ coffeeName: b.name, coffeeRoaster: b.roaster, beanBatchId: b.batch ? b.batch.id : undefined });
   },
 
-  async addBean({ name, roaster, roastDate, processing }) {
+  async addBean(form) {
     try {
-      const bean = await api.createBean({ name, roaster: roaster || 'Unknown', processing: processing || undefined });
-      if (roastDate) await api.createBatch(bean.id, { roastDate: new Date(roastDate).toISOString() });
+      const bean = await api.createBean(beanFields(form));
+      const batch = batchFields(form);
+      if (Object.keys(batch).length) await api.createBatch(bean.id, batch);
       await loadBeans();
       actions.selectBean(bean.id);
       toast('Coffee added');
     } catch (e) { toast('Could not add coffee: ' + e.message); }
   },
 
-  async editBean(id, { name, roaster, roastDate, processing }) {
+  async editBean(id, form) {
     const b = state.beans.find((x) => x.id === id);
     if (!b) return;
     try {
-      await api.updateBean(id, { name, roaster: roaster || 'Unknown', processing: processing || null });
-      const iso = roastDate ? new Date(roastDate).toISOString() : null;
-      if (b.batch && iso) await api.updateBatch(b.batch.id, { roastDate: iso });
-      else if (!b.batch && iso) await api.createBatch(id, { roastDate: iso });
+      await api.updateBean(id, beanFields(form, true));
+      const batch = batchFields(form);
+      if (b.batch && Object.keys(batch).length) await api.updateBatch(b.batch.id, batch);
+      else if (!b.batch && Object.keys(batch).length) await api.createBatch(id, batch);
       await loadBeans();
       if (state.selectedBeanId === id) actions.selectBean(id); // keep the machine's coffee name in step
       toast('Coffee updated');
@@ -400,6 +401,28 @@ export const actions = {
     actions.nextShot();
   },
 };
+
+// Coffee form → Decaid bean / batch. `clear` sends nulls so an edit can empty a field.
+const list = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
+function beanFields(f, clear = false) {
+  const v = (x) => (x && String(x).trim()) || (clear ? null : undefined);
+  const alt = String(f.altitude || '').match(/\d+/g);
+  return {
+    name: f.name.trim(),
+    roaster: (f.roaster || '').trim() || 'Unknown',
+    processing: v(f.processing), country: v(f.country), region: v(f.region), producer: v(f.producer), notes: v(f.notes),
+    variety: list(f.variety).length ? list(f.variety) : (clear ? [] : undefined),
+    altitude: alt ? alt.slice(0, 2).map(Number) : (clear ? [] : undefined),
+    decaf: f.decaf || undefined,
+  };
+}
+function batchFields(f) {
+  const out = {};
+  if (f.roastDate) out.roastDate = new Date(f.roastDate).toISOString();
+  if (f.roastLevel) out.roastLevel = f.roastLevel.trim();
+  if (+f.weight > 0) out.weight = +f.weight;
+  return out;
+}
 
 function ctxOf() { return (state.workflow && state.workflow.context) || {}; }
 

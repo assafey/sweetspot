@@ -6,12 +6,14 @@ import { gatewayAddress } from '../api.js';
 import { esc, fx, icon, clamp, round } from '../util.js';
 import { steamCurve } from '../steam.js';
 import { update, updateAvailable, checkForUpdate, installUpdate, REPO } from '../updater.js';
+import { geminiKey, readBag, toForm } from '../gemini.js';
 
 const scrim = () => document.getElementById('scrim');
 const sheet = () => document.getElementById('sheet');
 const drawer = () => document.getElementById('drawer');
 
 export function closeAll() {
+  stopCamera();
   scrim().hidden = true;
   sheet().hidden = true;
   drawer().hidden = true;
@@ -59,11 +61,20 @@ export function openSheet(kind, opts = {}) {
   if (kind === 'flush') draft = { flow: (wf.rinseData && wf.rinseData.flow) || 6, duration: (wf.rinseData && wf.rinseData.duration) || 10 };
   if (kind === 'water') draft = { targetTemperature: (wf.hotWaterData && wf.hotWaterData.targetTemperature) || 85, volume: (wf.hotWaterData && wf.hotWaterData.volume) || 120, flow: (wf.hotWaterData && wf.hotWaterData.flow) || 4 };
   if (kind === 'steam') draft = { flow: (wf.steamSettings && wf.steamSettings.flow) || 1.5, targetTemperature: (wf.steamSettings && wf.steamSettings.targetTemperature) || 150, duration: (wf.steamSettings && wf.steamSettings.duration) || 40, ...prefs.milk };
-  if (kind === 'addCoffee') draft = { name: '', roaster: '', roastDate: new Date().toISOString().slice(0, 10), processing: '' };
+  if (kind === 'addCoffee') draft = opts.prefill || { ...EMPTY_COFFEE, roastDate: new Date().toISOString().slice(0, 10) };
   if (kind === 'editCoffee' || kind === 'beanMenu' || kind === 'deleteCoffee') {
     const b = state.beans.find((x) => x.id === opts.id) || {};
-    draft = { name: b.name || '', roaster: b.roaster === 'Unknown' ? '' : (b.roaster || ''), roastDate: b.batch && b.batch.roastDate ? b.batch.roastDate.slice(0, 10) : '', processing: b.processing || '' };
+    const bt = b.batch || {};
+    draft = {
+      ...EMPTY_COFFEE,
+      name: b.name || '', roaster: b.roaster === 'Unknown' ? '' : (b.roaster || ''),
+      roastDate: bt.roastDate ? bt.roastDate.slice(0, 10) : '', roastLevel: bt.roastLevel || '', weight: bt.weight ? String(bt.weight) : '',
+      processing: b.processing || '', country: b.country || '', region: b.region || '', producer: b.producer || '',
+      variety: (b.variety || []).join(', '), altitude: (b.altitude || []).join('-'), notes: b.notes || '', decaf: !!b.decaf,
+    };
   }
+  if (kind === 'scanCoffee') draft = { photos: [], busy: false, error: null };
+  if (kind === 'geminiKey') draft = { key: '' };
   if (kind === 'pickProfile') draft = { q: '' };
   if (kind === 'settings') draft = {};
   drawer().hidden = true;
@@ -107,7 +118,7 @@ const RANGES = {
 function renderSheet() {
   const el = sheet();
   const { kind, opts } = current;
-  el.classList.toggle('wide', kind === 'steam');
+  el.classList.toggle('wide', ['steam', 'addCoffee', 'editCoffee', 'scanCoffee'].includes(kind));
   let html = '';
 
   if (kind === 'flush') {
@@ -169,13 +180,53 @@ function renderSheet() {
   }
 
   if (kind === 'addCoffee' || kind === 'editCoffee') {
-    html = head(kind === 'addCoffee' ? 'Add a coffee' : 'Edit coffee', 'The roast date lets Sweetspot show how many days the coffee is off roast.')
-      + `<div class="grid2">
-        <label style="display:flex;flex-direction:column;gap:6px"><span class="label">Name</span><input class="input" data-f="name" placeholder="Ethiopia Guji" value="${esc(draft.name)}"></label>
-        <label style="display:flex;flex-direction:column;gap:6px"><span class="label">Roaster</span><input class="input" data-f="roaster" placeholder="Roastery" value="${esc(draft.roaster)}"></label>
-        <label style="display:flex;flex-direction:column;gap:6px"><span class="label">Roast date</span><input class="input" type="date" data-f="roastDate" value="${esc(draft.roastDate)}"></label>
-        <label style="display:flex;flex-direction:column;gap:6px"><span class="label">Process (optional)</span><input class="input" data-f="processing" placeholder="washed, natural…" value="${esc(draft.processing)}"></label>
+    const unsure = new Set(draft.unsure || []);
+    const field = (f, label, ph = '', type = 'text') => `
+      <label style="display:flex;flex-direction:column;gap:6px;min-width:0"><span class="label">${label}${unsure.has(f) ? ' <span style="color:var(--amber)">· check</span>' : ''}</span>
+        <input class="input" type="${type}" data-f="${f}" placeholder="${ph}" value="${esc(draft[f])}" ${unsure.has(f) ? 'style="border-color:var(--amber)"' : ''}></label>`;
+    const scanned = kind === 'addCoffee' && opts.prefill;
+    const sub = scanned ? 'Filled in from your photos. Check the details, fix anything that is wrong, then add it.' : 'The roast date lets Sweetspot show how many days the coffee is off roast.';
+    html = head(kind === 'addCoffee' ? 'Add a coffee' : 'Edit coffee', sub)
+      + (kind === 'addCoffee' ? `<button class="btn ${scanned ? '' : 'primary'}" data-go-scan style="align-self:flex-start;height:46px">${icon.camera}${scanned ? 'Scan again' : 'Scan the bag'}</button>` : '')
+      + `<div class="grid3">
+        ${field('name', 'Name', 'Guji Hambela')}${field('roaster', 'Roaster', 'Roastery')}${field('roastDate', 'Roast date', '', 'date')}
+        ${field('country', 'Country', 'Ethiopia')}${field('region', 'Region', 'Guji')}${field('producer', 'Producer / farm')}
+        ${field('processing', 'Process', 'washed, natural…')}${field('variety', 'Variety', 'Heirloom, SL28')}${field('roastLevel', 'Roast level', 'light, medium…')}
+        ${field('altitude', 'Altitude (m)', '1900-2100')}${field('weight', 'Bag weight (g)', '250', 'number')}${field('notes', 'Tasting notes', 'peach, jasmine')}
       </div>` + foot('', kind === 'addCoffee' ? 'Add coffee' : 'Save');
+  }
+
+  if (kind === 'scanCoffee') {
+    const n = draft.photos.length;
+    html = head('Scan the bag', 'Hold the bag up to the front camera. Take up to 3 photos: front, back and the label with the roast date.')
+      + `<div style="display:grid;grid-template-columns:minmax(0,1fr) 180px;gap:16px">
+        <div class="subcard" style="padding:0;overflow:hidden;position:relative;height:425px;background:#000">
+          <video data-cam autoplay playsinline muted style="width:100%;height:100%;object-fit:cover;transform:scaleX(-1)"></video>
+          <div data-cam-msg class="faint" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;font-size:14px">Starting the camera…</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:10px;justify-content:space-between">
+          ${[0, 1, 2].map((i) => draft.photos[i]
+            ? `<div style="position:relative;aspect-ratio:4/3;border-radius:12px;overflow:hidden"><img src="${draft.photos[i]}" alt="Photo ${i + 1}" style="width:100%;height:100%;object-fit:cover"><button class="close" data-del="${i}" aria-label="Remove photo ${i + 1}" style="position:absolute;top:6px;right:6px;width:36px;height:36px">${icon.close}</button></div>`
+            : `<div style="aspect-ratio:4/3;border-radius:12px;border:1px dashed var(--line-2);display:flex;align-items:center;justify-content:center;color:var(--faint);font-size:13px">Photo ${i + 1}</div>`).join('')}
+        </div>
+      </div>
+      ${draft.error ? `<div class="warnbox">${esc(draft.error)}</div>` : ''}
+      <div class="row">
+        <button class="btn" data-manual>Type it in instead</button>
+        <span style="display:flex;gap:10px">
+          <button class="btn" data-snap ${n >= 3 || draft.busy ? 'disabled style="opacity:.4"' : ''}>${icon.camera}Take photo ${n < 3 ? n + 1 : ''}</button>
+          <button class="btn primary" data-read ${!n || draft.busy ? 'disabled style="opacity:.5"' : ''}>${draft.busy ? 'Reading the bag…' : `Read ${n > 1 ? n + ' photos' : 'photo'}`}</button>
+        </span>
+      </div>`;
+  }
+
+  if (kind === 'geminiKey') {
+    html = head('Gemini API key', 'Used only to read coffee bags from photos. It stays on this tablet and goes only to Google.')
+      + `<label style="display:flex;flex-direction:column;gap:6px"><span class="label">Key ${geminiKey.get() ? '· current ' + esc(geminiKey.masked()) : ''}</span>
+          <input class="input" type="password" autocomplete="off" data-f="key" placeholder="Paste your key"></label>
+        <div class="faint" style="font-size:13px;line-height:1.5">Create a key at aistudio.google.com → Get API key. Each scan sends the photos to Google's Gemini API, which may cost a little depending on your plan.</div>
+        <div class="row">${geminiKey.get() ? '<button class="btn" data-key-remove>Remove key</button>' : '<span></span>'}
+          <span style="display:flex;gap:10px"><button class="btn" data-x>Cancel</button><button class="btn primary" data-key-save>Save key</button></span></div>`;
   }
 
   if (kind === 'pickProfile') {
@@ -202,6 +253,7 @@ function renderSheet() {
         ${row('Require a connected scale', 'Continue to brew stays locked without one', tog('requireScale'))}
         ${row('Tank level correction', `Machine reads ${state.tank.mm != null ? fx(state.tank.mm) + ' mm' : '–'} → ${state.tank.ml != null ? state.tank.ml + ' ml' : '–'}`, num('tankOffsetMm', prefs.tankOffsetMm, ' mm'))}
         ${row('Milk estimate correction', 'Share of steam heat that reaches the milk', num('steamEfficiency', Math.round(prefs.steamEfficiency * 100), '%'))}
+        ${row('Gemini API key', geminiKey.get() ? `Set (${esc(geminiKey.masked())}) · used to scan coffee bags` : 'Not set · needed to scan coffee bags', `<button class="btn" data-go="geminiKey">${geminiKey.get() ? 'Change' : 'Add key'}</button>`)}
         ${row('Update automatically', 'Installs new versions when the machine is idle on the Coffee screen', tog('autoUpdate'))}
         ${row(`Version ${update.current ? 'v' + update.current : ''}`, versionLine(), updateAvailable()
           ? `<button class="btn primary" data-install>Install v${esc(update.latest)}</button>`
@@ -212,6 +264,45 @@ function renderSheet() {
 
   el.innerHTML = html;
   bindSheet(el);
+  if (kind === 'scanCoffee') attachCamera(el);
+}
+
+// ---------------- camera (bag scan) ----------------
+const EMPTY_COFFEE = { name: '', roaster: '', roastDate: '', processing: '', country: '', region: '', producer: '', variety: '', roastLevel: '', altitude: '', notes: '', weight: '', decaf: false };
+let stream = null;
+
+async function attachCamera(el) {
+  const video = el.querySelector('[data-cam]'), msg = el.querySelector('[data-cam-msg]');
+  try {
+    if (!stream) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('This screen has no camera access');
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
+    }
+    if (!current || current.kind !== 'scanCoffee') { stopCamera(); return; } // sheet closed meanwhile
+    video.srcObject = stream;
+    msg.hidden = true;
+  } catch (e) {
+    msg.hidden = false;
+    msg.textContent = e.name === 'NotAllowedError'
+      ? 'Camera access was refused. In Decaid, open the skin selector, choose Sweetspot and set Live camera access to Allow (or Ask).'
+      : 'Could not start the camera: ' + e.message;
+  }
+}
+
+function stopCamera() {
+  if (stream) stream.getTracks().forEach((t) => t.stop());
+  stream = null;
+}
+
+// A frame from the live video, at most 1600 px wide, as JPEG.
+function snapshot(video) {
+  const w = video.videoWidth, h = video.videoHeight;
+  if (!w) return null;
+  const s = Math.min(1, 1600 / w);
+  const c = document.createElement('canvas');
+  c.width = Math.round(w * s); c.height = Math.round(h * s);
+  c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.85);
 }
 
 function versionLine() {
@@ -251,6 +342,41 @@ function bindSheet(el) {
     n.setSelectionRange(n.value.length, n.value.length);
   });
   el.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => openSheet(b.dataset.go, opts)));
+  // bag scan
+  const goScan = el.querySelector('[data-go-scan]');
+  if (goScan) goScan.addEventListener('click', () => (geminiKey.get() ? openSheet('scanCoffee') : openSheet('geminiKey', { then: 'scanCoffee' })));
+  const snap = el.querySelector('[data-snap]');
+  if (snap) snap.addEventListener('click', () => {
+    const img = snapshot(el.querySelector('[data-cam]'));
+    if (!img) return;
+    draft.photos.push(img);
+    draft.error = null;
+    renderSheet();
+  });
+  el.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => { draft.photos.splice(+b.dataset.del, 1); renderSheet(); }));
+  const manual = el.querySelector('[data-manual]');
+  if (manual) manual.addEventListener('click', () => { stopCamera(); openSheet('addCoffee'); });
+  const read = el.querySelector('[data-read]');
+  if (read) read.addEventListener('click', async () => {
+    draft.busy = true; draft.error = null; renderSheet();
+    try {
+      const result = await readBag(draft.photos);
+      stopCamera();
+      openSheet('addCoffee', { prefill: toForm(result) });
+    } catch (e) {
+      if (current && current.kind === 'scanCoffee') { draft.busy = false; draft.error = e.message; renderSheet(); }
+    }
+  });
+  // Gemini key
+  const keySave = el.querySelector('[data-key-save]');
+  if (keySave) keySave.addEventListener('click', () => {
+    const k = (draft.key || '').trim();
+    if (!k) { el.querySelector('[data-f="key"]').focus(); return; }
+    geminiKey.set(k);
+    if (opts.then) openSheet(opts.then); else openSheet('settings');
+  });
+  const keyRemove = el.querySelector('[data-key-remove]');
+  if (keyRemove) keyRemove.addEventListener('click', () => { geminiKey.set(''); openSheet('settings'); });
   const del = el.querySelector('[data-confirm-delete]');
   if (del) del.addEventListener('click', async () => { closeAll(); await actions.deleteBean(opts.id); });
   const clear = el.querySelector('[data-clear]');
@@ -280,7 +406,7 @@ function bindSheet(el) {
     }
     if (kind === 'addCoffee' || kind === 'editCoffee') {
       if (!draft.name.trim()) { el.querySelector('[data-f="name"]').focus(); return; }
-      const data = { name: draft.name.trim(), roaster: draft.roaster.trim(), roastDate: draft.roastDate, processing: draft.processing.trim() };
+      const data = { ...draft };
       if (kind === 'addCoffee') await actions.addBean(data);
       else await actions.editBean(opts.id, data);
     }
