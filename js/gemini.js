@@ -46,16 +46,29 @@ Read what is printed and fill in the fields. Rules:
 - If the bag is in Hebrew or another language, still read it.
 - List in "unsure" any field you guessed or could not read clearly.`;
 
+const TIMEOUT_MS = 75000;
+
 async function call(model, key, body) {
-  return fetch(`${API}/models/${encodeURIComponent(model)}:generateContent`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-    body: JSON.stringify(body),
-  });
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  try {
+    return await fetch(`${API}/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify(body),
+      signal: ctrl.signal,
+    });
+  } catch (e) {
+    if (e.name === 'AbortError') throw new Error(`Gemini did not answer within ${TIMEOUT_MS / 1000} s. Try again, or with fewer photos.`);
+    throw new Error("Could not reach Google's Gemini service. Check the tablet's internet connection.");
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function newestFlash(key) {
-  const res = await fetch(`${API}/models?pageSize=200`, { headers: { 'x-goog-api-key': key } });
+  const res = await fetch(`${API}/models?pageSize=200`, { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(15000) }).catch(() => null);
+  if (!res) return null;
   if (!res.ok) return null;
   const { models = [] } = await res.json();
   const ok = models
@@ -82,9 +95,7 @@ export async function readBag(photos) {
   };
 
   let model = resolvedModel || DEFAULT_MODEL;
-  let res;
-  try { res = await call(model, key, body); }
-  catch { throw new Error("Could not reach Google's Gemini service. Check the tablet's internet connection."); }
+  let res = await call(model, key, body);
   if (res.status === 404) {
     const alt = await newestFlash(key);
     if (alt) { model = alt; res = await call(model, key, body); }
@@ -97,6 +108,7 @@ export async function readBag(photos) {
     throw new Error(msg);
   }
   resolvedModel = model;
+  console.info('[sweetspot] bag read by', model);
   const data = await res.json();
   const text = (((data.candidates || [])[0] || {}).content || {}).parts?.map((p) => p.text || '').join('') || '';
   if (!text) throw new Error('Gemini could not read the bag. Try clearer photos.');

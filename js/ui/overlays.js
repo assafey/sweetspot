@@ -218,7 +218,9 @@ function renderSheet() {
         <button class="btn" data-manual>Type it in instead</button>
         <span style="display:flex;gap:10px">
           <button class="btn" data-snap ${n >= 3 || draft.busy ? 'disabled style="opacity:.4"' : ''}>${icon.camera}Take photo ${n < 3 ? n + 1 : ''}</button>
-          <button class="btn primary" data-read ${!n || draft.busy ? 'disabled style="opacity:.5"' : ''}>${draft.busy ? 'Reading the bag…' : `Read ${n > 1 ? n + ' photos' : 'photo'}`}</button>
+          ${draft.busy
+            ? '<button class="btn" data-cancel-read>Cancel</button><button class="btn primary" disabled data-reading>Reading the bag… 0 s</button>'
+            : `<button class="btn primary" data-read ${!n ? 'disabled style="opacity:.5"' : ''}>Read ${n > 1 ? n + ' photos' : 'photo'}</button>`}
         </span>
       </div>`;
   }
@@ -297,11 +299,11 @@ function stopCamera() {
   stream = null;
 }
 
-// A frame from the live video, at most 1600 px wide, as JPEG.
+// A frame from the live video, at most 1280 px wide, as JPEG.
 function snapshot(video) {
   const w = video.videoWidth, h = video.videoHeight;
   if (!w) return null;
-  const s = Math.min(1, 1600 / w);
+  const s = Math.min(1, 1280 / w);
   const c = document.createElement('canvas');
   c.width = Math.round(w * s); c.height = Math.round(h * s);
   c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
@@ -361,15 +363,26 @@ function bindSheet(el) {
   if (manual) manual.addEventListener('click', () => { stopCamera(); openSheet('addCoffee'); });
   const read = el.querySelector('[data-read]');
   if (read) read.addEventListener('click', async () => {
-    draft.busy = true; draft.error = null; renderSheet();
+    const job = {};
+    draft.busy = job; draft.error = null; renderSheet();
+    const started = Date.now();
+    const tick = setInterval(() => {
+      const b = sheet().querySelector('[data-reading]');
+      if (b) b.textContent = `Reading the bag… ${Math.round((Date.now() - started) / 1000)} s`;
+    }, 1000);
     try {
       const result = await readBag(draft.photos);
+      if (draft.busy !== job) return; // cancelled
       stopCamera();
       openSheet('addCoffee', { prefill: toForm(result) });
     } catch (e) {
-      if (current && current.kind === 'scanCoffee') { draft.busy = false; draft.error = e.message; renderSheet(); }
+      if (current && current.kind === 'scanCoffee' && draft.busy === job) { draft.busy = false; draft.error = e.message; renderSheet(); }
+    } finally {
+      clearInterval(tick);
     }
   });
+  const cancelRead = el.querySelector('[data-cancel-read]');
+  if (cancelRead) cancelRead.addEventListener('click', () => { draft.busy = false; renderSheet(); });
   // Gemini key
   const keySave = el.querySelector('[data-key-save]');
   if (keySave) keySave.addEventListener('click', () => {
