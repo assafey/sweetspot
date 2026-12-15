@@ -31,12 +31,6 @@ export function openDrawer() {
     <div class="row"><div><div style="font-size:18px;font-weight:600">Sweetspot</div>
       <div class="mono faint" style="font-size:12px">${state.connection === 'demo' ? 'demo machine' : esc(gatewayAddress)}</div></div>
       <button class="close" data-x aria-label="Close menu">${icon.close}</button></div>
-    <div class="dgroup"><span class="h">SETUP · ALSO DOUBLE-TAP IN THE HEADER</span>
-      <div class="tiles3">
-        <button data-sheet="steam">${icon.steam}Steam</button>
-        <button data-sheet="water">${icon.water}Hot water</button>
-        <button data-sheet="flush">${icon.flush}Flush</button>
-      </div></div>
     <div class="dgroup"><span class="h">BREWING</span>
       <button class="ditem" data-sheet="pickProfile">Profiles<span class="faint">›</span></button>
       <button class="ditem" data-sheet="addCoffee">Add a coffee<span class="faint">›</span></button>
