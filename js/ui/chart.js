@@ -61,7 +61,7 @@ export function drawChart(host, { series, ghost, lines, minSeconds = 30, marker,
 // Small preview of a profile's goals for the setup screen.
 export function profilePreview(profile, w = 200, h = 92) {
   const steps = (profile && profile.steps) || [];
-  if (!steps.length) return `<svg width="${w}" height="${h}" aria-hidden="true"></svg>`;
+  if (!steps.length) return `<svg width="100%" viewBox="0 0 ${w} ${h}" aria-hidden="true"></svg>`;
   const total = steps.reduce((a, s) => a + (+s.seconds || 10), 0) || 1;
   const X = (t) => 8 + (t / total) * (w - 16);
   const Y = (v) => h - 8 - (Math.min(10, +v || 0) / 10) * (h - 16);
@@ -76,7 +76,7 @@ export function profilePreview(profile, w = 200, h = 92) {
     if (isP) p += seg; else f += seg;
     t += sec; prev = v;
   }
-  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="Profile preview" style="background:#151211;border-radius:12px">
-    <path d="${p}" stroke="#3ddc97" stroke-width="2.5" fill="none" stroke-dasharray="5 4"/>
-    <path d="${f}" stroke="#4c9bff" stroke-width="2.5" fill="none" stroke-dasharray="5 4"/></svg>`;
+  return `<svg width="100%" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Profile preview" style="display:block;background:#151211;border-radius:12px;max-height:${h}px">
+    <path d="${p}" stroke="#3ddc97" stroke-width="2.5" fill="none" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>
+    <path d="${f}" stroke="#4c9bff" stroke-width="2.5" fill="none" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/></svg>`;
 }

@@ -17,7 +17,7 @@ export function mountHeader(el) {
     <button class="hbtn" data-id="flush" title="Tap to flush · double-tap for settings">${icon.flush}<span>Flush</span></button>
     <button class="hbtn" data-id="water" title="Tap to pour · double-tap for settings">${icon.water}<span>Hot water</span></button>
     <button class="hbtn" data-id="steam" title="Tap to steam · double-tap for settings">${icon.steam}<span>Steam</span></button>
-    <nav class="steps" aria-label="Shot steps">${STEPS.map(([k, l]) => `<button data-view="${k}">${l}</button>`).join('')}</nav>
+    <nav class="steps" aria-label="Shot steps">${STEPS.map(([k, l]) => `<span data-view="${k}">${l}</span>`).join('')}</nav>
     <div class="chips">
       <div class="chip" data-chip="group">Group <span class="v"></span><i class="dot"></i></div>
       <div class="chip" data-chip="water">Water <span class="v"></span><i class="dot"></i></div>
@@ -33,7 +33,6 @@ export function mountHeader(el) {
   for (const kind of ['flush', 'water', 'steam']) {
     gestures(q(kind), { tap: () => actions.toggle(kind), doubleTap: () => openSheet(kind) });
   }
-  el.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => actions.go(b.dataset.view)));
 }
 
 export function updateHeader(el) {
@@ -45,7 +44,9 @@ export function updateHeader(el) {
     b.classList.toggle('running', running);
     b.querySelector('span').textContent = running ? RUN_LABEL[kind] : NAME[kind];
   }
+  // steps are a progress indicator only; you move with the buttons on each screen
   el.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === state.view));
+  el.querySelector('.steps').setAttribute('aria-label', `Step ${STEPS.findIndex(([k]) => k === state.view) + 1} of 3`);
 
   const chip = (k, value, cls) => {
     const c = el.querySelector(`[data-chip="${k}"]`);

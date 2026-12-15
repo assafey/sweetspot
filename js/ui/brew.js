@@ -18,8 +18,10 @@ export function renderBrew(el) {
   el.innerHTML = `
   <div class="brew">
     <aside class="side">
+      <button class="btn" data-act="back" data-live="back" style="height:48px;justify-content:flex-start;gap:10px;flex-shrink:0">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Back to coffee</button>
       <div class="card" style="display:flex;flex-direction:column;gap:12px">
-        <div class="row"><span class="label">This shot</span><button class="pill" data-act="edit">Edit</button></div>
+        <span class="label">This shot</span>
         <div style="font-size:18px;font-weight:600;line-height:1.25">${esc(ctx.coffeeName || 'No coffee selected')}</div>
         <div class="kv">
           <div><div class="k">Grind</div><div class="v">${esc(ctx.grinderSetting || '–')}</div></div>
@@ -35,7 +37,7 @@ export function renderBrew(el) {
       </div>
       <div class="card row" style="padding:16px 18px">
         <div><div style="font-size:15px;font-weight:500">Stop at weight</div><div class="mono faint" style="font-size:12px">${ctx.targetYield ? fx(ctx.targetYield) + ' g' : 'off'}</div></div>
-        <button class="toggle ${ctx.targetYield ? 'on' : ''}" data-act="saw" aria-label="Stop at weight"></button>
+        <span class="mono" style="font-size:13px;color:${ctx.targetYield ? 'var(--green)' : 'var(--faint)'}">${ctx.targetYield ? 'on' : 'off'}</span>
       </div>
       <div class="readybox" data-live="readybox"><div class="t"></div><div class="s"></div></div>
     </aside>
@@ -62,14 +64,9 @@ export function renderBrew(el) {
     </section>
   </div>`;
 
-  el.querySelector('[data-act="edit"]').addEventListener('click', () => actions.go('setup'));
+  el.querySelector('[data-act="back"]').addEventListener('click', actions.backToCoffee);
   el.querySelectorAll('[data-line]').forEach((b) => b.addEventListener('click', () => savePrefs({ lines: { ...prefs.lines, [b.dataset.line]: !prefs.lines[b.dataset.line] } })));
   el.querySelector('[data-act="ghost"]').addEventListener('click', () => savePrefs({ showGhost: !prefs.showGhost }));
-  el.querySelector('[data-act="saw"]').addEventListener('click', () => {
-    const ctx2 = (state.workflow && state.workflow.context) || {};
-    // 0 turns stop-at-weight off in Decaid; turning it back on restores 2× dose.
-    actions.setRatio(ctx2.targetYield ? 0 : 2);
-  });
   const sim = el.querySelector('[data-act="sim"]');
   if (sim) sim.addEventListener('click', () => api.simulateShot && api.simulateShot());
   patchBrew(el);
@@ -87,6 +84,8 @@ export function patchBrew(el) {
   set('weight', state.scale.connected ? `${fx(last && last.weight != null ? last.weight : state.scale.weight)}<small>${yieldTarget ? ' /' + fx(yieldTarget) : ' g'}</small>` : '–');
   set('temp', `${fx(m.mixTemp)}<small> °C</small>`);
 
+  const back = el.querySelector('[data-live="back"]');
+  if (back) back.disabled = !!shot, back.style.opacity = shot ? '.4' : ''; // not while a shot is running
   const box = el.querySelector('[data-live="readybox"]');
   if (box) {
     const r = readiness();

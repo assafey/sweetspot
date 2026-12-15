@@ -68,7 +68,7 @@ export function renderTaste(el) {
       <div class="tip">${icon.bulb}<div><div class="t">${tipT}</div><div class="s">${esc(tipS)}</div></div></div>
       <div style="margin-top:auto;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px">
         <button class="btn primary" style="height:56px;font-size:17px" data-act="save">Save · next shot</button>
-        <button class="btn" style="height:56px" data-act="skip">Skip</button>
+        <button class="btn" style="height:56px" data-act="skip" title="Go to the next shot without rating this one">Skip rating</button>
       </div>
     </aside>
   </div>`;
@@ -83,7 +83,7 @@ export function renderTaste(el) {
   }));
   el.querySelector('textarea').addEventListener('input', (e) => { t.notes = e.target.value; });
   el.querySelector('[data-act="save"]').addEventListener('click', actions.saveTaste);
-  el.querySelector('[data-act="skip"]').addEventListener('click', () => actions.go('setup'));
+  el.querySelector('[data-act="skip"]').addEventListener('click', actions.nextShot);
   drawTasteChart(el);
 }
 

@@ -20,6 +20,19 @@ const view = document.getElementById('view');
 const banner = document.getElementById('banner');
 let shown = { name: null, key: null };
 
+// The layout is designed at 1280×800. Scale it to fit whatever screen the
+// tablet gives us (Decaid shows the skin at its real CSS size, which on many
+// tablets is a little smaller), keeping proportions and filling any spare room.
+const DESIGN_W = 1280, DESIGN_H = 800;
+function fitToScreen() {
+  const s = Math.min(innerWidth / DESIGN_W, innerHeight / DESIGN_H, 1.6);
+  document.body.style.zoom = s;
+  const app = document.getElementById('app');
+  app.style.width = Math.floor(innerWidth / s) + 'px';
+  app.style.height = Math.floor(innerHeight / s) + 'px';
+}
+fitToScreen();
+
 mountHeader(header);
 initOverlays();
 
@@ -55,6 +68,6 @@ function renderBanner() {
 
 subscribe(render);
 // charts depend on container size
-addEventListener('resize', () => { shown.key = null; emit(); });
+addEventListener('resize', () => { fitToScreen(); shown.key = null; emit(); });
 emit();
 boot();

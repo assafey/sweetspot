@@ -10,13 +10,13 @@ let query = '';
 
 export function setupKey() {
   const ctx = (state.workflow && state.workflow.context) || {};
-  return JSON.stringify([state.beans.map((b) => [b.id, b.ageDays]), state.selectedBeanId, query, ctx.grinderSetting, ctx.targetDoseWeight, ctx.targetYield,
+  return JSON.stringify([state.beans.map((b) => [b.id, b.ageDays]), state.selectedBeanId, state.selectedProfileId, query, ctx.grinderSetting, ctx.targetDoseWeight, ctx.targetYield,
     state.workflow && state.workflow.profile && state.workflow.profile.title, state.quickProfiles, state.profiles.length]);
 }
 
 export function renderSetup(el) {
   const ctx = (state.workflow && state.workflow.context) || {};
-  const profileTitle = state.workflow && state.workflow.profile ? state.workflow.profile.title : '–';
+  const chosen = state.profiles.find((p) => p.id === state.selectedProfileId);
   const q = query.trim().toLowerCase();
   const beans = state.beans.filter((b) => !q || `${b.name} ${b.roaster}`.toLowerCase().includes(q));
   const dose = ctx.targetDoseWeight, yld = ctx.targetYield;
@@ -71,22 +71,23 @@ export function renderSetup(el) {
 
       <div class="card quick">
         <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:10px">
-          <div class="row"><span class="label">Quick profiles · ${quick.length} of 6 · long-press a slot to change it</span>
+          <div class="row"><span class="label">Quick profiles · ${quick.length} of 6 · double-tap a slot to change it</span>
             <button class="pill" data-act="all-profiles">All profiles</button></div>
           <div class="quick-grid">
-            ${quick.map((p, i) => `<button class="qslot ${p.profile.title === profileTitle ? 'on' : ''}" data-slot="${i}" data-pid="${esc(p.id)}"><span>${esc(p.profile.title)}</span><span class="k">${i + 1}</span></button>`).join('')}
+            ${quick.map((p, i) => `<button class="qslot ${p.id === state.selectedProfileId ? 'on' : ''}" data-slot="${i}" data-pid="${esc(p.id)}"><span>${esc(p.profile.title)}</span><span class="k">${i + 1}</span></button>`).join('')}
             ${quick.length < 6 ? `<button class="qslot add" data-act="add-slot"><span>+ Add profile</span><span class="k">${quick.length + 1}</span></button>` : ''}
           </div>
         </div>
-        <div style="width:200px;flex-shrink:0;display:flex;flex-direction:column;gap:6px">
-          <div style="font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(profileTitle)}</div>
-          ${profilePreview(state.workflow && state.workflow.profile)}
+        <div style="width:200px;flex-shrink:0;min-width:0;display:flex;flex-direction:column;gap:6px">
+          <div style="font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:${chosen ? 'var(--text)' : 'var(--faint)'}">${chosen ? esc(chosen.profile.title) : 'Choose a profile'}</div>
+          ${chosen ? profilePreview(chosen.profile) : '<div style="height:92px;border-radius:12px;border:1px dashed var(--line-2)"></div>'}
         </div>
       </div>
 
       <div class="ready-row">
         <div class="card readiness">
-          <div class="label">Ready to brew when all three are green</div>
+          <div class="label">Ready to brew when everything is green</div>
+          <div class="rline" data-live="r-pick"><span>This shot</span><span class="faint" style="font-size:13px"></span><span class="rval"></span></div>
           <div class="rline" data-live="r-group"><span>Group head</span><span class="bar"><i></i></span><span class="rval"></span></div>
           <div class="rline" data-live="r-tank"><span>Water tank</span><span class="bar"><i></i></span><span class="rval"></span></div>
           <div class="rline" data-live="r-scale"><span>Scale</span><span class="faint" style="font-size:13px"></span><span class="rval"></span></div>
@@ -102,11 +103,17 @@ export function renderSetup(el) {
 
   const input = el.querySelector('.search');
   input.addEventListener('input', () => { query = input.value; renderSetup(el); const i = el.querySelector('.search'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); });
-  el.querySelectorAll('[data-bean]').forEach((b) => b.addEventListener('click', () => actions.selectBean(b.dataset.bean)));
+  // tap = choose this coffee for the shot; long-press = edit or delete
+  el.querySelectorAll('[data-bean]').forEach((b) => gestures(b, {
+    tap: () => actions.selectBean(b.dataset.bean),
+    longPress: () => openSheet('beanMenu', { id: b.dataset.bean }),
+  }));
   el.querySelectorAll('[data-nudge]').forEach((b) => b.addEventListener('click', () => actions.nudge(b.dataset.nudge, +b.dataset.dir)));
   el.querySelectorAll('[data-ratio]').forEach((b) => b.addEventListener('click', () => actions.setRatio(+b.dataset.ratio)));
+  // tap = use this profile; double-tap or long-press = put a different profile in this slot
   el.querySelectorAll('[data-slot]').forEach((b) => gestures(b, {
     tap: () => actions.selectProfile(b.dataset.pid),
+    doubleTap: () => openSheet('pickProfile', { slot: +b.dataset.slot }),
     longPress: () => openSheet('pickProfile', { slot: +b.dataset.slot }),
   }));
   const on = (act, fn) => { const b = el.querySelector(`[data-act="${act}"]`); b && b.addEventListener('click', fn); };
@@ -114,7 +121,7 @@ export function renderSetup(el) {
   on('add-slot', () => openSheet('pickProfile', { slot: state.quickProfiles.length }));
   on('all-profiles', () => openSheet('pickProfile', {}));
   on('dose-scale', actions.doseFromScale);
-  on('continue', () => readiness().ok && actions.go('brew'));
+  on('continue', actions.continueToBrew);
   patchSetup(el);
 }
 
@@ -132,6 +139,9 @@ export function patchSetup(el) {
   };
   row('r-group', (g / target) * 100, !g ? '' : g < prefs.minGroupTemp ? 'bad' : g < target - 0.5 ? 'warn' : 'ok',
     !g ? '–' : g >= target - 0.5 ? `${fx(g)}° ready` : `${fx(g)}° → ${fx(target, 0)}°`);
+  const missing = [!state.selectedBeanId && 'coffee', !state.selectedProfileId && 'profile'].filter(Boolean);
+  row('r-pick', 0, missing.length ? 'bad' : 'ok', missing.length ? 'choose' : 'chosen',
+    missing.length ? `Choose ${missing.join(' and ')}` : 'coffee and profile');
   const ml = state.tank.ml;
   row('r-tank', ml == null ? 0 : (ml / 1500) * 100, ml == null ? '' : ml < prefs.minTankMl ? 'bad' : 'ok', ml == null ? '–' : `${ml} ml`);
   row('r-scale', 0, state.scale.connected ? 'ok' : 'bad', state.scale.connected ? `${fx(state.scale.weight)} g` : 'off',

@@ -17,10 +17,12 @@ export const state = {
   beans: [],                  // [{ id, name, roaster, processing, batch, ageDays }]
   profiles: [],               // [{ id, profile }]
   quickProfiles: [],          // profile ids, max 6
-  selectedBeanId: null,
+  selectedBeanId: null,       // chosen for this shot (reset after every shot)
+  selectedProfileId: null,    // chosen for this shot (reset after every shot)
   shot: null,                 // live shot recording { startedAt, samples: [] }
   lastShot: null,             // finished shot for the Taste screen
   previousShot: null,         // ghost overlay (samples)
+  ghc: null,                  // machine has a group head controller (from /machine/info)
   running: null,              // 'steam' | 'water' | 'flush' while one of those runs
 };
 
@@ -52,7 +54,6 @@ const defaults = {
   requireScale: true,
   showGhost: true,
   lines: { pressure: true, waterFlow: true, cupFlow: true, temp: true },
-  autoTaste: true,       // jump to Taste when a shot ends
   tankOffsetMm: 0,       // added to the machine's reading before mm→ml lookup
   steamEfficiency: 0.45, // share of steam heat that reaches the milk (estimate)
   milk: { ml: 250, startC: 4, targetC: 60 },

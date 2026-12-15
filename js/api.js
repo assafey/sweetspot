@@ -71,6 +71,9 @@ const live = {
   listBatches: (beanId) => request('GET', `/api/v1/beans/${encodeURIComponent(beanId)}/batches?includeArchived=false`),
   createBean: (bean) => request('POST', '/api/v1/beans', bean),
   createBatch: (beanId, batch) => request('POST', `/api/v1/beans/${encodeURIComponent(beanId)}/batches`, batch),
+  updateBean: (id, patch) => request('PUT', `/api/v1/beans/${encodeURIComponent(id)}`, patch),
+  updateBatch: (id, patch) => request('PUT', `/api/v1/bean-batches/${encodeURIComponent(id)}`, patch),
+  deleteBean: (id) => request('DELETE', `/api/v1/beans/${encodeURIComponent(id)}`), // also deletes its batches
   // profiles
   listProfiles: () => request('GET', '/api/v1/profiles?visibility=visible'),
   // shots

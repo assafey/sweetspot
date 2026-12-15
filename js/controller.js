@@ -24,6 +24,7 @@ export async function boot() {
   subscribeStreams();
   await Promise.allSettled([loadWorkflow(), loadBeans(), loadProfiles(), loadQuickProfiles(), loadPreviousShot()]);
   api.waterLevels().then(onWater).catch(() => {});
+  loadMachineInfo();
   startUpdater();
 }
 
@@ -48,6 +49,10 @@ function subscribeStreams() {
 
 // ---------------- data ----------------
 
+async function loadMachineInfo() {
+  try { const info = await api.machineInfo(); state.ghc = !!(info && info.GHC); emit(); } catch { /* unknown */ }
+}
+
 async function loadWorkflow() {
   state.workflow = await api.getWorkflow();
   emit();
@@ -65,9 +70,8 @@ export async function loadBeans() {
     return { ...b, batch, ageDays: daysSince(batch && batch.roastDate) };
   }));
   state.beans = withBatch;
-  const ctx = (state.workflow && state.workflow.context) || {};
-  const current = withBatch.find((b) => (ctx.beanBatchId && b.batch && b.batch.id === ctx.beanBatchId) || (b.name === ctx.coffeeName && b.roaster === ctx.coffeeRoaster));
-  state.selectedBeanId = current ? current.id : state.selectedBeanId;
+  // nothing is pre-selected: every shot starts with choosing the coffee
+  if (state.selectedBeanId && !withBatch.some((b) => b.id === state.selectedBeanId)) state.selectedBeanId = null;
   emit();
 }
 
@@ -191,7 +195,7 @@ function finishShot() {
   const prev = state.previousShot;
   state.lastShot = { ...finished, previous: prev };
   state.taste = { rating: 0, balance: 0, body: 2, notes: '' };
-  if (prefs.autoTaste) state.view = 'taste';
+  state.view = 'taste'; // the flow always goes Brew → Taste
   // Decaid stores the shot itself; find its id so tasting notes can be attached.
   setTimeout(async () => {
     try {
@@ -226,8 +230,19 @@ export function metrics(samples, ctx = {}) {
 
 // ---------------- actions ----------------
 
+// The flow is strictly Coffee → Brew → Taste → (next shot) Coffee.
 export const actions = {
-  go(view) { set({ view }); },
+  continueToBrew() {
+    if (state.view === 'setup' && readiness().ok) set({ view: 'brew' });
+  },
+  // Brew → back to Coffee is allowed only before the shot starts.
+  backToCoffee() {
+    if (state.view === 'brew' && !state.shot) set({ view: 'setup' });
+  },
+  // Leaving Taste starts a new shot: coffee and profile must be chosen again.
+  nextShot() {
+    set({ view: 'setup', selectedBeanId: null, selectedProfileId: null });
+  },
 
   async tare() {
     try { await api.tare(); toast('Scale tared'); }
@@ -235,11 +250,23 @@ export const actions = {
   },
 
   // Single tap on Flush / Hot water / Steam: start it, or stop it if running.
+  // A DE1 with a group head controller (GHC) only starts these from the group
+  // head; the tablet can stop them but not start them.
   async toggle(kind) {
     const target = KIND_TO_STATE[kind];
+    const running = state.machine.state === target || (kind === 'steam' && state.machine.state === 'steamRinse');
     try {
-      if (state.machine.state === target || (kind === 'steam' && state.machine.state === 'steamRinse')) await api.requestState('idle');
-      else await api.requestState(target);
+      if (running) { await api.requestState('idle'); return; }
+      const before = state.machine.state;
+      await api.requestState(target);
+      // If the machine did not change state, it was not allowed to start from here.
+      setTimeout(() => {
+        if (state.machine.state === before && state.machine.state !== target) {
+          toast(state.ghc
+            ? `Start ${kind === 'water' ? 'hot water' : kind} from the group head. With a group head controller the tablet can stop it but not start it.`
+            : `The machine did not start ${kind === 'water' ? 'hot water' : kind} (it is ${state.machine.state}).`, 6000);
+        }
+      }, 1500);
     } catch (e) { toast('Machine refused: ' + e.message); }
   },
 
@@ -263,6 +290,29 @@ export const actions = {
       actions.selectBean(bean.id);
       toast('Coffee added');
     } catch (e) { toast('Could not add coffee: ' + e.message); }
+  },
+
+  async editBean(id, { name, roaster, roastDate, processing }) {
+    const b = state.beans.find((x) => x.id === id);
+    if (!b) return;
+    try {
+      await api.updateBean(id, { name, roaster: roaster || 'Unknown', processing: processing || null });
+      const iso = roastDate ? new Date(roastDate).toISOString() : null;
+      if (b.batch && iso) await api.updateBatch(b.batch.id, { roastDate: iso });
+      else if (!b.batch && iso) await api.createBatch(id, { roastDate: iso });
+      await loadBeans();
+      if (state.selectedBeanId === id) actions.selectBean(id); // keep the machine's coffee name in step
+      toast('Coffee updated');
+    } catch (e) { toast('Could not update the coffee: ' + e.message); }
+  },
+
+  async deleteBean(id) {
+    try {
+      await api.deleteBean(id);
+      if (state.selectedBeanId === id) state.selectedBeanId = null;
+      await loadBeans();
+      toast('Coffee deleted');
+    } catch (e) { toast('Could not delete the coffee: ' + e.message); }
   },
 
   nudge(field, dir) {
@@ -291,6 +341,7 @@ export const actions = {
   async selectProfile(id) {
     const p = state.profiles.find((x) => x.id === id);
     if (!p) return;
+    state.selectedProfileId = id;
     state.workflow = { ...(state.workflow || {}), profile: p.profile };
     emit();
     try { state.workflow = await api.updateWorkflow({ profile: p.profile }); emit(); }
@@ -332,9 +383,9 @@ export const actions = {
         toast('Shot saved');
       } catch (e) { toast('Could not save notes: ' + e.message); }
     } else {
-      toast('Saved locally – the machine has not stored this shot yet');
+      toast('The machine has not stored this shot yet, so the notes were not saved');
     }
-    set({ view: 'setup' });
+    actions.nextShot();
   },
 };
 
@@ -364,6 +415,8 @@ async function saveWorkflow(patch, okMsg) {
 // Readiness check for "Continue to brew".
 export function readiness() {
   const reasons = [];
+  if (!state.selectedBeanId) reasons.push('choose a coffee');
+  if (!state.selectedProfileId) reasons.push('choose a profile');
   const g = state.machine.groupTemp, tank = state.tank.ml;
   if (!(g >= prefs.minGroupTemp)) reasons.push(`group head below ${prefs.minGroupTemp}°`);
   if (tank != null && tank < prefs.minTankMl) reasons.push(`water below ${prefs.minTankMl} ml`);

@@ -66,6 +66,11 @@ export function openSheet(kind, opts = {}) {
   if (kind === 'water') draft = { targetTemperature: (wf.hotWaterData && wf.hotWaterData.targetTemperature) || 85, volume: (wf.hotWaterData && wf.hotWaterData.volume) || 120, flow: (wf.hotWaterData && wf.hotWaterData.flow) || 4 };
   if (kind === 'steam') draft = { flow: (wf.steamSettings && wf.steamSettings.flow) || 1.5, targetTemperature: (wf.steamSettings && wf.steamSettings.targetTemperature) || 150, duration: (wf.steamSettings && wf.steamSettings.duration) || 40, ...prefs.milk };
   if (kind === 'addCoffee') draft = { name: '', roaster: '', roastDate: new Date().toISOString().slice(0, 10), processing: '' };
+  if (kind === 'editCoffee' || kind === 'beanMenu' || kind === 'deleteCoffee') {
+    const b = state.beans.find((x) => x.id === opts.id) || {};
+    draft = { name: b.name || '', roaster: b.roaster === 'Unknown' ? '' : (b.roaster || ''), roastDate: b.batch && b.batch.roastDate ? b.batch.roastDate.slice(0, 10) : '', processing: b.processing || '' };
+  }
+  if (kind === 'pickProfile') draft = { q: '' };
   if (kind === 'settings') draft = {};
   drawer().hidden = true;
   scrim().hidden = false;
@@ -156,22 +161,39 @@ function renderSheet() {
       </div>` + foot(`adds ≈${Math.round(draft.flow * Math.min(draft.duration || 60, sim.hitTime || 60))} g water to the milk`);
   }
 
-  if (kind === 'addCoffee') {
-    html = head('Add a coffee', 'The roast date lets Sweetspot show how many days the coffee is off roast.')
+  if (kind === 'beanMenu') {
+    html = head(esc(draft.name), esc([draft.roaster, draft.roastDate && 'roasted ' + draft.roastDate].filter(Boolean).join(' · ')))
+      + `<div class="list" style="max-height:none">
+        <button data-go="editCoffee"><span>Edit coffee</span><span class="faint">›</span></button>
+        <button data-go="deleteCoffee" style="color:var(--coral)"><span>Delete coffee</span><span class="faint">›</span></button>
+      </div>`;
+  }
+
+  if (kind === 'deleteCoffee') {
+    html = head(`Delete ${esc(draft.name)}?`, 'This removes the coffee and its roast dates from the machine and cannot be undone. Shots already pulled with it keep their record.')
+      + `<div class="row" style="justify-content:flex-end;gap:10px"><button class="btn" data-x>Cancel</button><button class="btn" style="background:var(--coral);color:var(--ink);font-weight:600" data-confirm-delete>Delete</button></div>`;
+  }
+
+  if (kind === 'addCoffee' || kind === 'editCoffee') {
+    html = head(kind === 'addCoffee' ? 'Add a coffee' : 'Edit coffee', 'The roast date lets Sweetspot show how many days the coffee is off roast.')
       + `<div class="grid2">
         <label style="display:flex;flex-direction:column;gap:6px"><span class="label">Name</span><input class="input" data-f="name" placeholder="Ethiopia Guji" value="${esc(draft.name)}"></label>
         <label style="display:flex;flex-direction:column;gap:6px"><span class="label">Roaster</span><input class="input" data-f="roaster" placeholder="Roastery" value="${esc(draft.roaster)}"></label>
         <label style="display:flex;flex-direction:column;gap:6px"><span class="label">Roast date</span><input class="input" type="date" data-f="roastDate" value="${esc(draft.roastDate)}"></label>
         <label style="display:flex;flex-direction:column;gap:6px"><span class="label">Process (optional)</span><input class="input" data-f="processing" placeholder="washed, natural…" value="${esc(draft.processing)}"></label>
-      </div>` + foot('', 'Add coffee');
+      </div>` + foot('', kind === 'addCoffee' ? 'Add coffee' : 'Save');
   }
 
   if (kind === 'pickProfile') {
     const slot = opts.slot;
-    const title = slot == null ? 'Profiles' : `Quick slot ${slot + 1}`;
-    const curTitle = state.workflow && state.workflow.profile && state.workflow.profile.title;
-    html = head(title, slot == null ? 'Tap a profile to use it for the next shot.' : 'Pick the profile for this slot.')
-      + `<div class="list">${state.profiles.map((p) => `<button data-pick="${esc(p.id)}" class="${p.profile.title === curTitle ? 'on' : ''}"><span>${esc(p.profile.title)}</span><span class="faint" style="font-size:12px">${esc(p.profile.author || '')}</span></button>`).join('') || '<div class="empty">No profiles found on the machine.</div>'}</div>
+    const title = slot == null ? 'All profiles' : `Quick slot ${slot + 1}`;
+    const q = draft.q.trim().toLowerCase();
+    const list = state.profiles.filter((p) => !q || `${p.profile.title} ${p.profile.author || ''}`.toLowerCase().includes(q));
+    html = head(title, slot == null ? 'Tap a profile to use it for this shot.' : 'Pick the profile for this slot. It is also used for this shot.')
+      + `<label class="row" style="padding:0 14px;height:48px;border-radius:12px;justify-content:flex-start;gap:10px;color:var(--muted);background:#151211;border:1px solid var(--line-2)">
+          ${icon.search}<input data-q placeholder="Search ${state.profiles.length} profiles" aria-label="Search profiles" value="${esc(draft.q)}" style="flex:1;border:0;background:transparent;outline:none;color:var(--text);font-size:15px;height:44px"></label>
+      <div class="list">${list.map((p) => `<button data-pick="${esc(p.id)}" class="${p.id === state.selectedProfileId ? 'on' : ''}"><span>${esc(p.profile.title)}</span><span class="faint" style="font-size:12px">${esc(p.profile.author || '')}</span></button>`).join('')
+        || `<div class="empty">${q ? 'No profile matches your search.' : 'No profiles found on the machine.'}</div>`}</div>
       ${slot != null && slot < state.quickProfiles.length ? '<div class="row"><button class="btn" data-clear>Remove from quick slots</button><button class="btn" data-x>Cancel</button></div>' : ''}`;
   }
 
@@ -184,7 +206,6 @@ function renderSheet() {
         ${row('Minimum group temperature', 'Continue to brew stays locked below this', num('minGroupTemp', prefs.minGroupTemp, '°'))}
         ${row('Minimum water in tank', 'Continue to brew stays locked below this', num('minTankMl', prefs.minTankMl, ' ml'))}
         ${row('Require a connected scale', 'Continue to brew stays locked without one', tog('requireScale'))}
-        ${row('Go to Taste after a shot', 'Opens step 3 when the shot ends', tog('autoTaste'))}
         ${row('Tank level correction', `Machine reads ${state.tank.mm != null ? fx(state.tank.mm) + ' mm' : '–'} → ${state.tank.ml != null ? state.tank.ml + ' ml' : '–'}`, num('tankOffsetMm', prefs.tankOffsetMm, ' mm'))}
         ${row('Milk estimate correction', 'Share of steam heat that reaches the milk', num('steamEfficiency', Math.round(prefs.steamEfficiency * 100), '%'))}
         ${row('Update automatically', 'Installs new versions when the machine is idle on the Coffee screen', tog('autoUpdate'))}
@@ -227,6 +248,17 @@ function bindSheet(el) {
     actions.selectProfile(b.dataset.pick);
     closeAll();
   }));
+  const qi = el.querySelector('[data-q]');
+  if (qi) qi.addEventListener('input', () => {
+    draft.q = qi.value;
+    renderSheet();
+    const n = sheet().querySelector('[data-q]');
+    n.focus();
+    n.setSelectionRange(n.value.length, n.value.length);
+  });
+  el.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => openSheet(b.dataset.go, opts)));
+  const del = el.querySelector('[data-confirm-delete]');
+  if (del) del.addEventListener('click', async () => { closeAll(); await actions.deleteBean(opts.id); });
   const clear = el.querySelector('[data-clear]');
   if (clear) clear.addEventListener('click', () => { actions.setQuickSlot(opts.slot, null); closeAll(); });
   el.querySelectorAll('[data-pref]').forEach((b) => b.addEventListener('click', () => {
@@ -252,9 +284,11 @@ function bindSheet(el) {
       savePrefs({ milk: { ml: draft.ml, startC: draft.startC, targetC: draft.targetC } });
       await actions.saveSteam({ targetTemperature: draft.targetTemperature, duration: draft.duration, flow: draft.flow });
     }
-    if (kind === 'addCoffee') {
+    if (kind === 'addCoffee' || kind === 'editCoffee') {
       if (!draft.name.trim()) { el.querySelector('[data-f="name"]').focus(); return; }
-      await actions.addBean({ name: draft.name.trim(), roaster: draft.roaster.trim(), roastDate: draft.roastDate, processing: draft.processing.trim() });
+      const data = { name: draft.name.trim(), roaster: draft.roaster.trim(), roastDate: draft.roastDate, processing: draft.processing.trim() };
+      if (kind === 'addCoffee') await actions.addBean(data);
+      else await actions.editBean(opts.id, data);
     }
     closeAll();
   });
