@@ -7,8 +7,10 @@ import { gestures, icon, fx } from '../util.js';
 import { openDrawer, openSheet } from './overlays.js';
 
 const STEPS = [['setup', '1 · Coffee'], ['brew', '2 · Brew'], ['taste', '3 · Taste']];
-const RUN_LABEL = { water: 'Stop water', steam: 'Stop steam' };
+const RUN_LABEL = { flush: 'Stop flush', water: 'Stop water', steam: 'Stop steam' };
 const NAME = { flush: 'Flush', water: 'Hot water', steam: 'Steam' };
+
+const isBrewing = () => !!state.shot || state.machine.state === 'espresso';
 
 export function mountHeader(el) {
   el.innerHTML = `
@@ -28,10 +30,10 @@ export function mountHeader(el) {
   el.querySelectorAll('.chip').forEach((c) => c.prepend(c.querySelector('.dot')));
 
   const q = (id) => el.querySelector(`[data-id="${id}"]`);
-  q('menu').addEventListener('click', openDrawer);
+  q('menu').addEventListener('click', () => { if (!isBrewing()) openDrawer(); });
   q('tare').addEventListener('click', actions.tare);
   for (const kind of ['flush', 'water', 'steam']) {
-    gestures(q(kind), { tap: () => actions.toggle(kind), doubleTap: () => openSheet(kind) });
+    gestures(q(kind), { tap: () => { if (!isBrewing()) actions.toggle(kind); }, doubleTap: () => { if (!isBrewing()) openSheet(kind); } });
   }
 }
 
@@ -39,10 +41,17 @@ export function updateHeader(el) {
   const m = state.machine;
   for (const kind of ['water', 'steam', 'flush']) {
     const b = el.querySelector(`[data-id="${kind}"]`);
-    // Flush shows nothing while it runs; steam and hot water show a running state.
-    const running = state.running === kind && kind !== 'flush';
+    // Follows the machine, so it lights up however it was started (tablet or group head).
+    const running = state.running === kind;
     b.classList.toggle('running', running);
     b.querySelector('span').textContent = running ? RUN_LABEL[kind] : NAME[kind];
+  }
+  // during a shot the screen is locked: no menu, no other actions, no settings
+  const brewing = !!state.shot || m.state === 'espresso';
+  for (const id of ['menu', 'tare', 'flush', 'water', 'steam']) {
+    const b = el.querySelector(`[data-id="${id}"]`);
+    b.disabled = brewing;
+    b.classList.toggle('locked', brewing);
   }
   // steps are a progress indicator only; you move with the buttons on each screen
   el.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === state.view));

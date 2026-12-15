@@ -2,6 +2,7 @@
 
 import { api, connect, startDemo } from './api.js';
 import { loadGoals } from './goals.js';
+import { closeAll } from './ui/overlays.js';
 import { state, prefs, set, emit } from './store.js';
 import { tankMl } from './tank.js';
 import { toast, debounce, daysSince, round, clamp } from './util.js';
@@ -207,6 +208,7 @@ async function abortShot() {
 }
 
 function startShot() {
+  closeAll(); // the brew screen stays as it is until the shot ends
   state.shot = { startedAt: Date.now(), samples: [], startWeight: state.scale.weight };
   state.view = 'brew';
 }

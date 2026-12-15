@@ -42,13 +42,13 @@ input, textarea { user-select: text; }
 #banner { padding: 8px 24px; font-size: 13px; background: #2a1f10; color: #f5c77a; border-bottom: 1px solid #4a3820; }
 
 /* ---------- header ---------- */
-#header { height: 72px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 20px; border-bottom: 1px solid var(--line); }
+#header { position: relative; height: 72px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 20px; border-bottom: 1px solid var(--line); }
 .hbtn { flex-shrink: 0; height: 48px; padding: 0 12px; border-radius: 14px; background: var(--surface); color: var(--text); font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .hbtn.icon { width: 48px; padding: 0; justify-content: center; }
 .hbtn.running { background: var(--amber); color: var(--ink); }
 .hbtn.pressed { transform: scale(.97); }
-.steps { margin-left: 8px; display: flex; gap: 4px; background: var(--surface); border-radius: 999px; padding: 5px; }
-.steps span { padding: 10px 12px; border-radius: 999px; color: var(--muted); font-size: 14px; font-weight: 500; white-space: nowrap; }
+.steps { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: var(--surface); border-radius: 999px; padding: 5px; }
+.steps span { text-align: center; padding: 10px 11px; border-radius: 999px; color: var(--muted); font-size: 14px; font-weight: 500; white-space: nowrap; }
 .steps span.on { background: var(--cream); color: var(--ink); font-weight: 600; }
 .chips { margin-left: auto; display: flex; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; }
 .chip { display: flex; align-items: center; gap: 6px; padding: 10px 9px; border-radius: 12px; background: var(--surface); white-space: nowrap; }
@@ -222,3 +222,5 @@ button.bigval:active { background: var(--surface-2); }
 .gchip.low, .gchip.high { border-color: rgba(245,165,36,.5); }
 .gchip.low .k::after { content: " ↓"; color: var(--amber); }
 .gchip.high .k::after { content: " ↑"; color: var(--amber); }
+.hbtn.running { background: var(--cream); color: var(--ink); }
+.hbtn.locked { opacity: .35; }
