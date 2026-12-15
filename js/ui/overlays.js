@@ -6,7 +6,7 @@ import { gatewayAddress, api } from '../api.js';
 import { esc, fx, icon, clamp, round } from '../util.js';
 import { steamCurve } from '../steam.js';
 import { update, updateAvailable, checkForUpdate, installUpdate, REPO } from '../updater.js';
-import { geminiKey, readBag, readLink, readText, toForm } from '../gemini.js';
+import { geminiKey, readBag, readLink, readText, toForm, testKey } from '../gemini.js';
 
 const scrim = () => document.getElementById('scrim');
 const sheet = () => document.getElementById('sheet');
@@ -79,6 +79,7 @@ export function openSheet(kind, opts = {}) {
   if (kind === 'scanCoffee') draft = { photos: opts.photos || [], busy: false, error: null };
   if (kind === 'aiProgress') draft = opts.job;
   if (kind === 'geminiKey') draft = { key: '' };
+  if (kind === 'geminiTest') draft = { results: {}, done: false };
   if (kind === 'pickProfile') draft = { q: '' };
   if (kind === 'settings') draft = {};
   drawer().hidden = true;
@@ -266,6 +267,22 @@ function renderSheet() {
         </div>`;
   }
 
+  if (kind === 'geminiTest') {
+    const rows = [['reach', 'The tablet can reach Google'], ['key', 'Google accepts the key'], ['model', 'A Gemini model answers']];
+    const r = draft.results;
+    html = head('Test Gemini', 'Checks the connection, the key and the model, one at a time.')
+      + `<div>${rows.map(([id, label]) => {
+          const x = r[id];
+          const mark = !x ? (draft.done ? '<span style="width:20px;height:20px;border-radius:50%;border:1.5px solid var(--line-2);display:inline-block"></span>' : '<span class="spin" aria-hidden="true"></span>')
+            : x.ok ? `<span style="color:var(--green)">${icon.check}</span>` : `<span style="color:var(--coral)">${icon.close}</span>`;
+          return `<div class="srow"><span style="width:24px;display:flex;justify-content:center">${mark}</span><div><div class="h">${label}</div>${x ? `<div class="d" style="color:${x.ok ? 'var(--muted)' : '#ffc2a8'}">${esc(x.text)}</div>` : ''}</div></div>`;
+        }).join('')}</div>
+      ${draft.done ? `<div class="faint" style="font-size:13px;line-height:1.5">${Object.values(r).every((x) => x.ok) && Object.keys(r).length === 3
+        ? 'Everything works. If reading a bag is still slow, try one or two photos.'
+        : 'If the key was rejected, create a new one at aistudio.google.com (Get API key) and make sure it has no app or website restrictions. If Google could not be reached, check the tablet\'s Wi-Fi.'}</div>` : ''}
+      <div class="row"><span></span><span style="display:flex;gap:10px"><button class="btn" data-go="settings">Back</button>${draft.done ? '<button class="btn primary" data-go="geminiTest">Test again</button>' : ''}</span></div>`;
+  }
+
   if (kind === 'geminiKey') {
     html = head('Gemini API key', 'Used only to read coffee bags from photos. It stays on this tablet and goes only to Google.')
       + `<label style="display:flex;flex-direction:column;gap:6px"><span class="label">Key ${geminiKey.get() ? '· current ' + esc(geminiKey.masked()) : ''}</span>
@@ -299,7 +316,8 @@ function renderSheet() {
         ${row('Require a connected scale', 'Continue to brew stays locked without one', tog('requireScale'))}
         ${row('Tank level correction', `Machine reads ${state.tank.mm != null ? fx(state.tank.mm) + ' mm' : '–'} → ${state.tank.ml != null ? state.tank.ml + ' ml' : '–'}`, num('tankOffsetMm', prefs.tankOffsetMm, ' mm'))}
         ${row('Milk estimate correction', 'Share of steam heat that reaches the milk', num('steamEfficiency', Math.round(prefs.steamEfficiency * 100), '%'))}
-        ${row('Gemini API key', geminiKey.get() ? `Set (${esc(geminiKey.masked())}) · used to scan coffee bags` : 'Not set · needed to scan coffee bags', `<button class="btn" data-go="geminiKey">${geminiKey.get() ? 'Change' : 'Add key'}</button>`)}
+        ${row('Gemini API key', geminiKey.get() ? `Set (${esc(geminiKey.masked())}) · used to read coffee bags, links and voice` : 'Not set · needed to read coffee bags, links and voice',
+          `<span style="display:flex;gap:8px">${geminiKey.get() ? '<button class="btn" data-go="geminiTest">Test</button>' : ''}<button class="btn" data-go="geminiKey">${geminiKey.get() ? 'Change' : 'Add key'}</button></span>`)}
         ${row('Update automatically', 'Installs new versions when the machine is idle on the Coffee screen', tog('autoUpdate'))}
         ${row(`Version ${update.current ? 'v' + update.current : ''}`, versionLine(), updateAvailable()
           ? `<button class="btn primary" data-install>Install v${esc(update.latest)}</button>`
@@ -311,6 +329,12 @@ function renderSheet() {
   el.innerHTML = html;
   bindSheet(el);
   if (kind === 'scanCoffee') attachCamera(el);
+  if (kind === 'geminiTest' && !draft.started) {
+    const d = draft;
+    d.started = true;
+    testKey((res) => { d.results[res.id] = res; if (draft === d) renderSheet(); })
+      .finally(() => { d.done = true; if (draft === d) renderSheet(); });
+  }
 }
 
 // ---------------- Gemini progress ----------------

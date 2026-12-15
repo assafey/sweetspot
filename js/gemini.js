@@ -46,7 +46,7 @@ Read what is printed and fill in the fields. Rules:
 - If the bag is in Hebrew or another language, still read it.
 - List in "unsure" any field you guessed or could not read clearly.`;
 
-const TIMEOUT_MS = 75000;
+const TIMEOUT_MS = 120000;
 
 async function call(model, key, body, onStep = () => {}) {
   onStep('waiting', { model, kb: Math.round(JSON.stringify(body).length / 1024) });
@@ -195,6 +195,46 @@ Answer with ONLY a JSON object (no markdown) with these keys: ${FIELDS}.
   try { out = JSON.parse(json); } catch { throw new Error('Gemini could not read that page. Check the link points to one coffee.'); }
   if (out.error) throw new Error('Gemini could not read that page: ' + out.error);
   return out;
+}
+
+// Checks each part separately so a failure says where it is:
+// 1) can the tablet reach Google, 2) is the key valid, 3) does the model answer.
+export async function testKey(onResult) {
+  const key = geminiKey.get();
+  const out = (id, ok, text) => onResult({ id, ok, text });
+  if (!key) return out('key', false, 'No key saved');
+  const timed = async (fn) => { const t = Date.now(); const r = await fn(); return [r, ((Date.now() - t) / 1000).toFixed(1)]; };
+
+  let list;
+  try {
+    const [res, s] = await timed(() => fetch(`${API}/models?pageSize=200`, { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(20000) }));
+    if (res.status === 400 || res.status === 401 || res.status === 403) {
+      let msg = ''; try { msg = (await res.json()).error.message; } catch { /* none */ }
+      out('reach', true, `Reached Google in ${s} s`);
+      return out('key', false, `Google rejected the key (${res.status})${msg ? ': ' + msg : ''}`);
+    }
+    if (!res.ok) return out('reach', false, `Google answered ${res.status} in ${s} s`);
+    list = (await res.json()).models || [];
+    out('reach', true, `Reached Google in ${s} s`);
+    out('key', true, `Key accepted · ${list.length} models available`);
+  } catch (e) {
+    return out('reach', false, e.name === 'TimeoutError' || e.name === 'AbortError'
+      ? 'No answer from Google within 20 s. The tablet may have no internet, or something on the network blocks Google.'
+      : "Could not connect to Google's Gemini service (" + (e.message || 'network error') + ')');
+  }
+
+  const names = list.map((m) => m.name.replace(/^models\//, ''));
+  const model = names.includes(DEFAULT_MODEL) ? DEFAULT_MODEL : await newestFlash(key);
+  if (!model) return out('model', false, 'No Gemini Flash model is available for this key');
+  try {
+    const body = { contents: [{ role: 'user', parts: [{ text: 'Reply with the single word OK.' }] }] };
+    const [res, s] = await timed(() => call(model, key, body));
+    if (!res.ok) { let msg = ''; try { msg = (await res.json()).error.message; } catch { /* none */ } return out('model', false, `${model} answered ${res.status}${msg ? ': ' + msg : ''}`); }
+    resolvedModel = model;
+    out('model', true, `${model} answered in ${s} s`);
+  } catch (e) {
+    out('model', false, `${model}: ${e.message}`);
+  }
 }
 
 // Turn Gemini's answer into the coffee form's fields.
