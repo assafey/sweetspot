@@ -1,0 +1,111 @@
+// Decaid client: REST for commands, WebSockets for live data.
+// Docs: decaid/doc/Skins.md, assets/api/rest_v1.yml, assets/api/websocket_v1.yml
+//
+// The skin is served by Decaid on its own port; the API is on :8080 of the same host.
+// Overrides for development:  ?api=192.168.1.20:8080   ?demo   (simulated machine)
+
+import { createDemo } from './demo.js';
+
+const params = new URLSearchParams(location.search);
+const host = params.get('api') || `${location.hostname || 'localhost'}:8080`;
+const HTTP = `${location.protocol === 'https:' ? 'https' : 'http'}://${host}`;
+const WS = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${host}`;
+
+async function request(method, path, body, timeoutMs = 8000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(HTTP + path, {
+      method,
+      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: ctrl.signal,
+    });
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+    if (!res.ok) {
+      const err = new Error((data && (data.message || data.error)) || `HTTP ${res.status}`);
+      err.status = res.status;
+      err.data = data;
+      throw err;
+    }
+    return data;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// WebSocket that reconnects with backoff. Machine sockets stay open across
+// machine reconnects (per Decaid docs), so this only kicks in if Decaid itself
+// restarts or the network drops.
+function socket(path, onMessage, onStatus) {
+  let ws, delay = 500, closed = false;
+  const open = () => {
+    ws = new WebSocket(WS + path);
+    ws.onopen = () => { delay = 500; onStatus && onStatus(true); };
+    ws.onmessage = (e) => { try { onMessage(JSON.parse(e.data)); } catch (err) { console.warn(path, err); } };
+    ws.onclose = () => {
+      onStatus && onStatus(false);
+      if (!closed) setTimeout(open, delay = Math.min(delay * 2, 8000));
+    };
+    ws.onerror = () => ws.close();
+  };
+  open();
+  return { close() { closed = true; ws && ws.close(); } };
+}
+
+const live = {
+  mode: 'live',
+  // machine
+  machineState: () => request('GET', '/api/v1/machine/state'),
+  machineInfo: () => request('GET', '/api/v1/machine/info'),
+  requestState: (s) => request('PUT', `/api/v1/machine/state/${s}`),
+  waterLevels: () => request('GET', '/api/v1/machine/waterLevels', undefined, 6000),
+  tare: () => request('PUT', '/api/v1/scale/tare'),
+  // workflow = profile + dose/grind/coffee + steam/hot water/rinse settings
+  getWorkflow: () => request('GET', '/api/v1/workflow'),
+  updateWorkflow: (patch) => request('PUT', '/api/v1/workflow', patch),
+  // coffees
+  listBeans: () => request('GET', '/api/v1/beans?includeArchived=false'),
+  listBatches: (beanId) => request('GET', `/api/v1/beans/${encodeURIComponent(beanId)}/batches?includeArchived=false`),
+  createBean: (bean) => request('POST', '/api/v1/beans', bean),
+  createBatch: (beanId, batch) => request('POST', `/api/v1/beans/${encodeURIComponent(beanId)}/batches`, batch),
+  // profiles
+  listProfiles: () => request('GET', '/api/v1/profiles?visibility=visible'),
+  // shots
+  listShots: (q = 'limit=5') => request('GET', `/api/v1/shots?${q}`),
+  getShot: (id) => request('GET', `/api/v1/shots/${encodeURIComponent(id)}`),
+  updateShot: (id, patch) => request('PUT', `/api/v1/shots/${encodeURIComponent(id)}`, patch),
+  // skin storage on the machine (survives reinstalls and is shared across browsers)
+  storeGet: (key) => request('GET', `/api/v1/store/sweetspot/${encodeURIComponent(key)}`).catch((e) => { if (e.status === 404) return null; throw e; }),
+  storeSet: (key, value) => request('POST', `/api/v1/store/sweetspot/${encodeURIComponent(key)}`, value),
+  // live streams
+  onMachine: (fn) => socket('/ws/v1/machine/snapshot', fn),
+  onScale: (fn) => socket('/ws/v1/scale/snapshot', fn),
+  onWaterLevels: (fn) => socket('/ws/v1/machine/waterLevels', fn),
+  onAppEvents: (fn) => socket('/ws/v1/app/events', fn),
+};
+
+export let api = live;
+
+// Reach the real gateway. The simulator is used only when asked for (?demo or
+// the banner button), never as a silent fallback: fake readings on a real
+// machine would be misleading.
+export async function connect() {
+  if (params.has('demo')) return startDemo();
+  try {
+    await request('GET', '/api/v1/machine/state', undefined, 2500);
+    api = live;
+    return 'live';
+  } catch {
+    return 'offline';
+  }
+}
+
+export function startDemo() {
+  api = createDemo();
+  return 'demo';
+}
+
+export const gatewayAddress = HTTP;

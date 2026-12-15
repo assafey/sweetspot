@@ -1,0 +1,371 @@
+// App logic: talks to Decaid, records shots, and exposes actions to the views.
+
+import { api, connect, startDemo } from './api.js';
+import { state, prefs, set, emit } from './store.js';
+import { tankMl } from './tank.js';
+import { toast, debounce, daysSince, round, clamp } from './util.js';
+
+const KIND_TO_STATE = { flush: 'flush', water: 'hotWater', steam: 'steam' };
+const STATE_TO_KIND = { flush: 'flush', hotWater: 'water', steam: 'steam', steamRinse: 'steam' };
+
+// ---------------- boot ----------------
+
+export async function boot() {
+  if (state.connection === 'demo') return; // user chose the demo while we were retrying
+  const mode = await connect();
+  if (state.connection === 'demo') return;
+  if (mode === 'offline') {
+    set({ connection: 'offline' });
+    setTimeout(boot, 3000);
+    return;
+  }
+  set({ connection: mode });
+  subscribeStreams();
+  await Promise.allSettled([loadWorkflow(), loadBeans(), loadProfiles(), loadQuickProfiles(), loadPreviousShot()]);
+  api.waterLevels().then(onWater).catch(() => {});
+}
+
+export function useDemo() {
+  startDemo();
+  set({ connection: 'demo' });
+  subscribeStreams();
+  Promise.allSettled([loadWorkflow(), loadBeans(), loadProfiles(), loadQuickProfiles(), loadPreviousShot()]);
+}
+
+function subscribeStreams() {
+  api.onMachine(onMachine);
+  api.onScale(onScale);
+  api.onWaterLevels(onWater);
+  api.onAppEvents((f) => {
+    if ((f.event === 'workflow.snapshot' || f.event === 'workflow.updated') && f.data && f.data.workflow) {
+      state.workflow = f.data.workflow;
+      emit();
+    }
+  });
+}
+
+// ---------------- data ----------------
+
+async function loadWorkflow() {
+  state.workflow = await api.getWorkflow();
+  emit();
+}
+
+export async function loadBeans() {
+  const beans = await api.listBeans();
+  const withBatch = await Promise.all((beans || []).map(async (b) => {
+    let batch = null;
+    try {
+      const list = await api.listBatches(b.id);
+      // newest roast first
+      batch = (list || []).slice().sort((a, c) => new Date(c.roastDate || 0) - new Date(a.roastDate || 0))[0] || null;
+    } catch { /* no batches */ }
+    return { ...b, batch, ageDays: daysSince(batch && batch.roastDate) };
+  }));
+  state.beans = withBatch;
+  const ctx = (state.workflow && state.workflow.context) || {};
+  const current = withBatch.find((b) => (ctx.beanBatchId && b.batch && b.batch.id === ctx.beanBatchId) || (b.name === ctx.coffeeName && b.roaster === ctx.coffeeRoaster));
+  state.selectedBeanId = current ? current.id : state.selectedBeanId;
+  emit();
+}
+
+async function loadProfiles() {
+  state.profiles = (await api.listProfiles()) || [];
+  emit();
+}
+
+async function loadQuickProfiles() {
+  const ids = await api.storeGet('quickProfiles').catch(() => null);
+  state.quickProfiles = Array.isArray(ids) ? ids.slice(0, 6) : state.profiles.slice(0, 5).map((p) => p.id);
+  emit();
+}
+
+// The most recent finished shot becomes the dashed overlay on the brew chart.
+async function loadPreviousShot(skipId) {
+  try {
+    const list = await api.listShots('limit=3');
+    const item = (list.items || []).find((s) => s.id !== skipId);
+    if (!item) return;
+    const shot = await api.getShot(item.id);
+    state.previousShot = shotToSeries(shot);
+    emit();
+  } catch { /* no history yet */ }
+}
+
+function shotToSeries(shot) {
+  const ms = (shot && shot.measurements) || [];
+  if (!ms.length) return null;
+  const t0 = new Date(ms[0].machine.timestamp).getTime();
+  const samples = ms.map((x) => ({
+    t: (new Date(x.machine.timestamp).getTime() - t0) / 1000,
+    pressure: x.machine.pressure,
+    flow: x.machine.flow,
+    temp: x.machine.mixTemperature,
+    weight: x.scale ? x.scale.weight : null,
+    cupFlow: x.scale ? x.scale.weightFlow : null,
+    substate: x.machine.state && x.machine.state.substate,
+  }));
+  return { id: shot.id, timestamp: shot.timestamp, samples, metrics: metrics(samples, shot.workflow && shot.workflow.context) };
+}
+
+// ---------------- live streams ----------------
+
+let lastState = 'idle';
+function onMachine(s) {
+  const m = state.machine;
+  m.state = s.state ? s.state.state : m.state;
+  m.substate = s.state ? s.state.substate : m.substate;
+  m.pressure = s.pressure ?? 0;
+  m.flow = s.flow ?? 0;
+  m.mixTemp = s.mixTemperature ?? m.mixTemp;
+  m.groupTemp = s.groupTemperature ?? m.groupTemp;
+  m.targetGroupTemp = s.targetGroupTemperature || m.targetGroupTemp;
+  m.steamTemp = s.steamTemperature ?? m.steamTemp;
+  m.profileFrame = s.profileFrame ?? 0;
+  state.running = STATE_TO_KIND[m.state] || null;
+
+  if (m.state === 'espresso' && lastState !== 'espresso') startShot();
+  if (state.shot && m.state === 'espresso') recordSample();
+  if (m.state !== 'espresso' && lastState === 'espresso') finishShot();
+  lastState = m.state;
+  emit();
+}
+
+const weightBuf = [];
+function onScale(msg) {
+  if ('status' in msg) {
+    state.scale.connected = msg.status === 'connected';
+    if (!state.scale.connected) state.scale.weightFlow = 0;
+    emit();
+    return;
+  }
+  if (!('weight' in msg)) return;
+  state.scale.connected = true;
+  state.scale.weight = msg.weight;
+  // cup flow = slope of weight over the last ~1.2 s (least squares)
+  const t = Date.now() / 1000;
+  weightBuf.push([t, msg.weight]);
+  while (weightBuf.length && t - weightBuf[0][0] > 1.2) weightBuf.shift();
+  if (weightBuf.length > 3) {
+    const n = weightBuf.length;
+    const mt = weightBuf.reduce((a, p) => a + p[0], 0) / n, mw = weightBuf.reduce((a, p) => a + p[1], 0) / n;
+    let num = 0, den = 0;
+    for (const [x, y] of weightBuf) { num += (x - mt) * (y - mw); den += (x - mt) ** 2; }
+    state.scale.weightFlow = den > 0 ? Math.max(0, num / den) : 0;
+  }
+  emit();
+}
+
+function onWater(msg) {
+  if (!msg || msg.currentLevel == null) return;
+  state.tank = { mm: msg.currentLevel, ml: tankMl(msg.currentLevel, prefs.tankOffsetMm), refillMm: msg.refillLevel };
+  emit();
+}
+
+// ---------------- shot recording ----------------
+
+function startShot() {
+  state.shot = { startedAt: Date.now(), samples: [], startWeight: state.scale.weight };
+  state.view = 'brew';
+}
+
+function recordSample() {
+  const s = state.shot, m = state.machine;
+  s.samples.push({
+    t: (Date.now() - s.startedAt) / 1000,
+    pressure: m.pressure, flow: m.flow, temp: m.mixTemp,
+    weight: state.scale.connected ? state.scale.weight - (s.startWeight > 1 ? s.startWeight : 0) : null,
+    cupFlow: state.scale.connected ? state.scale.weightFlow : null,
+    substate: m.substate,
+  });
+}
+
+function finishShot() {
+  const shot = state.shot;
+  state.shot = null;
+  if (!shot || shot.samples.length < 10) return;
+  const ctx = (state.workflow && state.workflow.context) || {};
+  const finished = { id: null, samples: shot.samples, metrics: metrics(shot.samples, ctx), context: { ...ctx }, profile: state.workflow && state.workflow.profile && state.workflow.profile.title };
+  const prev = state.previousShot;
+  state.lastShot = { ...finished, previous: prev };
+  state.taste = { rating: 0, balance: 0, body: 2, notes: '' };
+  if (prefs.autoTaste) state.view = 'taste';
+  // Decaid stores the shot itself; find its id so tasting notes can be attached.
+  setTimeout(async () => {
+    try {
+      const list = await api.listShots('limit=1');
+      const latest = list.items && list.items[0];
+      if (latest && state.lastShot && state.lastShot.samples === finished.samples) state.lastShot.id = latest.id;
+      state.previousShot = finished; // next shot's dashed overlay
+      emit();
+    } catch { /* keep going without an id */ }
+  }, 1500);
+}
+
+export function metrics(samples, ctx = {}) {
+  if (!samples || !samples.length) return null;
+  const last = samples[samples.length - 1];
+  const weights = samples.filter((x) => x.weight != null);
+  const yieldG = weights.length ? Math.max(...weights.map((x) => x.weight)) : null;
+  const peak = Math.max(...samples.map((x) => x.pressure || 0));
+  const pour = samples.find((x) => x.substate === 'pouring');
+  const drops = weights.find((x) => x.weight > 0.5);
+  const dose = ctx.targetDoseWeight || null;
+  return {
+    time: last.t,
+    yield: yieldG,
+    ratio: dose && yieldG ? yieldG / dose : null,
+    peak,
+    preinfusion: pour ? pour.t : null,
+    firstDrops: drops ? drops.t : null,
+    dose,
+  };
+}
+
+// ---------------- actions ----------------
+
+export const actions = {
+  go(view) { set({ view }); },
+
+  async tare() {
+    try { await api.tare(); toast('Scale tared'); }
+    catch (e) { toast(e.status === 404 ? 'No scale connected' : e.status === 400 ? 'Tare is blocked during a shot' : 'Could not tare: ' + e.message); }
+  },
+
+  // Single tap on Flush / Hot water / Steam: start it, or stop it if running.
+  async toggle(kind) {
+    const target = KIND_TO_STATE[kind];
+    try {
+      if (state.machine.state === target || (kind === 'steam' && state.machine.state === 'steamRinse')) await api.requestState('idle');
+      else await api.requestState(target);
+    } catch (e) { toast('Machine refused: ' + e.message); }
+  },
+
+  async sleep() {
+    try { await api.requestState('sleeping'); toast('Machine going to sleep'); } catch (e) { toast(e.message); }
+  },
+
+  selectBean(id) {
+    const b = state.beans.find((x) => x.id === id);
+    if (!b) return;
+    state.selectedBeanId = id;
+    emit();
+    patchContext({ coffeeName: b.name, coffeeRoaster: b.roaster, beanBatchId: b.batch ? b.batch.id : undefined });
+  },
+
+  async addBean({ name, roaster, roastDate, processing }) {
+    try {
+      const bean = await api.createBean({ name, roaster: roaster || 'Unknown', processing: processing || undefined });
+      if (roastDate) await api.createBatch(bean.id, { roastDate: new Date(roastDate).toISOString() });
+      await loadBeans();
+      actions.selectBean(bean.id);
+      toast('Coffee added');
+    } catch (e) { toast('Could not add coffee: ' + e.message); }
+  },
+
+  nudge(field, dir) {
+    const ctx = ctxOf();
+    if (field === 'grind') {
+      const cur = parseFloat(ctx.grinderSetting);
+      const next = round((Number.isFinite(cur) ? cur : 0) + dir * 0.1, 0.1);
+      patchContext({ grinderSetting: next.toFixed(1) });
+    } else if (field === 'dose') {
+      patchContext({ targetDoseWeight: round(clamp((ctx.targetDoseWeight || 18) + dir * 0.1, 5, 30), 0.1) });
+    } else if (field === 'yield') {
+      patchContext({ targetYield: round(clamp((ctx.targetYield || 36) + dir * 0.5, 0, 120), 0.1) });
+    }
+  },
+
+  setRatio(r) {
+    const dose = ctxOf().targetDoseWeight || 18;
+    patchContext({ targetYield: round(dose * r, 0.1) });
+  },
+
+  doseFromScale() {
+    if (!state.scale.connected) return toast('No scale connected');
+    patchContext({ targetDoseWeight: round(state.scale.weight, 0.1) });
+  },
+
+  async selectProfile(id) {
+    const p = state.profiles.find((x) => x.id === id);
+    if (!p) return;
+    state.workflow = { ...(state.workflow || {}), profile: p.profile };
+    emit();
+    try { state.workflow = await api.updateWorkflow({ profile: p.profile }); emit(); }
+    catch (e) { toast('Could not load profile: ' + e.message); }
+  },
+
+  async setQuickSlot(index, profileId) {
+    const q = state.quickProfiles.slice();
+    if (profileId) q[index] = profileId; else q.splice(index, 1);
+    state.quickProfiles = q.filter(Boolean).slice(0, 6);
+    emit();
+    try { await api.storeSet('quickProfiles', state.quickProfiles); } catch (e) { toast('Could not save quick profiles'); }
+  },
+
+  // settings sheets
+  async saveFlush({ flow, duration }) {
+    await saveWorkflow({ rinseData: { ...((state.workflow || {}).rinseData || {}), flow, duration } }, 'Flush settings saved');
+  },
+  async saveHotWater({ targetTemperature, volume, flow }) {
+    await saveWorkflow({ hotWaterData: { ...((state.workflow || {}).hotWaterData || {}), targetTemperature, volume, flow } }, 'Hot water settings saved');
+  },
+  async saveSteam({ targetTemperature, duration, flow }) {
+    await saveWorkflow({ steamSettings: { targetTemperature, duration, flow } }, 'Steam settings saved');
+  },
+
+  async saveTaste() {
+    const shot = state.lastShot;
+    const t = state.taste || {};
+    if (shot && shot.id) {
+      try {
+        await api.updateShot(shot.id, {
+          annotations: {
+            enjoyment: t.rating ? t.rating * 2 : undefined, // Decaid uses 0–10
+            espressoNotes: t.notes || undefined,
+            actualYield: shot.metrics && shot.metrics.yield ? +shot.metrics.yield.toFixed(1) : undefined,
+            extras: { sweetspot: { balance: t.balance, body: t.body } },
+          },
+        });
+        toast('Shot saved');
+      } catch (e) { toast('Could not save notes: ' + e.message); }
+    } else {
+      toast('Saved locally – the machine has not stored this shot yet');
+    }
+    set({ view: 'setup' });
+  },
+};
+
+function ctxOf() { return (state.workflow && state.workflow.context) || {}; }
+
+// Sends the whole context (not just the changed fields), so nothing depends on
+// whether the gateway merges or replaces it. targetYield must be a number.
+const pushContext = debounce(async () => {
+  const context = { ...ctxOf() };
+  if (typeof context.targetYield !== 'number') context.targetYield = 0;
+  try { state.workflow = await api.updateWorkflow({ context }); emit(); }
+  catch (e) { toast('Could not update the machine: ' + e.message); }
+}, 400);
+
+function patchContext(patch) {
+  // update the screen now, send to the machine shortly after (steppers get tapped fast)
+  state.workflow = { ...(state.workflow || {}), context: { ...ctxOf(), ...patch } };
+  emit();
+  pushContext();
+}
+
+async function saveWorkflow(patch, okMsg) {
+  try { state.workflow = await api.updateWorkflow(patch); emit(); toast(okMsg); }
+  catch (e) { toast('Could not save: ' + e.message); }
+}
+
+// Readiness check for "Continue to brew".
+export function readiness() {
+  const reasons = [];
+  const g = state.machine.groupTemp, tank = state.tank.ml;
+  if (!(g >= prefs.minGroupTemp)) reasons.push(`group head below ${prefs.minGroupTemp}°`);
+  if (tank != null && tank < prefs.minTankMl) reasons.push(`water below ${prefs.minTankMl} ml`);
+  if (prefs.requireScale && !state.scale.connected) reasons.push('scale not connected');
+  if (['sleeping', 'booting', 'error', 'needsWater'].includes(state.machine.state)) reasons.push(`machine is ${state.machine.state}`);
+  return { ok: reasons.length === 0, reasons };
+}

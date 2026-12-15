@@ -1,0 +1,76 @@
+// Tiny reactive store: one state object, listeners called on every change.
+// Kept deliberately small so the skin has no build step and no dependencies.
+
+const listeners = new Set();
+
+export const state = {
+  connection: 'connecting',   // connecting | live | demo | offline
+  view: 'setup',              // setup | brew | taste
+  machine: {
+    state: 'idle', substate: 'idle',
+    pressure: 0, flow: 0, mixTemp: 0, groupTemp: 0,
+    targetGroupTemp: 90, steamTemp: 0, profileFrame: 0,
+  },
+  scale: { connected: false, weight: 0, weightFlow: 0 },
+  tank: { mm: null, ml: null },
+  workflow: null,             // Decaid workflow object
+  beans: [],                  // [{ id, name, roaster, processing, batch, ageDays }]
+  profiles: [],               // [{ id, profile }]
+  quickProfiles: [],          // profile ids, max 6
+  selectedBeanId: null,
+  shot: null,                 // live shot recording { startedAt, samples: [] }
+  lastShot: null,             // finished shot for the Taste screen
+  previousShot: null,         // ghost overlay (samples)
+  running: null,              // 'steam' | 'water' | 'flush' while one of those runs
+};
+
+export function subscribe(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+let queued = false;
+export function emit() {
+  if (queued) return;
+  queued = true;
+  requestAnimationFrame(() => {
+    queued = false;
+    listeners.forEach((fn) => { try { fn(state); } catch (e) { console.error(e); } });
+  });
+}
+
+export function set(patch) {
+  Object.assign(state, patch);
+  emit();
+}
+
+// ---- user preferences, kept in localStorage (per skin origin) ----
+const PREF_KEY = 'sweetspot.prefs.v1';
+const defaults = {
+  minGroupTemp: 80,      // °C – Continue to brew stays locked below this
+  minTankMl: 300,        // ml
+  requireScale: true,
+  showGhost: true,
+  lines: { pressure: true, waterFlow: true, cupFlow: true, temp: true },
+  autoTaste: true,       // jump to Taste when a shot ends
+  tankOffsetMm: 0,       // added to the machine's reading before mm→ml lookup
+  steamEfficiency: 0.45, // share of steam heat that reaches the milk (estimate)
+  milk: { ml: 250, startC: 4, targetC: 60 },
+};
+
+export const prefs = load();
+
+function load() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
+    return { ...structuredClone(defaults), ...saved, lines: { ...defaults.lines, ...(saved.lines || {}) }, milk: { ...defaults.milk, ...(saved.milk || {}) } };
+  } catch {
+    return structuredClone(defaults);
+  }
+}
+
+export function savePrefs(patch = {}) {
+  Object.assign(prefs, patch);
+  try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch { /* storage unavailable */ }
+  emit();
+}

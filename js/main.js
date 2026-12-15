@@ -1,0 +1,60 @@
+// Entry point: mounts the header and renders the current step on every state change.
+
+import { state, subscribe, emit } from './store.js';
+import { boot, useDemo } from './controller.js';
+import { gatewayAddress } from './api.js';
+import { mountHeader, updateHeader } from './ui/header.js';
+import { initOverlays } from './ui/overlays.js';
+import { setupKey, renderSetup, patchSetup } from './ui/setup.js';
+import { brewKey, renderBrew, patchBrew } from './ui/brew.js';
+import { tasteKey, renderTaste } from './ui/taste.js';
+
+const VIEWS = {
+  setup: { key: setupKey, render: renderSetup, patch: patchSetup },
+  brew: { key: brewKey, render: renderBrew, patch: patchBrew },
+  taste: { key: tasteKey, render: renderTaste, patch: () => {} },
+};
+
+const header = document.getElementById('header');
+const view = document.getElementById('view');
+const banner = document.getElementById('banner');
+let shown = { name: null, key: null };
+
+mountHeader(header);
+initOverlays();
+
+function render() {
+  updateHeader(header);
+  renderBanner();
+  const v = VIEWS[state.view] || VIEWS.setup;
+  const key = v.key();
+  if (shown.name !== state.view || shown.key !== key) {
+    shown = { name: state.view, key };
+    v.render(view);
+  } else {
+    v.patch(view);
+  }
+}
+
+let bannerFor = null;
+function renderBanner() {
+  const c = state.connection;
+  if (c === bannerFor) return;
+  bannerFor = c;
+  if (c === 'offline') {
+    banner.hidden = false;
+    banner.innerHTML = `Can't reach Decaid at ${gatewayAddress}. Retrying… <button style="margin-left:12px;text-decoration:underline" id="use-demo">Use a demo machine</button>`;
+    document.getElementById('use-demo').addEventListener('click', useDemo);
+  } else if (c === 'demo') {
+    banner.hidden = false;
+    banner.textContent = 'Demo machine – readings are simulated.';
+  } else {
+    banner.hidden = true;
+  }
+}
+
+subscribe(render);
+// charts depend on container size
+addEventListener('resize', () => { shown.key = null; emit(); });
+emit();
+boot();

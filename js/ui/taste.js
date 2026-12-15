@@ -1,0 +1,100 @@
+// Step 3: what the shot did, how it tasted, and a hint for the next one.
+
+import { state, prefs, emit } from '../store.js';
+import { actions } from '../controller.js';
+import { esc, fx, icon } from '../util.js';
+import { drawChart } from './chart.js';
+
+export function tasteKey() {
+  return JSON.stringify([state.lastShot && state.lastShot.samples.length, state.lastShot && state.lastShot.id, state.taste && state.taste.rating]);
+}
+
+const delta = (a, b, d = 1, unit = '') => (a == null || b == null ? null : `${a - b >= 0 ? '+' : '−'}${Math.abs(a - b).toFixed(d)}${unit}`);
+
+function tip(balance, grind) {
+  const g = parseFloat(grind);
+  const finer = Number.isFinite(g) ? ` Try grind ${(g - 0.1).toFixed(1)}` : ' Try a finer grind';
+  const coarser = Number.isFinite(g) ? ` Try grind ${(g + 0.1).toFixed(1)}` : ' Try a coarser grind';
+  return {
+    '-2': ['Next shot: grind finer', `Very sour.${finer}, or raise the brew temperature 2°.`],
+    '-1': ['Next shot: grind a touch finer', `A bit sour.${finer}, same dose and yield.`],
+    0: ['Keep this recipe', 'Balanced. Grind, dose and yield are saved with the shot.'],
+    1: ['Next shot: grind a touch coarser', `A bit bitter.${coarser}, or stop at a slightly lower yield.`],
+    2: ['Next shot: grind coarser', `Very bitter.${coarser}, or lower the brew temperature 2°.`],
+  }[balance];
+}
+
+export function renderTaste(el) {
+  const shot = state.lastShot;
+  if (!shot) {
+    el.innerHTML = `<div class="empty" style="max-width:560px;margin:80px auto;text-align:center">No shot to taste yet. Pull a shot and this screen opens when it ends.</div>`;
+    return;
+  }
+  const t = state.taste || (state.taste = { rating: 0, balance: 0, body: 2, notes: '' });
+  const m = shot.metrics || {}, p = shot.previous && shot.previous.metrics;
+  const ctx = shot.context || {};
+  const [tipT, tipS] = tip(t.balance, ctx.grinderSetting);
+  const cmp = [delta(m.time, p && p.time, 1, ' s'), delta(m.yield, p && p.yield, 1, ' g'), delta(m.peak, p && p.peak, 1, ' bar')];
+  el.innerHTML = `
+  <div class="taste">
+    <section class="panel">
+      <div class="tiles five">
+        <div class="tile"><div class="k">Time</div><div class="v">${fx(m.time)}<small> s</small></div><div class="sub">${p ? 'prev ' + fx(p.time) : '&nbsp;'}</div></div>
+        <div class="tile"><div class="k">Yield</div><div class="v">${fx(m.yield)}<small> g</small></div><div class="sub">${ctx.targetYield ? 'target ' + fx(ctx.targetYield) : '&nbsp;'}</div></div>
+        <div class="tile"><div class="k">Ratio</div><div class="v">${m.ratio ? '1:' + m.ratio.toFixed(2) : '–'}</div><div class="sub">${m.dose ? fx(m.dose) + ' g in' : '&nbsp;'}</div></div>
+        <div class="tile"><div class="k">Peak pressure</div><div class="v">${fx(m.peak)}<small> bar</small></div><div class="sub">${p ? 'prev ' + fx(p.peak) : '&nbsp;'}</div></div>
+        <div class="tile"><div class="k">Preinfusion</div><div class="v">${fx(m.preinfusion)}<small> s</small></div><div class="sub">${m.firstDrops != null ? 'first drops ' + fx(m.firstDrops) + ' s' : '&nbsp;'}</div></div>
+      </div>
+      <div class="chartcard">
+        <div class="chart" data-live="chart"></div>
+        ${p ? `<div class="chips-row"><span class="faint" style="font-size:13px;padding:6px 0">vs previous</span>${cmp.filter(Boolean).map((c, i) => `<span class="cmp">${['time', 'yield', 'peak'][i]} ${c}</span>`).join('')}</div>` : ''}
+      </div>
+    </section>
+    <aside class="side">
+      <div class="card" style="display:flex;flex-direction:column;gap:16px">
+        <div><h1 style="margin:0;font-size:20px;font-weight:600">How did it taste?</h1>
+          <div class="faint" style="font-size:13px;margin-top:4px">${esc([ctx.coffeeName, shot.profile, ctx.grinderSetting && 'grind ' + ctx.grinderSetting].filter(Boolean).join(' · '))}</div></div>
+        <div style="display:flex;flex-direction:column;gap:8px"><span class="label">Overall</span>
+          <div class="rate">${[1, 2, 3, 4, 5].map((n) => `<button data-rate="${n}" class="${n === t.rating ? 'on' : n < t.rating ? 'lit' : ''}" aria-label="Rate ${n} of 5">${n}</button>`).join('')}</div></div>
+        <label style="display:flex;flex-direction:column;gap:6px"><span class="label">Balance</span>
+          <input type="range" min="-2" max="2" step="1" value="${t.balance}" data-in="balance">
+          <span class="scale-labels"><span>Sour</span><span>Balanced</span><span>Bitter</span></span></label>
+        <label style="display:flex;flex-direction:column;gap:6px"><span class="label">Body</span>
+          <input type="range" min="0" max="4" step="1" value="${t.body}" data-in="body">
+          <span class="scale-labels"><span>Thin</span><span>Syrupy</span></span></label>
+        <label style="display:flex;flex-direction:column;gap:6px"><span class="label">Notes</span>
+          <textarea class="input" rows="2" data-in="notes" placeholder="What did you taste?">${esc(t.notes)}</textarea></label>
+      </div>
+      <div class="tip">${icon.bulb}<div><div class="t">${tipT}</div><div class="s">${esc(tipS)}</div></div></div>
+      <div style="margin-top:auto;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px">
+        <button class="btn primary" style="height:56px;font-size:17px" data-act="save">Save · next shot</button>
+        <button class="btn" style="height:56px" data-act="skip">Skip</button>
+      </div>
+    </aside>
+  </div>`;
+
+  el.querySelectorAll('[data-rate]').forEach((b) => b.addEventListener('click', () => { t.rating = +b.dataset.rate; emit(); }));
+  // sliders update the hint in place, so dragging isn't interrupted by a re-render
+  el.querySelectorAll('input[type=range]').forEach((r) => r.addEventListener('input', () => {
+    t[r.dataset.in] = +r.value;
+    const [tt, ts] = tip(t.balance, ctx.grinderSetting);
+    el.querySelector('.tip .t').textContent = tt;
+    el.querySelector('.tip .s').textContent = ts;
+  }));
+  el.querySelector('textarea').addEventListener('input', (e) => { t.notes = e.target.value; });
+  el.querySelector('[data-act="save"]').addEventListener('click', actions.saveTaste);
+  el.querySelector('[data-act="skip"]').addEventListener('click', () => actions.go('setup'));
+  drawTasteChart(el);
+}
+
+export function drawTasteChart(el) {
+  const shot = state.lastShot, chart = el.querySelector('[data-live="chart"]');
+  if (!shot || !chart) return;
+  drawChart(chart, {
+    series: shot.samples,
+    ghost: prefs.showGhost && shot.previous ? shot.previous.samples : null,
+    lines: prefs.lines,
+    marker: shot.metrics ? shot.metrics.time : null,
+    preinfusionEnd: shot.metrics ? shot.metrics.preinfusion : null,
+  });
+}

@@ -1,0 +1,8 @@
+{
+  "id": "sweetspot",
+  "name": "Sweetspot",
+  "description": "A modern dial-in skin for the Decent Espresso DE1: pick a coffee, brew, taste, adjust.",
+  "version": "0.1.0",
+  "author": "Assaf Grimberg",
+  "repository": "https://github.com/assafey/sweetspot"
+}

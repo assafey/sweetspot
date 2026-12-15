@@ -1,0 +1,82 @@
+// Shot chart drawn as SVG sized to its container.
+// Left axis 0–10: pressure (bar), water flow (ml/s), cup flow (g/s). Right axis: temperature.
+
+export const LINES = [
+  { key: 'pressure', label: 'Pressure', color: '#3ddc97', get: (s) => s.pressure },
+  { key: 'waterFlow', label: 'Water flow', color: '#4c9bff', get: (s) => s.flow },
+  { key: 'cupFlow', label: 'Cup flow', color: '#f5a524', get: (s) => s.cupFlow },
+  { key: 'temp', label: 'Temperature', color: '#ff7a7a', get: (s) => s.temp, right: true },
+];
+
+const PAD = { l: 34, r: 40, t: 12, b: 26 };
+const T_MIN = 80, T_MAX = 95;
+
+export function drawChart(host, { series, ghost, lines, minSeconds = 30, marker, preinfusionEnd, message }) {
+  const w = Math.max(200, host.clientWidth), h = Math.max(120, host.clientHeight);
+  const maxT = Math.max(minSeconds, Math.ceil(((series && series.length ? series[series.length - 1].t : 0) + 2) / 5) * 5,
+    ghost && ghost.length ? Math.ceil(ghost[ghost.length - 1].t / 5) * 5 : 0);
+  const pw = w - PAD.l - PAD.r, ph = h - PAD.t - PAD.b;
+  const X = (t) => PAD.l + (t / maxT) * pw;
+  const Y = (v) => PAD.t + ph - (Math.max(0, Math.min(10.5, v)) / 10) * ph;
+  const YT = (v) => PAD.t + ph - ((Math.max(T_MIN - 2, Math.min(T_MAX, v)) - T_MIN) / (T_MAX - T_MIN)) * ph;
+
+  const out = [];
+  out.push(`<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Shot chart">`);
+  if (preinfusionEnd) out.push(`<rect x="${PAD.l}" y="${PAD.t}" width="${X(preinfusionEnd) - PAD.l}" height="${ph}" fill="#4c9bff" opacity=".05"/><text x="${PAD.l + 8}" y="${PAD.t + 14}" fill="#8d857e" font-size="11">preinfusion</text>`);
+  // grid
+  let grid = '';
+  for (let v = 0; v <= 10; v += 2) grid += `M${PAD.l} ${Y(v)}H${w - PAD.r}`;
+  const step = maxT > 60 ? 10 : 5;
+  for (let t = step; t < maxT; t += step) grid += `M${X(t)} ${PAD.t}V${PAD.t + ph}`;
+  out.push(`<path d="${grid}" stroke="#26211e" stroke-width="1" fill="none"/>`);
+  out.push(`<g fill="#8d857e" font-size="12" font-family="ui-monospace, monospace">`);
+  for (let v = 0; v <= 10; v += 2) out.push(`<text x="${PAD.l - 8}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`);
+  for (const tv of [80, 85, 90, 95]) out.push(`<text x="${w - PAD.r + 6}" y="${YT(tv) + 4}" fill="#c46262">${tv}°</text>`);
+  for (let t = 0; t <= maxT; t += step) out.push(`<text x="${X(t)}" y="${h - 6}" text-anchor="middle">${t === 0 ? '0s' : t}</text>`);
+  out.push('</g>');
+
+  const path = (data, line) => {
+    let d = '', pen = false;
+    for (const s of data) {
+      const v = line.get(s);
+      if (v == null || Number.isNaN(v)) { pen = false; continue; }
+      d += `${pen ? 'L' : 'M'}${X(s.t).toFixed(1)} ${(line.right ? YT(v) : Y(v)).toFixed(1)}`;
+      pen = true;
+    }
+    return d;
+  };
+  if (ghost && ghost.length) {
+    for (const line of LINES) if (lines[line.key]) out.push(`<path d="${path(ghost, line)}" stroke="${line.color}" stroke-width="2" stroke-dasharray="6 5" fill="none" opacity=".45" stroke-linejoin="round"/>`);
+  }
+  if (series && series.length) {
+    for (const line of LINES) if (lines[line.key]) out.push(`<path d="${path(series, line)}" stroke="${line.color}" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`);
+  }
+  const now = marker != null ? marker : (series && series.length ? series[series.length - 1].t : 0);
+  out.push(`<path d="M${X(now)} ${PAD.t}V${PAD.t + ph}" stroke="#f2e8dc" stroke-width="1.5" ${marker != null ? 'stroke-dasharray="3 4"' : ''}/>`);
+  if (message) out.push(`<text x="${PAD.l + pw / 2}" y="${PAD.t + ph / 2}" text-anchor="middle" fill="#8d857e" font-size="14">${message}</text>`);
+  out.push('</svg>');
+  host.innerHTML = out.join('');
+}
+
+// Small preview of a profile's goals for the setup screen.
+export function profilePreview(profile, w = 200, h = 92) {
+  const steps = (profile && profile.steps) || [];
+  if (!steps.length) return `<svg width="${w}" height="${h}" aria-hidden="true"></svg>`;
+  const total = steps.reduce((a, s) => a + (+s.seconds || 10), 0) || 1;
+  const X = (t) => 8 + (t / total) * (w - 16);
+  const Y = (v) => h - 8 - (Math.min(10, +v || 0) / 10) * (h - 16);
+  let t = 0, prev = 0, p = '', f = '';
+  for (const s of steps) {
+    const sec = +s.seconds || 10;
+    const isP = (s.pump || (s.pressure != null ? 'pressure' : 'flow')) === 'pressure';
+    const v = isP ? s.pressure : s.flow;
+    const seg = s.transition === 'smooth'
+      ? `M${X(t)} ${Y(prev)}L${X(t + sec * .4)} ${Y(v)}L${X(t + sec)} ${Y(v)}`
+      : `M${X(t)} ${Y(v)}L${X(t + sec)} ${Y(v)}`;
+    if (isP) p += seg; else f += seg;
+    t += sec; prev = v;
+  }
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="Profile preview" style="background:#151211;border-radius:12px">
+    <path d="${p}" stroke="#3ddc97" stroke-width="2.5" fill="none" stroke-dasharray="5 4"/>
+    <path d="${f}" stroke="#4c9bff" stroke-width="2.5" fill="none" stroke-dasharray="5 4"/></svg>`;
+}
