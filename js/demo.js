@@ -149,6 +149,7 @@ export function createDemo() {
     listProfiles: () => ok(PROFILES),
     listShots: () => ok({ items: shots.map(({ measurements, ...s }) => s), total: shots.length }),
     getShot: (id) => ok(shots.find((s) => s.id === id)),
+    deleteShot: (id) => { const i = shots.findIndex((s) => s.id === id); if (i >= 0) shots.splice(i, 1); return ok({}); },
     updateShot: (id, patch) => { const s = shots.find((x) => x.id === id); if (s) s.annotations = { ...s.annotations, ...(patch.annotations || {}) }; return ok(s); },
     storeGet: (k) => ok(store.has(k) ? store.get(k) : null),
     storeSet: (k, v) => { store.set(k, v); return ok(v); },

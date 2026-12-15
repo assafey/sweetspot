@@ -2,7 +2,7 @@
 
 import { state, prefs, savePrefs } from '../store.js';
 import { actions, useDemo } from '../controller.js';
-import { gatewayAddress } from '../api.js';
+import { gatewayAddress, api } from '../api.js';
 import { esc, fx, icon, clamp, round } from '../util.js';
 import { steamCurve } from '../steam.js';
 import { update, updateAvailable, checkForUpdate, installUpdate, REPO } from '../updater.js';
@@ -39,6 +39,7 @@ export function openDrawer() {
       <button class="ditem" disabled style="opacity:.5">Profile editor<span class="faint" style="font-size:12px">next version</span></button>
       <button class="ditem" disabled style="opacity:.5">Shot history<span class="faint" style="font-size:12px">next version</span></button>
     </div>
+    ${state.connection === 'demo' ? '<div class="dgroup"><span class="h">DEMO</span><button class="ditem" data-demo-ghc>Press group head “start”<span class="faint">›</span></button></div>' : ''}
     <div class="dgroup"><span class="h">SKIN</span>
       <button class="ditem" data-sheet="settings">Sweetspot settings<span class="faint">›</span></button>
     </div>
@@ -47,6 +48,8 @@ export function openDrawer() {
   scrim().hidden = false;
   d.querySelector('[data-x]').addEventListener('click', closeAll);
   d.querySelector('[data-sleep]').addEventListener('click', () => { closeAll(); actions.sleep(); });
+  const ghc = d.querySelector('[data-demo-ghc]');
+  if (ghc) ghc.addEventListener('click', () => { closeAll(); api.simulateShot && api.simulateShot(); });
   d.querySelectorAll('[data-sheet]').forEach((b) => b.addEventListener('click', () => { drawer().hidden = true; openSheet(b.dataset.sheet); }));
 }
 

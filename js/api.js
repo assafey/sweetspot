@@ -79,6 +79,7 @@ const live = {
   // shots
   listShots: (q = 'limit=5') => request('GET', `/api/v1/shots?${q}`),
   getShot: (id) => request('GET', `/api/v1/shots/${encodeURIComponent(id)}`),
+  deleteShot: (id) => request('DELETE', `/api/v1/shots/${encodeURIComponent(id)}`),
   updateShot: (id, patch) => request('PUT', `/api/v1/shots/${encodeURIComponent(id)}`, patch),
   // skin storage on the machine (survives reinstalls and is shared across browsers)
   storeGet: (key) => request('GET', `/api/v1/store/sweetspot/${encodeURIComponent(key)}`).catch((e) => { if (e.status === 404) return null; throw e; }),

@@ -130,9 +130,13 @@ function onMachine(s) {
   m.profileFrame = s.profileFrame ?? 0;
   state.running = STATE_TO_KIND[m.state] || null;
 
-  if (m.state === 'espresso' && lastState !== 'espresso') startShot();
+  if (m.state === 'espresso' && lastState !== 'espresso') {
+    // Shots may only start on the Brew screen. The group head can't be locked,
+    // so a shot started anywhere else is stopped straight away.
+    if (state.view === 'brew') startShot(); else abortShot();
+  }
   if (state.shot && m.state === 'espresso') recordSample();
-  if (m.state !== 'espresso' && lastState === 'espresso') finishShot();
+  if (m.state !== 'espresso' && lastState === 'espresso' && state.shot) finishShot();
   lastState = m.state;
   emit();
 }
@@ -169,6 +173,27 @@ function onWater(msg) {
 }
 
 // ---------------- shot recording ----------------
+
+let abortedAt = 0;
+async function abortShot() {
+  abortedAt = Date.now();
+  try { await api.requestState('idle'); } catch { /* machine may already be stopping */ }
+  toast(state.view === 'setup'
+    ? 'Shot stopped. Choose the coffee and profile, tap Continue to brew, then start from the group head.'
+    : 'Shot stopped. Start the next shot from the Brew screen.', 7000);
+  // Decaid may have recorded the few aborted seconds as a shot; remove that
+  // record, but only if it is that short stub.
+  setTimeout(async () => {
+    try {
+      const latest = ((await api.listShots('limit=1')).items || [])[0];
+      if (!latest || new Date(latest.timestamp).getTime() < abortedAt - 5000) return;
+      const shot = await api.getShot(latest.id);
+      const ms = (shot && shot.measurements) || [];
+      const secs = ms.length > 1 ? (new Date(ms[ms.length - 1].machine.timestamp) - new Date(ms[0].machine.timestamp)) / 1000 : 0;
+      if (secs < 8) await api.deleteShot(latest.id);
+    } catch { /* leave it */ }
+  }, 4000);
+}
 
 function startShot() {
   state.shot = { startedAt: Date.now(), samples: [], startWeight: state.scale.weight };
