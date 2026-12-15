@@ -48,16 +48,19 @@ Read what is printed and fill in the fields. Rules:
 
 const TIMEOUT_MS = 75000;
 
-async function call(model, key, body) {
+async function call(model, key, body, onStep = () => {}) {
+  onStep('waiting', { model, kb: Math.round(JSON.stringify(body).length / 1024) });
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
-    return await fetch(`${API}/models/${encodeURIComponent(model)}:generateContent`, {
+    const res = await fetch(`${API}/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify(body),
       signal: ctrl.signal,
     });
+    onStep('received', { model, status: res.status });
+    return res;
   } catch (e) {
     if (e.name === 'AbortError') throw new Error(`Gemini did not answer within ${TIMEOUT_MS / 1000} s. Try again, or with fewer photos.`);
     throw new Error("Could not reach Google's Gemini service. Check the tablet's internet connection.");
@@ -80,7 +83,7 @@ async function newestFlash(key) {
 }
 
 // photos: array of data URLs (image/jpeg)
-export async function readBag(photos) {
+export async function readBag(photos, onStep = () => {}) {
   const key = geminiKey.get();
   if (!key) throw new Error('Add your Gemini API key in Sweetspot settings first');
   const body = {
@@ -95,10 +98,11 @@ export async function readBag(photos) {
   };
 
   let model = resolvedModel || DEFAULT_MODEL;
-  let res = await call(model, key, body);
+  let res = await call(model, key, body, onStep);
   if (res.status === 404) {
+    onStep('findModel', { model });
     const alt = await newestFlash(key);
-    if (alt) { model = alt; res = await call(model, key, body); }
+    if (alt) { model = alt; res = await call(model, key, body, onStep); }
   }
   if (!res.ok) {
     let msg = `Gemini answered ${res.status}`;
@@ -113,6 +117,84 @@ export async function readBag(photos) {
   const text = (((data.candidates || [])[0] || {}).content || {}).parts?.map((p) => p.text || '').join('') || '';
   if (!text) throw new Error('Gemini could not read the bag. Try clearer photos.');
   return JSON.parse(text);
+}
+
+// Reads what the user said or typed about the bag (e.g. via the keyboard's
+// voice typing): free text in any language → the same coffee fields.
+export async function readText(text, onStep = () => {}) {
+  const key = geminiKey.get();
+  if (!key) throw new Error('Add your Gemini API key in Sweetspot settings first');
+  const body = {
+    contents: [{ role: 'user', parts: [{ text: `Someone read the label of a coffee bag aloud (speech-to-text, may contain recognition mistakes, any language). Fill in the coffee's details from it.
+- Fix obvious speech-recognition errors in coffee terms (e.g. variety or region names) but do not invent facts.
+- Dates: the ROAST date as YYYY-MM-DD; today is ${new Date().toISOString().slice(0, 10)} (use it for relative dates like "roasted last Monday").
+- Leave fields empty when not mentioned; list guessed fields in "unsure".
+
+What they said: ${JSON.stringify(text)}` }] }],
+    generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0.1 },
+  };
+  let model = resolvedModel || DEFAULT_MODEL;
+  let res = await call(model, key, body, onStep);
+  if (res.status === 404) {
+    onStep('findModel', { model });
+    const alt = await newestFlash(key);
+    if (alt) { model = alt; res = await call(model, key, body, onStep); }
+  }
+  if (!res.ok) {
+    let msg = `Gemini answered ${res.status}`;
+    try { const e = await res.json(); msg = (e.error && e.error.message) || msg; } catch { /* keep status */ }
+    if (res.status === 400 && /API key/i.test(msg)) msg = 'The Gemini API key is not valid';
+    if (res.status === 429) msg = 'Gemini quota reached, try again in a minute';
+    throw new Error(msg);
+  }
+  resolvedModel = model;
+  const data = await res.json();
+  const out = (((data.candidates || [])[0] || {}).content || {}).parts?.map((p) => p.text || '').join('') || '';
+  if (!out) throw new Error('Gemini could not make sense of that. Try saying the name and roaster first.');
+  return JSON.parse(out);
+}
+
+// Reads a roaster's product page. Gemini opens the URL itself (its URL context
+// tool), so the tablet doesn't need to fetch the page.
+const FIELDS = Object.keys(SCHEMA.properties).join(', ');
+export async function readLink(url, onStep = () => {}) {
+  const key = geminiKey.get();
+  if (!key) throw new Error('Add your Gemini API key in Sweetspot settings first');
+  if (!/^https?:\/\/\S+\.\S+/.test(url)) throw new Error('That does not look like a web link');
+  const body = {
+    contents: [{ role: 'user', parts: [{ text: `Open this coffee roaster's product page and read the details of the coffee sold there: ${url}
+
+Answer with ONLY a JSON object (no markdown) with these keys: ${FIELDS}.
+- variety and tastingNotes are arrays of strings; altitudeMin, altitudeMax, weightGrams are numbers; decaf is true/false.
+- roastLevel is one of light, medium-light, medium, medium-dark, dark if stated or clearly implied.
+- roastDate: leave empty (a web page does not know the roast date of the bag in hand).
+- Use only what the page says; leave unknown fields empty. List guessed fields in "unsure".
+- If the page cannot be opened or is not a single coffee, answer {"error": "<short reason>"}.` }] }],
+    tools: [{ url_context: {} }],
+    generationConfig: { temperature: 0.1 },
+  };
+  let model = resolvedModel || DEFAULT_MODEL;
+  let res = await call(model, key, body, onStep);
+  if (res.status === 404) {
+    onStep('findModel', { model });
+    const alt = await newestFlash(key);
+    if (alt) { model = alt; res = await call(model, key, body, onStep); }
+  }
+  if (!res.ok) {
+    let msg = `Gemini answered ${res.status}`;
+    try { const e = await res.json(); msg = (e.error && e.error.message) || msg; } catch { /* keep status */ }
+    if (res.status === 400 && /API key/i.test(msg)) msg = 'The Gemini API key is not valid';
+    if (res.status === 429) msg = 'Gemini quota reached, try again in a minute';
+    throw new Error(msg);
+  }
+  resolvedModel = model;
+  const data = await res.json();
+  const text = (((data.candidates || [])[0] || {}).content || {}).parts?.map((p) => p.text || '').join('') || '';
+  const json = text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1);
+  let out;
+  try { out = JSON.parse(json); } catch { throw new Error('Gemini could not read that page. Check the link points to one coffee.'); }
+  if (out.error) throw new Error('Gemini could not read that page: ' + out.error);
+  return out;
 }
 
 // Turn Gemini's answer into the coffee form's fields.

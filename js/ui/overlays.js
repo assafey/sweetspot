@@ -6,7 +6,7 @@ import { gatewayAddress, api } from '../api.js';
 import { esc, fx, icon, clamp, round } from '../util.js';
 import { steamCurve } from '../steam.js';
 import { update, updateAvailable, checkForUpdate, installUpdate, REPO } from '../updater.js';
-import { geminiKey, readBag, toForm } from '../gemini.js';
+import { geminiKey, readBag, readLink, readText, toForm } from '../gemini.js';
 
 const scrim = () => document.getElementById('scrim');
 const sheet = () => document.getElementById('sheet');
@@ -21,7 +21,7 @@ export function closeAll() {
 }
 
 export function initOverlays() {
-  scrim().addEventListener('click', closeAll);
+  scrim().addEventListener('click', () => { if (current && current.kind === 'aiProgress' && draft.status === 'running') return; closeAll(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAll(); });
 }
 
@@ -64,7 +64,7 @@ export function openSheet(kind, opts = {}) {
   if (kind === 'flush') draft = { flow: (wf.rinseData && wf.rinseData.flow) || 6, duration: (wf.rinseData && wf.rinseData.duration) || 10 };
   if (kind === 'water') draft = { targetTemperature: (wf.hotWaterData && wf.hotWaterData.targetTemperature) || 85, volume: (wf.hotWaterData && wf.hotWaterData.volume) || 120, flow: (wf.hotWaterData && wf.hotWaterData.flow) || 4 };
   if (kind === 'steam') draft = { flow: (wf.steamSettings && wf.steamSettings.flow) || 1.5, targetTemperature: (wf.steamSettings && wf.steamSettings.targetTemperature) || 150, duration: (wf.steamSettings && wf.steamSettings.duration) || 40, ...prefs.milk };
-  if (kind === 'addCoffee') draft = opts.prefill || { ...EMPTY_COFFEE, roastDate: new Date().toISOString().slice(0, 10) };
+  if (kind === 'addCoffee') draft = opts.prefill ? { ...EMPTY_COFFEE, ...opts.prefill } : { ...EMPTY_COFFEE, roastDate: new Date().toISOString().slice(0, 10) };
   if (kind === 'editCoffee' || kind === 'beanMenu' || kind === 'deleteCoffee') {
     const b = state.beans.find((x) => x.id === opts.id) || {};
     const bt = b.batch || {};
@@ -76,7 +76,8 @@ export function openSheet(kind, opts = {}) {
       variety: (b.variety || []).join(', '), altitude: (b.altitude || []).join('-'), notes: b.notes || '', decaf: !!b.decaf,
     };
   }
-  if (kind === 'scanCoffee') draft = { photos: [], busy: false, error: null };
+  if (kind === 'scanCoffee') draft = { photos: opts.photos || [], busy: false, error: null };
+  if (kind === 'aiProgress') draft = opts.job;
   if (kind === 'geminiKey') draft = { key: '' };
   if (kind === 'pickProfile') draft = { q: '' };
   if (kind === 'settings') draft = {};
@@ -187,10 +188,23 @@ function renderSheet() {
     const field = (f, label, ph = '', type = 'text') => `
       <label style="display:flex;flex-direction:column;gap:6px;min-width:0"><span class="label">${label}${unsure.has(f) ? ' <span style="color:var(--amber)">· check</span>' : ''}</span>
         <input class="input" type="${type}" data-f="${f}" placeholder="${ph}" value="${esc(draft[f])}" ${unsure.has(f) ? 'style="border-color:var(--amber)"' : ''}></label>`;
-    const scanned = kind === 'addCoffee' && opts.prefill;
-    const sub = scanned ? 'Filled in from your photos. Check the details, fix anything that is wrong, then add it.' : 'The roast date lets Sweetspot show how many days the coffee is off roast.';
+    const from = kind === 'addCoffee' && opts.prefill && opts.prefill.fromAi;
+    const scanned = from === 'bag';
+    const sub = from === 'link' ? "Filled in from the roaster's page. Add the roast date from your bag, check the rest, then add it."
+      : from === 'bag' ? 'Filled in from your photos. Check the details, fix anything that is wrong, then add it.'
+      : from === 'text' ? 'Filled in from what you said. Check the details, fix anything that is wrong, then add it.'
+      : 'Scan the bag, paste a link, or read the bag aloud to fill this in. The roast date shows how many days the coffee is off roast.';
     html = head(kind === 'addCoffee' ? 'Add a coffee' : 'Edit coffee', sub)
-      + (kind === 'addCoffee' ? `<button class="btn ${scanned ? '' : 'primary'}" data-go-scan style="align-self:flex-start;height:46px">${icon.camera}${scanned ? 'Scan again' : 'Scan the bag'}</button>` : '')
+      + (kind === 'addCoffee' ? `<div style="display:flex;gap:10px;align-items:center">
+          <button class="btn ${scanned ? '' : 'primary'}" data-go-scan style="height:46px;flex-shrink:0">${icon.camera}${scanned ? 'Scan again' : 'Scan the bag'}</button>
+          <span class="faint" style="font-size:13px">or</span>
+          <input class="input" data-link placeholder="Paste a link to the coffee on the roaster's site" value="${esc(draft.link || '')}" style="flex:1;height:46px">
+          <button class="btn" data-read-link style="height:46px;flex-shrink:0">Read link</button>
+        </div>
+        <div style="display:flex;gap:10px;align-items:flex-start">
+          <textarea class="input" data-say rows="2" placeholder="Or say it: tap the microphone on the keyboard and read the bag aloud (name, roaster, origin, process, roast date…)" style="flex:1">${esc(draft.said || '')}</textarea>
+          <button class="btn" data-read-say style="height:46px;flex-shrink:0">Fill in</button>
+        </div>${draft.linkError ? `<div class="warnbox">${esc(draft.linkError)}</div>` : ''}` : '')
       + `<div class="grid3">
         ${field('name', 'Name', 'Guji Hambela')}${field('roaster', 'Roaster', 'Roastery')}${field('roastDate', 'Roast date', '', 'date')}
         ${field('country', 'Country', 'Ethiopia')}${field('region', 'Region', 'Guji')}${field('producer', 'Producer / farm')}
@@ -218,11 +232,38 @@ function renderSheet() {
         <button class="btn" data-manual>Type it in instead</button>
         <span style="display:flex;gap:10px">
           <button class="btn" data-snap ${n >= 3 || draft.busy ? 'disabled style="opacity:.4"' : ''}>${icon.camera}Take photo ${n < 3 ? n + 1 : ''}</button>
-          ${draft.busy
-            ? '<button class="btn" data-cancel-read>Cancel</button><button class="btn primary" disabled data-reading>Reading the bag… 0 s</button>'
-            : `<button class="btn primary" data-read ${!n ? 'disabled style="opacity:.5"' : ''}>Read ${n > 1 ? n + ' photos' : 'photo'}</button>`}
+          <button class="btn primary" data-read ${!n ? 'disabled style="opacity:.5"' : ''}>Read ${n > 1 ? n + ' photos' : 'photo'}</button>
         </span>
       </div>`;
+  }
+
+  if (kind === 'aiProgress') {
+    const j = draft;
+    const secs = Math.round(((j.endedAt || Date.now()) - j.startedAt) / 1000);
+    const pct = j.status === 'done' ? 100 : j.status === 'failed' ? j.pct : estimate(j);
+    const mark = (st) => st === 'done' ? `<span style="color:var(--green)">${icon.check}</span>`
+      : st === 'active' ? '<span class="spin" aria-hidden="true"></span>'
+      : st === 'failed' ? `<span style="color:var(--coral)">${icon.close}</span>`
+      : '<span style="width:20px;height:20px;border-radius:50%;border:1.5px solid var(--line-2);display:inline-block"></span>';
+    html = head(j.kind === 'bag' ? 'Reading the bag' : j.kind === 'link' ? "Reading the roaster's page" : 'Reading what you said',
+      j.kind === 'bag' ? `${j.photos.length} photo${j.photos.length > 1 ? 's' : ''} · Gemini reads the label and fills in the coffee`
+      : j.kind === 'link' ? esc(j.url) : esc(j.text.length > 110 ? j.text.slice(0, 110) + '…' : j.text))
+      + `<div style="display:flex;flex-direction:column;gap:8px">
+          <div class="row"><span class="label" data-ai-status>${esc(j.statusText)}</span><span class="mono faint" data-ai-secs>${secs} s</span></div>
+          <div style="height:10px;border-radius:5px;background:var(--surface-3);overflow:hidden"><i data-ai-bar style="display:block;height:100%;width:${pct}%;background:${j.status === 'failed' ? 'var(--coral)' : 'var(--cream)'};transition:width .8s ease"></i></div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:2px">
+          ${j.steps.map((s) => `<div class="srow" style="min-height:52px"><span style="width:24px;display:flex;justify-content:center">${mark(s.state)}</span>
+            <div><div class="h" style="color:${s.state === 'pending' ? 'var(--faint)' : 'var(--text)'}">${esc(s.label)}</div>${s.detail ? `<div class="d">${esc(s.detail)}</div>` : ''}</div></div>`).join('')}
+        </div>
+        ${j.status === 'failed' ? `<div class="warnbox">${esc(j.error)}</div>` : ''}
+        <div class="row">
+          <span class="faint" style="font-size:12px">${j.model ? 'Model: ' + esc(j.model) : ''}</span>
+          <span style="display:flex;gap:10px">
+            ${j.status === 'running' ? '<button class="btn" data-ai-back>Cancel</button>' : ''}
+            ${j.status === 'failed' ? `<button class="btn" data-ai-back>Back</button><button class="btn primary" data-ai-retry>Try again</button>` : ''}
+          </span>
+        </div>`;
   }
 
   if (kind === 'geminiKey') {
@@ -270,6 +311,111 @@ function renderSheet() {
   el.innerHTML = html;
   bindSheet(el);
   if (kind === 'scanCoffee') attachCamera(el);
+}
+
+// ---------------- Gemini progress ----------------
+// One request with honest, real steps: prepare → sent / waiting → answer → form.
+// The bar is an estimate while waiting (Gemini gives no progress), and
+// completes or turns red when the real answer arrives.
+function estimate(j) {
+  const base = { prepare: 8, waiting: 15, received: 85, parsing: 92 }[j.phase] || 5;
+  if (j.phase !== 'waiting') return base;
+  const t = (Date.now() - j.waitStart) / 1000;
+  return Math.min(80, base + 65 * (1 - Math.exp(-t / 14)));
+}
+
+function runAi(kind, input) {
+  const steps = kind === 'bag'
+    ? [{ id: 'prepare', label: 'Preparing the photos' }, { id: 'waiting', label: 'Sending to Gemini and waiting for the answer' },
+      { id: 'received', label: 'Gemini read the bag' }, { id: 'parsing', label: 'Filling in the coffee form' }]
+    : kind === 'link'
+      ? [{ id: 'prepare', label: 'Checking the link' }, { id: 'waiting', label: 'Gemini is opening the page and reading it' },
+        { id: 'received', label: 'Gemini answered' }, { id: 'parsing', label: 'Filling in the coffee form' }]
+      : [{ id: 'prepare', label: 'Preparing what you said' }, { id: 'waiting', label: 'Gemini is working out the details' },
+        { id: 'received', label: 'Gemini answered' }, { id: 'parsing', label: 'Filling in the coffee form' }];
+  const job = { kind, ...input, steps: steps.map((s) => ({ ...s, state: 'pending' })), status: 'running', phase: 'prepare', statusText: 'Starting…', startedAt: Date.now(), pct: 0 };
+  const step = (id, state, detail) => {
+    const s = job.steps.find((x) => x.id === id);
+    if (s) { s.state = state; if (detail != null) s.detail = detail; }
+  };
+  const alive = () => current && current.kind === 'aiProgress' && draft === job;
+  const rerender = () => { if (alive()) renderSheet(); };
+  openSheet('aiProgress', { job });
+
+  // live seconds + bar without rebuilding the list
+  const tick = setInterval(() => {
+    if (!alive()) return clearInterval(tick);
+    const el = sheet();
+    const secs = el.querySelector('[data-ai-secs]'), bar = el.querySelector('[data-ai-bar]');
+    if (secs) secs.textContent = Math.round((Date.now() - job.startedAt) / 1000) + ' s';
+    if (bar && job.status === 'running') bar.style.width = estimate(job) + '%';
+  }, 500);
+
+  const onStep = (ev, info = {}) => {
+    if (ev === 'waiting') {
+      job.phase = 'waiting'; job.waitStart = Date.now(); job.model = info.model;
+      step('prepare', 'done'); step('waiting', 'active', `${info.kb} KB sent to ${info.model}`);
+      job.statusText = kind === 'bag' ? 'Gemini is reading the label…' : kind === 'link' ? 'Gemini is reading the page…' : 'Gemini is working it out…';
+    }
+    if (ev === 'findModel') { step('waiting', 'active', `${info.model} is not available, finding another Gemini model…`); }
+    if (ev === 'received') {
+      job.phase = 'received';
+      step('waiting', 'done', `answered in ${Math.round((Date.now() - job.waitStart) / 1000)} s`);
+      step('received', info.status === 200 ? 'active' : 'failed');
+      job.statusText = 'Reading the answer…';
+    }
+    rerender();
+  };
+
+  (async () => {
+    try {
+      if (kind === 'bag') {
+        const kb = input.photos.reduce((a, p) => a + p.length * 0.75 / 1024, 0);
+        step('prepare', 'active', `${input.photos.length} photo${input.photos.length > 1 ? 's' : ''}, ${Math.round(kb)} KB`);
+      } else if (kind === 'link') {
+        step('prepare', 'active', new URL(input.url).hostname);
+      } else {
+        step('prepare', 'active', `${input.text.split(/\s+/).length} words`);
+      }
+      rerender();
+      const result = kind === 'bag' ? await readBag(input.photos, onStep)
+        : kind === 'link' ? await readLink(input.url, onStep) : await readText(input.text, onStep);
+      if (!alive()) return; // cancelled
+      job.phase = 'parsing';
+      step('received', 'done'); step('parsing', 'active');
+      const found = toForm(result);
+      const filled = Object.entries(found).filter(([k, v]) => k !== 'unsure' && k !== 'decaf' && v).length;
+      step('parsing', 'done', `${filled} field${filled === 1 ? '' : 's'} found${found.unsure.length ? ` · ${found.unsure.length} to check` : ''}`);
+      job.status = 'done'; job.endedAt = Date.now(); job.statusText = 'Done';
+      rerender();
+      setTimeout(() => {
+        if (!alive()) return;
+        if (kind === 'bag') openSheet('addCoffee', { prefill: { ...found, fromAi: 'bag' } });
+        else if (kind === 'link') {
+          // keep anything already typed; the roast date comes from the bag, not the page
+          const typed = Object.fromEntries(Object.entries(input.form).filter(([k, v]) => v && k in found && k !== 'unsure'));
+          openSheet('addCoffee', { prefill: { ...found, ...typed, link: input.url, roastDate: input.form.roastDate || '', unsure: [...found.unsure, 'roastDate'], fromAi: 'link' } });
+        } else {
+          openSheet('addCoffee', { prefill: { ...found, roastDate: found.roastDate || input.form.roastDate || '', said: input.text, fromAi: 'text' } });
+        }
+      }, 700);
+    } catch (e) {
+      if (!alive()) return;
+      job.pct = estimate(job);
+      const at = job.steps.find((s) => s.state === 'active') || job.steps.find((s) => s.state === 'pending');
+      if (at) step(at.id, 'failed');
+      job.status = 'failed'; job.endedAt = Date.now(); job.error = e.message; job.statusText = 'Something went wrong';
+      rerender();
+    } finally {
+      if (job.status !== 'running') clearInterval(tick);
+    }
+  })();
+}
+
+// Back from the progress view: to the photos (kept) or to the form (link kept).
+function aiBack(job) {
+  if (job.kind === 'bag') openSheet('scanCoffee', { photos: job.photos });
+  else openSheet('addCoffee', { prefill: { ...job.form, fromAi: null, linkError: job.error || null } });
 }
 
 // ---------------- camera (bag scan) ----------------
@@ -338,6 +484,10 @@ function bindSheet(el) {
     actions.selectProfile(b.dataset.pick);
     closeAll();
   }));
+  const aiB = el.querySelector('[data-ai-back]');
+  if (aiB) aiB.addEventListener('click', () => { const j = draft; j.status = 'cancelled'; aiBack(j); });
+  const aiR = el.querySelector('[data-ai-retry]');
+  if (aiR) aiR.addEventListener('click', () => { const j = draft; runAi(j.kind, j.kind === 'bag' ? { photos: j.photos } : j.kind === 'link' ? { url: j.url, form: j.form } : { text: j.text, form: j.form }); });
   const qi = el.querySelector('[data-q]');
   if (qi) qi.addEventListener('input', () => {
     draft.q = qi.value;
@@ -348,6 +498,24 @@ function bindSheet(el) {
   });
   el.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => openSheet(b.dataset.go, opts)));
   // bag scan
+  const link = el.querySelector('[data-link]');
+  if (link) link.addEventListener('input', () => { draft.link = link.value; });
+  const readLinkBtn = el.querySelector('[data-read-link]');
+  if (readLinkBtn) readLinkBtn.addEventListener('click', async () => {
+    const url = (draft.link || '').trim();
+    if (!url) { link.focus(); return; }
+    if (!geminiKey.get()) { openSheet('geminiKey', { then: 'addCoffee' }); return; }
+    runAi('link', { url, form: { ...draft } });
+  });
+  const say = el.querySelector('[data-say]');
+  if (say) say.addEventListener('input', () => { draft.said = say.value; });
+  const readSay = el.querySelector('[data-read-say]');
+  if (readSay) readSay.addEventListener('click', () => {
+    const text = (draft.said || '').trim();
+    if (!text) { say.focus(); return; }
+    if (!geminiKey.get()) { openSheet('geminiKey', { then: 'addCoffee' }); return; }
+    runAi('text', { text, form: { ...draft } });
+  });
   const goScan = el.querySelector('[data-go-scan]');
   if (goScan) goScan.addEventListener('click', () => (geminiKey.get() ? openSheet('scanCoffee') : openSheet('geminiKey', { then: 'scanCoffee' })));
   const snap = el.querySelector('[data-snap]');
@@ -362,27 +530,7 @@ function bindSheet(el) {
   const manual = el.querySelector('[data-manual]');
   if (manual) manual.addEventListener('click', () => { stopCamera(); openSheet('addCoffee'); });
   const read = el.querySelector('[data-read]');
-  if (read) read.addEventListener('click', async () => {
-    const job = {};
-    draft.busy = job; draft.error = null; renderSheet();
-    const started = Date.now();
-    const tick = setInterval(() => {
-      const b = sheet().querySelector('[data-reading]');
-      if (b) b.textContent = `Reading the bag… ${Math.round((Date.now() - started) / 1000)} s`;
-    }, 1000);
-    try {
-      const result = await readBag(draft.photos);
-      if (draft.busy !== job) return; // cancelled
-      stopCamera();
-      openSheet('addCoffee', { prefill: toForm(result) });
-    } catch (e) {
-      if (current && current.kind === 'scanCoffee' && draft.busy === job) { draft.busy = false; draft.error = e.message; renderSheet(); }
-    } finally {
-      clearInterval(tick);
-    }
-  });
-  const cancelRead = el.querySelector('[data-cancel-read]');
-  if (cancelRead) cancelRead.addEventListener('click', () => { draft.busy = false; renderSheet(); });
+  if (read) read.addEventListener('click', () => { stopCamera(); runAi('bag', { photos: draft.photos.slice() }); });
   // Gemini key
   const keySave = el.querySelector('[data-key-save]');
   if (keySave) keySave.addEventListener('click', () => {
