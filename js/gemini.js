@@ -59,7 +59,6 @@ async function call(model, key, body, onStep = () => {}) {
       body: JSON.stringify(body),
       signal: ctrl.signal,
     });
-    onStep('received', { model, status: res.status });
     return res;
   } catch (e) {
     if (e.name === 'AbortError') throw new Error(`Gemini did not answer within ${TIMEOUT_MS / 1000} s. Try again, or with fewer photos.`);
@@ -82,6 +81,52 @@ async function newestFlash(key) {
   return ok.find((n) => !/preview|exp/.test(n)) || ok[0] || null;
 }
 
+// Google sometimes answers 503 "high demand" (or 500/502/504, or 429 when
+// overloaded). Then we wait a moment and retry, and move on to other Flash
+// models, so one busy model doesn't stop the user.
+const BACKUPS = ['gemini-2.5-flash', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite'];
+const BUSY = new Set([429, 500, 502, 503, 504]);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function ask(key, body, onStep) {
+  const first = resolvedModel || DEFAULT_MODEL;
+  const models = [first, ...BACKUPS.filter((m) => m !== first)];
+  let res = null, model = first, triedNewest = false;
+  for (let i = 0; i < models.length; i++) {
+    model = models[i];
+    for (let attempt = 0; attempt < 2; attempt++) {
+      res = await call(model, key, body, onStep);
+      if (res.status === 404 && !triedNewest) {
+        triedNewest = true;
+        onStep('findModel', { model });
+        const alt = await newestFlash(key);
+        if (alt && !models.includes(alt)) models.splice(i + 1, 0, alt);
+        break;
+      }
+      if (!BUSY.has(res.status)) break;
+      // a real quota limit won't clear by switching models
+      let msg = '';
+      try { msg = ((await res.clone().json()).error || {}).message || ''; } catch { /* no body */ }
+      if (res.status === 429 && /quota|billing|limit: 0/i.test(msg) && !/demand|overload/i.test(msg)) { onStep('received', { model, status: res.status }); return { res, model }; }
+      if (attempt === 0) { onStep('busy', { model, retry: true }); await wait(2500); }
+    }
+    if (res.ok || (!BUSY.has(res.status) && res.status !== 404)) break;
+    if (i < models.length - 1) onStep('busy', { model, next: models[i + 1] });
+  }
+  onStep('received', { model, status: res.status });
+  if (res.ok && (model === first || !BACKUPS.includes(model))) resolvedModel = model;
+  return { res, model };
+}
+
+async function fail(res) {
+  let msg = `Gemini answered ${res.status}`;
+  try { const e = await res.json(); msg = (e.error && e.error.message) || msg; } catch { /* keep status */ }
+  if (res.status === 400 && /API key/i.test(msg)) msg = 'The Gemini API key is not valid';
+  else if (res.status === 429 && !/demand|overload/i.test(msg)) msg = 'Gemini quota reached, try again in a minute';
+  else if (BUSY.has(res.status)) msg = 'All Gemini models are busy right now (Google says high demand). Wait a minute and tap Try again.';
+  throw new Error(msg);
+}
+
 // photos: array of data URLs (image/jpeg)
 export async function readBag(photos, onStep = () => {}) {
   const key = geminiKey.get();
@@ -97,21 +142,8 @@ export async function readBag(photos, onStep = () => {}) {
     generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0.1 },
   };
 
-  let model = resolvedModel || DEFAULT_MODEL;
-  let res = await call(model, key, body, onStep);
-  if (res.status === 404) {
-    onStep('findModel', { model });
-    const alt = await newestFlash(key);
-    if (alt) { model = alt; res = await call(model, key, body, onStep); }
-  }
-  if (!res.ok) {
-    let msg = `Gemini answered ${res.status}`;
-    try { const e = await res.json(); msg = (e.error && e.error.message) || msg; } catch { /* keep status */ }
-    if (res.status === 400 && /API key/i.test(msg)) msg = 'The Gemini API key is not valid';
-    if (res.status === 429) msg = 'Gemini quota reached, try again in a minute';
-    throw new Error(msg);
-  }
-  resolvedModel = model;
+  const { res, model } = await ask(key, body, onStep);
+  if (!res.ok) await fail(res);
   console.info('[sweetspot] bag read by', model);
   const data = await res.json();
   const text = (((data.candidates || [])[0] || {}).content || {}).parts?.map((p) => p.text || '').join('') || '';
@@ -133,21 +165,8 @@ export async function readText(text, onStep = () => {}) {
 What they said: ${JSON.stringify(text)}` }] }],
     generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0.1 },
   };
-  let model = resolvedModel || DEFAULT_MODEL;
-  let res = await call(model, key, body, onStep);
-  if (res.status === 404) {
-    onStep('findModel', { model });
-    const alt = await newestFlash(key);
-    if (alt) { model = alt; res = await call(model, key, body, onStep); }
-  }
-  if (!res.ok) {
-    let msg = `Gemini answered ${res.status}`;
-    try { const e = await res.json(); msg = (e.error && e.error.message) || msg; } catch { /* keep status */ }
-    if (res.status === 400 && /API key/i.test(msg)) msg = 'The Gemini API key is not valid';
-    if (res.status === 429) msg = 'Gemini quota reached, try again in a minute';
-    throw new Error(msg);
-  }
-  resolvedModel = model;
+  const { res, model } = await ask(key, body, onStep);
+  if (!res.ok) await fail(res);
   const data = await res.json();
   const out = (((data.candidates || [])[0] || {}).content || {}).parts?.map((p) => p.text || '').join('') || '';
   if (!out) throw new Error('Gemini could not make sense of that. Try saying the name and roaster first.');
@@ -173,21 +192,8 @@ Answer with ONLY a JSON object (no markdown) with these keys: ${FIELDS}.
     tools: [{ url_context: {} }],
     generationConfig: { temperature: 0.1 },
   };
-  let model = resolvedModel || DEFAULT_MODEL;
-  let res = await call(model, key, body, onStep);
-  if (res.status === 404) {
-    onStep('findModel', { model });
-    const alt = await newestFlash(key);
-    if (alt) { model = alt; res = await call(model, key, body, onStep); }
-  }
-  if (!res.ok) {
-    let msg = `Gemini answered ${res.status}`;
-    try { const e = await res.json(); msg = (e.error && e.error.message) || msg; } catch { /* keep status */ }
-    if (res.status === 400 && /API key/i.test(msg)) msg = 'The Gemini API key is not valid';
-    if (res.status === 429) msg = 'Gemini quota reached, try again in a minute';
-    throw new Error(msg);
-  }
-  resolvedModel = model;
+  const { res, model } = await ask(key, body, onStep);
+  if (!res.ok) await fail(res);
   const data = await res.json();
   const text = (((data.candidates || [])[0] || {}).content || {}).parts?.map((p) => p.text || '').join('') || '';
   const json = text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1);

@@ -466,6 +466,7 @@ function runAi(kind, input) {
       step('prepare', 'done'); step('waiting', 'active', `${info.kb} KB sent to ${info.model}`);
       job.statusText = kind === 'bag' ? 'Gemini is reading the label…' : kind === 'link' ? 'Gemini is reading the page…' : 'Gemini is working it out…';
     }
+    if (ev === 'busy') { step('waiting', 'active', info.next ? `${info.model} is busy, trying ${info.next}…` : `${info.model} is busy, trying again…`); job.model = info.next || info.model; }
     if (ev === 'findModel') { step('waiting', 'active', `${info.model} is not available, finding another Gemini model…`); }
     if (ev === 'received') {
       job.phase = 'received';
