@@ -4,6 +4,7 @@ import { api, connect, startDemo } from './api.js';
 import { state, prefs, set, emit } from './store.js';
 import { tankMl } from './tank.js';
 import { toast, debounce, daysSince, round, clamp } from './util.js';
+import { startUpdater } from './updater.js';
 
 const KIND_TO_STATE = { flush: 'flush', water: 'hotWater', steam: 'steam' };
 const STATE_TO_KIND = { flush: 'flush', hotWater: 'water', steam: 'steam', steamRinse: 'steam' };
@@ -23,6 +24,7 @@ export async function boot() {
   subscribeStreams();
   await Promise.allSettled([loadWorkflow(), loadBeans(), loadProfiles(), loadQuickProfiles(), loadPreviousShot()]);
   api.waterLevels().then(onWater).catch(() => {});
+  startUpdater();
 }
 
 export function useDemo() {

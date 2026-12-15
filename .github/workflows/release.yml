@@ -1,0 +1,43 @@
+# Every push to main publishes a release that tablets pick up automatically.
+# Version = major.minor from manifest.json + this workflow's run number,
+# e.g. 0.1.0 in the manifest → releases v0.1.7, v0.1.8, …
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Stamp version
+        id: v
+        run: |
+          base=$(jq -r '.version' manifest.json | cut -d. -f1,2)
+          version="${base}.${GITHUB_RUN_NUMBER}"
+          jq --arg v "$version" '.version = $v' manifest.json > m.tmp && mv m.tmp manifest.json
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build sweetspot.zip
+        run: zip -qr sweetspot.zip manifest.json index.html css js
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${{ steps.v.outputs.version }}" sweetspot.zip \
+            --title "Sweetspot v${{ steps.v.outputs.version }}" \
+            --notes "$(git log -1 --pretty=%B)" \
+            --target "$GITHUB_SHA"

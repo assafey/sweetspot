@@ -5,6 +5,7 @@ import { actions, useDemo } from '../controller.js';
 import { gatewayAddress } from '../api.js';
 import { esc, fx, icon, clamp, round } from '../util.js';
 import { steamCurve } from '../steam.js';
+import { update, updateAvailable, checkForUpdate, installUpdate, REPO } from '../updater.js';
 
 const scrim = () => document.getElementById('scrim');
 const sheet = () => document.getElementById('sheet');
@@ -186,12 +187,24 @@ function renderSheet() {
         ${row('Go to Taste after a shot', 'Opens step 3 when the shot ends', tog('autoTaste'))}
         ${row('Tank level correction', `Machine reads ${state.tank.mm != null ? fx(state.tank.mm) + ' mm' : '–'} → ${state.tank.ml != null ? state.tank.ml + ' ml' : '–'}`, num('tankOffsetMm', prefs.tankOffsetMm, ' mm'))}
         ${row('Milk estimate correction', 'Share of steam heat that reaches the milk', num('steamEfficiency', Math.round(prefs.steamEfficiency * 100), '%'))}
+        ${row('Update automatically', 'Installs new versions when the machine is idle on the Coffee screen', tog('autoUpdate'))}
+        ${row(`Version ${update.current ? 'v' + update.current : ''}`, versionLine(), updateAvailable()
+          ? `<button class="btn primary" data-install>Install v${esc(update.latest)}</button>`
+          : `<button class="btn" data-check ${update.checking ? 'disabled' : ''}>${update.checking ? 'Checking…' : 'Check now'}</button>`)}
         ${state.connection !== 'demo' ? row('Demo machine', 'Try the skin with a simulated machine', '<button class="btn" data-demo>Start demo</button>') : ''}
-      </div><div class="row"><span class="faint" style="font-size:12px">Sweetspot v0.1.0</span><button class="btn primary" data-x>Done</button></div>`;
+      </div><div class="row"><span class="faint" style="font-size:12px">github.com/${REPO}</span><button class="btn primary" data-x>Done</button></div>`;
   }
 
   el.innerHTML = html;
   bindSheet(el);
+}
+
+function versionLine() {
+  if (update.installing) return 'Installing… the skin reloads when done';
+  if (update.error) return esc(update.error);
+  if (updateAvailable()) return `v${esc(update.latest)} is available`;
+  if (update.lastChecked) return `Up to date · checked ${update.lastChecked.toTimeString().slice(0, 5)}`;
+  return 'Not checked yet';
 }
 
 function bindSheet(el) {
@@ -224,6 +237,10 @@ function bindSheet(el) {
     renderSheet();
   }));
   el.querySelectorAll('[data-tog]').forEach((b) => b.addEventListener('click', () => { savePrefs({ [b.dataset.tog]: !prefs[b.dataset.tog] }); renderSheet(); }));
+  const check = el.querySelector('[data-check]');
+  if (check) check.addEventListener('click', async () => { const p = checkForUpdate({ quiet: false }); renderSheet(); await p; if (current && current.kind === 'settings' && !sheet().hidden) renderSheet(); });
+  const inst = el.querySelector('[data-install]');
+  if (inst) inst.addEventListener('click', () => { installUpdate(); renderSheet(); });
   const demo = el.querySelector('[data-demo]');
   if (demo) demo.addEventListener('click', () => { closeAll(); useDemo(); });
 

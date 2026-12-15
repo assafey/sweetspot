@@ -80,6 +80,8 @@ const live = {
   // skin storage on the machine (survives reinstalls and is shared across browsers)
   storeGet: (key) => request('GET', `/api/v1/store/sweetspot/${encodeURIComponent(key)}`).catch((e) => { if (e.status === 404) return null; throw e; }),
   storeSet: (key, value) => request('POST', `/api/v1/store/sweetspot/${encodeURIComponent(key)}`, value),
+  // over-the-air update: Decaid downloads the release asset and swaps the skin files
+  installSkinFromRelease: (repo, asset) => request('POST', '/api/v1/webui/skins/install/github-release', { repo, asset, prerelease: false }, 120000),
   // live streams
   onMachine: (fn) => socket('/ws/v1/machine/snapshot', fn),
   onScale: (fn) => socket('/ws/v1/scale/snapshot', fn),

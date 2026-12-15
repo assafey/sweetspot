@@ -23,12 +23,16 @@ python3 -m http.server 8000
 
 In demo mode the Brew screen has a *Simulate a shot* button.
 
-**On the tablet**: install it in Decaid as a skin.
+**On the tablet**: install it once from GitHub, then it updates itself.
 
-1. `./scripts/package.sh` builds `dist/sweetspot-v<version>.zip`.
-2. Copy the zip to the tablet. In Decaid open **Launcher → Skins → cogwheel → Install skin → ZIP file**.
+1. In Decaid open the skin selector (Settings → Web Interface → Active Skin, or **Launcher → Skins → cogwheel**) and choose **Install skin → GitHub Release**.
+2. Enter `assafey/sweetspot` and asset `sweetspot.zip`.
 
-Decaid's *Install from GitHub* only works with public repositories, so while this repo is private use the ZIP.
+**Updates over the air.** Every push to `main` runs `.github/workflows/release.yml`, which publishes a release (`v<major>.<minor>.<build>`) with `sweetspot.zip`. Sweetspot checks GitHub every 3 hours and, when *Update automatically* is on (Sweetspot settings), asks Decaid to install the new release while the machine is idle on the Coffee screen, then reloads. With the toggle off, Sweetspot settings shows *Install vX* when an update exists.
+
+Decaid remembers where a skin came from and only updates it from that source, so a copy installed from a ZIP file won't update: remove it and install from GitHub Release once. Decaid's own *automatic update check* setting can also update skins on its own schedule; Sweetspot's toggle only controls Sweetspot's checks.
+
+`./scripts/package.sh` still builds a local zip for testing.
 
 **While developing on a computer**: Decaid's *Live-edit from folder…* can serve this folder directly. To point a local copy at the machine, add `?api=<tablet-ip>:8080`. Decaid only accepts browser requests from its own origins, so that works through a proxy (see Decaid's `doc/Skins.md`, *Connect to Gateway During Development*).
 

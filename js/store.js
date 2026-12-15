@@ -56,6 +56,7 @@ const defaults = {
   tankOffsetMm: 0,       // added to the machine's reading before mm→ml lookup
   steamEfficiency: 0.45, // share of steam heat that reaches the milk (estimate)
   milk: { ml: 250, startC: 4, targetC: 60 },
+  autoUpdate: true,      // install new Sweetspot releases automatically
 };
 
 export const prefs = load();
