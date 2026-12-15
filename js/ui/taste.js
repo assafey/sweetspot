@@ -4,25 +4,13 @@ import { state, prefs, emit } from '../store.js';
 import { actions } from '../controller.js';
 import { esc, fx, icon } from '../util.js';
 import { drawChart } from './chart.js';
+import { dialIn } from '../goals.js';
 
 export function tasteKey() {
   return JSON.stringify([state.lastShot && state.lastShot.samples.length, state.lastShot && state.lastShot.id, state.taste && state.taste.rating]);
 }
 
 const delta = (a, b, d = 1, unit = '') => (a == null || b == null ? null : `${a - b >= 0 ? '+' : '−'}${Math.abs(a - b).toFixed(d)}${unit}`);
-
-function tip(balance, grind) {
-  const g = parseFloat(grind);
-  const finer = Number.isFinite(g) ? ` Try grind ${(g - 0.1).toFixed(1)}` : ' Try a finer grind';
-  const coarser = Number.isFinite(g) ? ` Try grind ${(g + 0.1).toFixed(1)}` : ' Try a coarser grind';
-  return {
-    '-2': ['Next shot: grind finer', `Very sour.${finer}, or raise the brew temperature 2°.`],
-    '-1': ['Next shot: grind a touch finer', `A bit sour.${finer}, same dose and yield.`],
-    0: ['Keep this recipe', 'Balanced. Grind, dose and yield are saved with the shot.'],
-    1: ['Next shot: grind a touch coarser', `A bit bitter.${coarser}, or stop at a slightly lower yield.`],
-    2: ['Next shot: grind coarser', `Very bitter.${coarser}, or lower the brew temperature 2°.`],
-  }[balance];
-}
 
 export function renderTaste(el) {
   const shot = state.lastShot;
@@ -33,7 +21,8 @@ export function renderTaste(el) {
   const t = state.taste || (state.taste = { rating: 0, balance: 0, body: 2, notes: '' });
   const m = shot.metrics || {}, p = shot.previous && shot.previous.metrics;
   const ctx = shot.context || {};
-  const [tipT, tipS] = tip(t.balance, ctx.grinderSetting);
+  const hint = () => dialIn(m, shot.profileData, ctx, t.balance);
+  const h = hint();
   const cmp = [delta(m.time, p && p.time, 1, ' s'), delta(m.yield, p && p.yield, 1, ' g'), delta(m.peak, p && p.peak, 1, ' bar')];
   el.innerHTML = `
   <div class="taste">
@@ -47,6 +36,7 @@ export function renderTaste(el) {
       </div>
       <div class="chartcard">
         <div class="chart" data-live="chart"></div>
+        <div class="goalrow">${h.rows.map((r) => `<span class="gchip ${r.status}"><span class="k">${r.label}</span><span class="mono">${r.actual != null ? r.actual.toFixed(r.digits) : '–'}<small> ${r.unit}</small></span><span class="g mono">${r.goal != null ? (r.fromProfile ? 'profile ' : 'goal ') + r.goal.toFixed(r.digits) : 'no goal'}</span></span>`).join('')}</div>
         ${p ? `<div class="chips-row"><span class="faint" style="font-size:13px;padding:6px 0">vs previous</span>${cmp.filter(Boolean).map((c, i) => `<span class="cmp">${['time', 'yield', 'peak'][i]} ${c}</span>`).join('')}</div>` : ''}
       </div>
     </section>
@@ -65,7 +55,7 @@ export function renderTaste(el) {
         <label style="display:flex;flex-direction:column;gap:6px"><span class="label">Notes</span>
           <textarea class="input" rows="2" data-in="notes" placeholder="What did you taste?">${esc(t.notes)}</textarea></label>
       </div>
-      <div class="tip">${icon.bulb}<div><div class="t">${tipT}</div><div class="s">${esc(tipS)}</div></div></div>
+      <div class="tip" data-live="tip">${tipHtml(h)}</div>
       <div style="margin-top:auto;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px">
         <button class="btn primary" style="height:56px;font-size:17px" data-act="save">Save · next shot</button>
         <button class="btn" style="height:56px" data-act="skip" title="Go to the next shot without rating this one">Skip rating</button>
@@ -77,14 +67,23 @@ export function renderTaste(el) {
   // sliders update the hint in place, so dragging isn't interrupted by a re-render
   el.querySelectorAll('input[type=range]').forEach((r) => r.addEventListener('input', () => {
     t[r.dataset.in] = +r.value;
-    const [tt, ts] = tip(t.balance, ctx.grinderSetting);
-    el.querySelector('.tip .t').textContent = tt;
-    el.querySelector('.tip .s').textContent = ts;
+    el.querySelector('[data-live="tip"]').innerHTML = tipHtml(hint());
+    bindTip(el, hint);
   }));
+  bindTip(el, hint);
   el.querySelector('textarea').addEventListener('input', (e) => { t.notes = e.target.value; });
   el.querySelector('[data-act="save"]').addEventListener('click', actions.saveTaste);
   el.querySelector('[data-act="skip"]').addEventListener('click', actions.nextShot);
   drawTasteChart(el);
+}
+
+function tipHtml(h) {
+  return `${icon.bulb}<div style="display:flex;flex-direction:column;gap:6px"><div class="t">${esc(h.title)}</div><div class="s">${esc(h.text)}</div>
+    ${h.grind != null ? `<button class="btn" data-apply-grind="${h.grind}" style="align-self:flex-start;height:38px;margin-top:2px">Use grind ${h.grind.toFixed(1)} next</button>` : ''}</div>`;
+}
+function bindTip(el, hint) {
+  const b = el.querySelector('[data-apply-grind]');
+  if (b) b.addEventListener('click', () => { actions.setGrind(+b.dataset.applyGrind); b.textContent = 'Next shot: grind ' + (+b.dataset.applyGrind).toFixed(1) + ' ✓'; b.disabled = true; });
 }
 
 export function drawTasteChart(el) {

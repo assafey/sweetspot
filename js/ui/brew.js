@@ -1,14 +1,15 @@
 // Step 2: live shot. Starts from the group head; the chart draws as it runs.
 
-import { state, prefs, savePrefs } from '../store.js';
+import { state, prefs, savePrefs, emit } from '../store.js';
 import { api } from '../api.js';
 import { actions, readiness } from '../controller.js';
 import { esc, fx, icon } from '../util.js';
 import { LINES, drawChart } from './chart.js';
+import { GOAL_KEYS, goalsFor, setGoal, expectedPeak } from '../goals.js';
 
 export function brewKey() {
   const ctx = (state.workflow && state.workflow.context) || {};
-  return JSON.stringify([ctx, state.workflow && state.workflow.profile && state.workflow.profile.title, prefs.lines, prefs.showGhost, !!state.previousShot, state.connection]);
+  return JSON.stringify([ctx, state.goals, state.workflow && state.workflow.profile && state.workflow.profile.title, prefs.lines, prefs.showGhost, !!state.previousShot, state.connection]);
 }
 
 export function renderBrew(el) {
@@ -20,9 +21,10 @@ export function renderBrew(el) {
     <aside class="side">
       <button class="btn" data-act="back" data-live="back" style="height:48px;justify-content:flex-start;gap:10px;flex-shrink:0">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Back to coffee</button>
-      <div class="card" style="display:flex;flex-direction:column;gap:12px">
+      <div class="card" style="display:flex;flex-direction:column;gap:10px;padding:16px">
         <span class="label">This shot</span>
-        <div style="font-size:18px;font-weight:600;line-height:1.25">${esc(ctx.coffeeName || 'No coffee selected')}</div>
+        <div style="font-size:17px;font-weight:600;line-height:1.25">${esc(ctx.coffeeName || 'No coffee selected')}</div>
+        <div class="faint" style="font-size:13px;margin-top:-6px">${esc(prof ? prof.title : '–')}${ctx.targetYield ? ' · stops at ' + fx(ctx.targetYield) + ' g' : ''}</div>
         <div class="kv">
           <div><div class="k">Grind</div><div class="v">${esc(ctx.grinderSetting || '–')}</div></div>
           <div><div class="k">Ratio</div><div class="v">${ctx.targetDoseWeight && ctx.targetYield ? '1:' + (ctx.targetYield / ctx.targetDoseWeight).toFixed(2) : '–'}</div></div>
@@ -30,14 +32,16 @@ export function renderBrew(el) {
           <div><div class="k">Yield</div><div class="v">${ctx.targetYield ? fx(ctx.targetYield) + ' g' : 'off'}</div></div>
         </div>
       </div>
-      <div class="card" style="display:flex;flex-direction:column;gap:8px">
-        <span class="label">Profile</span>
-        <div style="font-size:18px;font-weight:600">${esc(prof ? prof.title : '–')}</div>
-        <div class="faint" style="font-size:13px;line-height:1.4">${esc(prof && prof.notes ? prof.notes.slice(0, 90) : '')}</div>
-      </div>
-      <div class="card row" style="padding:16px 18px">
-        <div><div style="font-size:15px;font-weight:500">Stop at weight</div><div class="mono faint" style="font-size:12px">${ctx.targetYield ? fx(ctx.targetYield) + ' g' : 'off'}</div></div>
-        <span class="mono" style="font-size:13px;color:${ctx.targetYield ? 'var(--green)' : 'var(--faint)'}">${ctx.targetYield ? 'on' : 'off'}</span>
+      <div class="card goals" style="display:flex;flex-direction:column;gap:2px;padding:14px 16px">
+        <div class="row"><span class="label">Goals</span><span class="faint" style="font-size:11px">for ${esc(prof ? prof.title : 'this profile')}</span></div>
+        ${GOAL_KEYS.map((d) => `<div class="grow" data-goal="${d.key}">
+          <span class="gname">${d.label}</span>
+          <button class="sbtn xs" data-g="${d.key}" data-dir="-1" aria-label="Less ${d.label}">−</button>
+          <span class="mono gval">${goalsFor(prof)[d.key].toFixed(d.digits)}<small> ${d.unit}</small></span>
+          <button class="sbtn xs" data-g="${d.key}" data-dir="1" aria-label="More ${d.label}">+</button>
+          <span class="glive mono" data-glive="${d.key}"></span></div>`).join('')}
+        <div class="grow" data-goal="peak"><span class="gname">Peak pressure</span><span class="mono gval" style="grid-column:2 / span 3;text-align:center">${expectedPeak(prof) != null ? fx(expectedPeak(prof)) + '<small> bar</small>' : '–'}</span><span class="glive mono" data-glive="peak"></span></div>
+        <div class="faint" style="font-size:11px;margin-top:4px">Peak pressure comes from the profile.</div>
       </div>
       <div class="readybox" data-live="readybox"><div class="t"></div><div class="s"></div></div>
     </aside>
@@ -65,6 +69,13 @@ export function renderBrew(el) {
   </div>`;
 
   el.querySelector('[data-act="back"]').addEventListener('click', actions.backToCoffee);
+  el.querySelectorAll('[data-g]').forEach((b) => b.addEventListener('click', () => {
+    if (state.shot) return; // goals are set before the shot
+    const d = GOAL_KEYS.find((x) => x.key === b.dataset.g);
+    const v = goalsFor(prof)[d.key] + +b.dataset.dir * d.step;
+    setGoal(prof, d.key, +Math.min(d.max, Math.max(d.min, v)).toFixed(d.digits));
+    emit();
+  }));
   el.querySelectorAll('[data-line]').forEach((b) => b.addEventListener('click', () => savePrefs({ lines: { ...prefs.lines, [b.dataset.line]: !prefs.lines[b.dataset.line] } })));
   el.querySelector('[data-act="ghost"]').addEventListener('click', () => savePrefs({ showGhost: !prefs.showGhost }));
   const sim = el.querySelector('[data-act="sim"]');
@@ -94,6 +105,24 @@ export function patchBrew(el) {
     box.querySelector('.t').innerHTML = brewing ? (m.substate === 'preinfusion' ? 'Preinfusion' : 'Pouring') : r.ok ? icon.check + ' Ready to brew' : 'Not ready yet';
     box.querySelector('.s').textContent = brewing ? 'Stops automatically at the target weight.' : r.ok ? 'Start the shot from the group head.' : 'Waiting for: ' + r.reasons.join(', ');
   }
+
+  // live progress against the goals while the shot runs
+  el.querySelectorAll('[data-g]').forEach((b) => { b.disabled = !!shot; });
+  const prof = state.workflow && state.workflow.profile;
+  const g = goalsFor(prof);
+  const live = (k, txt, cls) => { const n = el.querySelector(`[data-glive="${k}"]`); if (n) { n.textContent = txt; n.className = 'glive mono ' + (cls || ''); } };
+  if (shot && last) {
+    const pour = shot.samples.find((x) => x.substate === 'pouring');
+    const pre = pour ? pour.t : last.t;
+    live('preinfusion', fx(pre), pour ? (Math.abs(pre - g.preinfusion) <= 2 ? 'ok' : 'off') : pre > g.preinfusion + 2 ? 'off' : '');
+    live('time', fx(last.t), last.t > g.time + 3 ? 'off' : '');
+    const drops = shot.samples.find((x) => x.weight != null && x.weight > 0.5);
+    const cf = drops && last.weight != null && last.t - drops.t > 2 ? last.weight / (last.t - drops.t) : null;
+    live('cupFlow', cf != null ? cf.toFixed(1) : '', cf == null ? '' : Math.abs(cf - g.cupFlow) <= 0.3 ? 'ok' : 'off');
+    const pk = Math.max(...shot.samples.map((x) => x.pressure || 0));
+    const ep = expectedPeak(prof);
+    live('peak', fx(pk), ep == null ? '' : pk > ep + 1 ? 'off' : Math.abs(pk - ep) <= 1 ? 'ok' : '');
+  } else ['preinfusion', 'time', 'cupFlow', 'peak'].forEach((k) => live(k, ''));
 
   const chart = el.querySelector('[data-live="chart"]');
   if (chart) {

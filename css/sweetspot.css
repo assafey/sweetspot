@@ -116,7 +116,7 @@ textarea.input { height: auto; padding: 10px 12px; resize: none; }
 .go:disabled .s { color: #ff9a9a; }
 
 /* ---------- brew & taste ---------- */
-.brew { height: 100%; display: grid; grid-template-columns: 272px minmax(0, 1fr); gap: 20px; }
+.brew { height: 100%; display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; }
 .side { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
 .kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .kv .k { font-size: 12px; color: var(--muted); }
@@ -202,3 +202,23 @@ button.bigval:active { background: var(--surface-2); }
 .sched.off > span:not(:last-child) { opacity: .45; }
 .day { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line-2); color: var(--muted); font-size: 12px; font-weight: 600; }
 .day.on { background: var(--cream); border-color: var(--cream); color: var(--ink); }
+.grow { display: grid; grid-template-columns: minmax(0,1fr) 28px 62px 28px 36px; align-items: center; gap: 4px; white-space: nowrap; min-height: 40px; border-top: 1px solid var(--surface-3); }
+.grow:first-of-type { border-top: 0; }
+.gname { font-size: 13px; color: var(--text-2); }
+.gval { text-align: center; font-size: 16px; }
+.gval small, .gchip small { font-size: 11px; color: var(--muted); }
+.sbtn.xs { width: 28px; height: 28px; font-size: 16px; border-radius: 8px; }
+.sbtn.xs:disabled { opacity: .3; }
+.glive { text-align: right; font-size: 13px; color: var(--muted); }
+.glive.ok { color: var(--green); }
+.glive.off { color: var(--amber); }
+.goalrow { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 8px; }
+.gchip { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid transparent; }
+.gchip .k { font-size: 11px; color: var(--muted); }
+.gchip .mono { font-size: 18px; }
+.gchip .g { font-size: 11px; color: var(--muted); }
+.gchip.ok { border-color: rgba(61,220,151,.45); }
+.gchip.ok .k::after { content: " ✓"; color: var(--green); }
+.gchip.low, .gchip.high { border-color: rgba(245,165,36,.5); }
+.gchip.low .k::after { content: " ↓"; color: var(--amber); }
+.gchip.high .k::after { content: " ↑"; color: var(--amber); }

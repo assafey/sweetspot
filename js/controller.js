@@ -1,6 +1,7 @@
 // App logic: talks to Decaid, records shots, and exposes actions to the views.
 
 import { api, connect, startDemo } from './api.js';
+import { loadGoals } from './goals.js';
 import { state, prefs, set, emit } from './store.js';
 import { tankMl } from './tank.js';
 import { toast, debounce, daysSince, round, clamp } from './util.js';
@@ -90,6 +91,7 @@ async function loadProfiles() {
 }
 
 async function loadQuickProfiles() {
+  await loadGoals();
   const ids = await api.storeGet('quickProfiles').catch(() => null);
   state.quickProfiles = Array.isArray(ids) ? ids.slice(0, 6) : state.profiles.slice(0, 5).map((p) => p.id);
   emit();
@@ -225,7 +227,7 @@ function finishShot() {
   state.shot = null;
   if (!shot || shot.samples.length < 10) return;
   const ctx = (state.workflow && state.workflow.context) || {};
-  const finished = { id: null, samples: shot.samples, metrics: metrics(shot.samples, ctx), context: { ...ctx }, profile: state.workflow && state.workflow.profile && state.workflow.profile.title };
+  const finished = { id: null, samples: shot.samples, metrics: metrics(shot.samples, ctx), context: { ...ctx }, profile: state.workflow && state.workflow.profile && state.workflow.profile.title, profileData: state.workflow && state.workflow.profile };
   const prev = state.previousShot;
   state.lastShot = { ...finished, previous: prev };
   state.taste = { rating: 0, balance: 0, body: 2, notes: '' };
