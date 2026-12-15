@@ -377,7 +377,6 @@ function renderSheet() {
         ${row(`Version ${update.current ? 'v' + update.current : ''}`, versionLine(), updateAvailable()
           ? `<button class="btn primary" data-install>Install v${esc(update.latest)}</button>`
           : `<button class="btn" data-check ${update.checking ? 'disabled' : ''}>${update.checking ? 'Checking…' : 'Check now'}</button>`)}
-        ${state.connection !== 'demo' ? row('Demo machine', 'Try the skin with a simulated machine', '<button class="btn" data-demo>Start demo</button>') : ''}
       </div><div class="row"><span class="faint" style="font-size:12px">github.com/${REPO}</span><button class="btn primary" data-x>Done</button></div>`;
   }
 
@@ -678,8 +677,6 @@ function bindSheet(el) {
   if (check) check.addEventListener('click', async () => { const p = checkForUpdate({ quiet: false }); renderSheet(); await p; if (current && current.kind === 'settings' && !sheet().hidden) renderSheet(); });
   const inst = el.querySelector('[data-install]');
   if (inst) inst.addEventListener('click', () => { installUpdate(); renderSheet(); });
-  const demo = el.querySelector('[data-demo]');
-  if (demo) demo.addEventListener('click', () => { closeAll(); useDemo(); });
 
   const save = el.querySelector('[data-save]');
   if (save) save.addEventListener('click', async () => {
