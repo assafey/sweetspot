@@ -63,6 +63,7 @@ const machineCfg = { p: null, loading: false, error: '' };
 async function loadMachineCfg() {
   machineCfg.loading = true; machineCfg.error = '';
   try { const p = await api.getPresence(); machineCfg.p = { ...p, schedules: p.schedules || [] }; } catch (e) { machineCfg.error = e.message; }
+  try { machineCfg.s = await api.getSettings(); } catch { machineCfg.s = null; }
   machineCfg.loading = false;
   if (current && current.kind === 'settings' && !sheet().hidden) renderSheet();
 }
@@ -408,6 +409,14 @@ function renderSheet() {
           + `<div class="faint" style="font-size:12px;margin:-4px 0 4px">The machine wakes at this time on the marked days and won't auto-sleep for the hours you set, so it's hot when you get to it.</div>`
           + (p.schedules.length ? p.schedules.map(sched).join('') : '<div class="faint" style="font-size:13px;padding:8px 0">No schedules yet.</div>')
           + `<div><button class="btn" data-sadd>+ Add a schedule</button></div>`
+          + (m.s && m.s.chargingMode ? (() => {
+            const cs = m.s.chargingState || {}, mode = m.s.chargingMode, on = mode !== 'disabled';
+            const MODES = [['longevity', 'Longevity', '45–55%'], ['balanced', 'Balanced', '40–80%'], ['highAvailability', 'Always ready', '80–95%']];
+            const cur = MODES.find((x) => x[0] === mode);
+            return group('TABLET BATTERY')
+              + row('Smart charging', (on ? `Keeps the tablet between ${cur ? cur[2] : ''}, best for a tablet that's always plugged in` : 'Off · the tablet charges to 100%') + (cs.batteryPercent != null ? ` · now ${cs.batteryPercent}%${cs.usbChargerOn ? ', charging' : ''}` : ''), `<button class="toggle ${on ? 'on' : ''}" data-charge="${on ? 'disabled' : 'longevity'}" aria-label="Smart charging"></button>`)
+              + (on ? `<div style="display:flex;gap:8px;padding:4px 0 10px">${MODES.map(([k, n, r]) => `<button class="pill ${k === mode ? 'on' : ''}" data-charge="${k}" style="height:44px">${n} · ${r}${k === 'longevity' ? ' (recommended)' : ''}</button>`).join('')}</div>` : '');
+          })() : '')
           + group('WATER TANK')
           + row('Tank level correction', `Machine reads ${state.tank.mm != null ? fx(state.tank.mm) + ' mm' : '–'} → ${state.tank.ml != null ? state.tank.ml + ' ml' : '–'}`, num('tankOffsetMm', prefs.tankOffsetMm, ' mm'))
           + (m.error ? `<div style="color:var(--red);font-size:13px">${esc(m.error)}</div>` : '');
@@ -765,6 +774,10 @@ function bindSheet(el) {
   el.querySelectorAll('[data-sdel]').forEach((b) => b.addEventListener('click', () => {
     machineCfg.p.schedules = machineCfg.p.schedules.filter((x) => x.id !== b.dataset.sdel); renderSheet();
     machineDo(() => api.deleteSchedule(b.dataset.sdel));
+  }));
+  el.querySelectorAll('[data-charge]').forEach((b) => b.addEventListener('click', () => {
+    machineCfg.s.chargingMode = b.dataset.charge; renderSheet();
+    machineDo(() => api.setSettings({ chargingMode: b.dataset.charge }));
   }));
   const sadd = el.querySelector('[data-sadd]');
   if (sadd) sadd.addEventListener('click', () => machineDo(() => api.addSchedule({ time: '07:00', daysOfWeek: [1, 2, 3, 4, 5], enabled: true, keepAwakeFor: 120 })));

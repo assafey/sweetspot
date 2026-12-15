@@ -38,6 +38,7 @@ const PROFILES = [
 
 export function createDemo() {
   const listeners = { machine: new Set(), scale: new Set(), water: new Set(), app: new Set() };
+  const dset = { chargingMode: 'longevity' };
   const presence = { userPresenceEnabled: true, sleepTimeoutMinutes: 30, keepAwakeUntil: null, schedules: [{ id: 'w1', time: '07:00', daysOfWeek: [1, 2, 3, 4, 5], enabled: true, keepAwakeFor: 120 }] };
   const store = new Map([['quickProfiles', PROFILES.slice(0, 5).map((p) => p.id)]]);
   const beans = [
@@ -152,6 +153,8 @@ export function createDemo() {
     getShot: (id) => ok(shots.find((s) => s.id === id)),
     deleteShot: (id) => { const i = shots.findIndex((s) => s.id === id); if (i >= 0) shots.splice(i, 1); return ok({}); },
     updateShot: (id, patch) => { const s = shots.find((x) => x.id === id); if (s) s.annotations = { ...s.annotations, ...(patch.annotations || {}) }; return ok(s); },
+    getSettings: () => ok({ ...dset, chargingState: { mode: dset.chargingMode, batteryPercent: 52, usbChargerOn: false } }),
+    setSettings: (p) => { Object.assign(dset, p); return ok(dset); },
     heartbeat: () => ok({ timeout: presence.userPresenceEnabled ? presence.sleepTimeoutMinutes * 60 : -1 }),
     getPresence: () => ok({ ...presence, schedules: presence.schedules.map((x) => ({ ...x })) }),
     setPresence: (p) => { Object.assign(presence, p); return ok(presence); },
