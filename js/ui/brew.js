@@ -5,7 +5,7 @@ import { api } from '../api.js';
 import { actions, readiness } from '../controller.js';
 import { esc, fx, icon } from '../util.js';
 import { LINES, drawChart } from './chart.js';
-import { GOAL_KEYS, goalsFor, setGoal, expectedPeak } from '../goals.js';
+import { GOAL_KEYS, goalsFor, setGoal, expectedPeak, hasOverrides, isOverride, resetGoals } from '../goals.js';
 
 export function brewKey() {
   const ctx = (state.workflow && state.workflow.context) || {};
@@ -33,15 +33,15 @@ export function renderBrew(el) {
         </div>
       </div>
       <div class="card goals" style="display:flex;flex-direction:column;gap:2px;padding:14px 16px">
-        <div class="row"><span class="label">Goals</span><span class="faint" style="font-size:11px">for ${esc(prof ? prof.title : 'this profile')}</span></div>
+        <div class="row"><span class="label">Goals</span>${hasOverrides(prof) ? '<button class="linkbtn" data-act="goalreset">Reset to profile</button>' : '<span class="faint" style="font-size:11px">from the profile</span>'}</div>
         ${GOAL_KEYS.map((d) => `<div class="grow" data-goal="${d.key}">
           <span class="gname">${d.label}</span>
           <button class="sbtn xs" data-g="${d.key}" data-dir="-1" aria-label="Less ${d.label}">−</button>
-          <span class="mono gval">${goalsFor(prof)[d.key].toFixed(d.digits)}<small> ${d.unit}</small></span>
+          <span class="mono gval${isOverride(prof, d.key) ? ' mine' : ''}">${goalsFor(prof)[d.key].toFixed(d.digits)}<small> ${d.unit}</small></span>
           <button class="sbtn xs" data-g="${d.key}" data-dir="1" aria-label="More ${d.label}">+</button>
           <span class="glive mono" data-glive="${d.key}"></span></div>`).join('')}
         <div class="grow" data-goal="peak"><span class="gname">Peak pressure</span><span class="mono gval" style="grid-column:2 / span 3;text-align:center">${expectedPeak(prof) != null ? fx(expectedPeak(prof)) + '<small> bar</small>' : '–'}</span><span class="glive mono" data-glive="peak"></span></div>
-        <div class="faint" style="font-size:11px;margin-top:4px">Peak pressure comes from the profile.</div>
+        <div class="faint" style="font-size:11px;margin-top:4px">Read from ${esc(prof ? prof.title : 'the profile')}. Amber values are ones you changed.</div>
       </div>
       <div class="readybox" data-live="readybox"><div class="t"></div><div class="s"></div></div>
     </aside>
@@ -69,6 +69,8 @@ export function renderBrew(el) {
   </div>`;
 
   el.querySelector('[data-act="back"]').addEventListener('click', actions.backToCoffee);
+  const gr = el.querySelector('[data-act="goalreset"]');
+  if (gr) gr.addEventListener('click', () => { if (!state.shot) { resetGoals(prof); emit(); } });
   el.querySelectorAll('[data-g]').forEach((b) => b.addEventListener('click', () => {
     if (state.shot) return; // goals are set before the shot
     const d = GOAL_KEYS.find((x) => x.key === b.dataset.g);

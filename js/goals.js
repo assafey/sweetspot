@@ -30,29 +30,53 @@ export function expectedPeak(profile) {
   return peak;
 }
 
-// Sensible starting goals from the profile: preinfusion = the named
-// preinfusion / fill / soak steps; total = preinfusion + about 22 s of pour.
-export function defaultGoals(profile) {
-  let pre = 0;
-  for (const s of steps(profile)) { if (PRE_NAME.test(s.name || '')) pre += +s.seconds || 0; else break; }
-  pre = Math.round(Math.min(pre || 8, 20));
-  return { preinfusion: pre, time: Math.min(90, pre + 22), cupFlow: 1.8 };
+// Goals read from the profile:
+//  preinfusion – the opening preinfusion / fill / soak / bloom steps
+//  cup flow    – flow profiles: the pour steps' flow, less ~10% the puck holds back;
+//                pressure profiles: the yield spread over a typical 20 s pour
+//  total time  – preinfusion + the time to reach the yield at that cup flow
+export function defaultGoals(profile, yieldG) {
+  const all = steps(profile);
+  let pre = 0, i = 0;
+  for (; i < all.length; i++) { if (PRE_NAME.test(all[i].name || '')) pre += +all[i].seconds || 0; else break; }
+  pre = Math.round(Math.min(pre || 8, 25));
+  const y = +yieldG || +(profile && profile.target_weight) || 36;
+  const pour = all.slice(i).filter((s) => s.pump === 'flow' && +s.flow > 0);
+  const pourPressure = all.slice(i).some((s) => s.pump === 'pressure');
+  let cupFlow;
+  if (pour.length && !pourPressure) {
+    const secs = pour.reduce((a, s) => a + (+s.seconds || 1), 0);
+    cupFlow = pour.reduce((a, s) => a + +s.flow * (+s.seconds || 1), 0) / secs * 0.9;
+  } else cupFlow = y / 20;
+  cupFlow = Math.round(Math.min(4, Math.max(0.8, cupFlow)) * 10) / 10;
+  return { preinfusion: pre, time: Math.min(90, Math.round(pre + y / cupFlow)), cupFlow };
 }
+
+const yieldNow = () => state.workflow && state.workflow.context && state.workflow.context.targetYield;
 
 const profileKey = (p) => (p && p.title) || '';
 
 export function goalsFor(profile) {
   const saved = (state.goals || {})[profileKey(profile)];
-  return { ...defaultGoals(profile), ...(saved || {}) };
+  return { ...defaultGoals(profile, yieldNow()), ...(saved || {}) };
 }
 
 let saveTimer = null;
 export function setGoal(profile, key, value) {
   const k = profileKey(profile);
   if (!k) return;
-  state.goals = { ...(state.goals || {}), [k]: { ...goalsFor(profile), [key]: value } };
+  // keep only what the user changed; the rest keeps following the profile
+  state.goals = { ...(state.goals || {}), [k]: { ...((state.goals || {})[k] || {}), [key]: value } };
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => api.storeSet('goals', state.goals).catch(() => {}), 600);
+}
+
+export function hasOverrides(profile) { const g = (state.goals || {})[profileKey(profile)]; return !!(g && Object.keys(g).length); }
+export function isOverride(profile, key) { const g = (state.goals || {})[profileKey(profile)]; return !!(g && key in g); }
+export function resetGoals(profile) {
+  const next = { ...(state.goals || {}) }; delete next[profileKey(profile)];
+  state.goals = next;
+  api.storeSet('goals', state.goals).catch(() => {});
 }
 
 export async function loadGoals() {
