@@ -19,6 +19,7 @@ export const state = {
   quickProfiles: [],          // profile ids, max 6
   selectedBeanId: null,       // chosen for this shot (reset after every shot)
   selectedProfileId: null,    // chosen for this shot (reset after every shot)
+  yieldFromProfile: null,     // the selected profile's own target weight (g), for 'reset to profile'
   shot: null,                 // live shot recording { startedAt, samples: [] }
   lastShot: null,             // finished shot for the Taste screen
   previousShot: null,         // ghost overlay (samples)

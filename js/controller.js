@@ -241,7 +241,7 @@ export const actions = {
   },
   // Leaving Taste starts a new shot: coffee and profile must be chosen again.
   nextShot() {
-    set({ view: 'setup', selectedBeanId: null, selectedProfileId: null });
+    set({ view: 'setup', selectedBeanId: null, selectedProfileId: null, yieldFromProfile: null });
   },
 
   async tare() {
@@ -328,6 +328,10 @@ export const actions = {
     }
   },
 
+  resetYieldToProfile() {
+    if (state.yieldFromProfile) patchContext({ targetYield: state.yieldFromProfile });
+  },
+
   setRatio(r) {
     const dose = ctxOf().targetDoseWeight || 18;
     patchContext({ targetYield: round(dose * r, 0.1) });
@@ -342,9 +346,17 @@ export const actions = {
     const p = state.profiles.find((x) => x.id === id);
     if (!p) return;
     state.selectedProfileId = id;
-    state.workflow = { ...(state.workflow || {}), profile: p.profile };
+    // The target yield starts from the profile's own target weight; the user can
+    // change it on the Coffee screen. Decaid stops the shot at the workflow's
+    // targetYield, so that value is what counts, whatever the profile says.
+    const profileYield = +p.profile.target_weight || 0;
+    state.yieldFromProfile = profileYield || null;
+    const context = { ...ctxOf() };
+    if (profileYield > 0) context.targetYield = profileYield;
+    if (typeof context.targetYield !== 'number') context.targetYield = 0;
+    state.workflow = { ...(state.workflow || {}), profile: p.profile, context };
     emit();
-    try { state.workflow = await api.updateWorkflow({ profile: p.profile }); emit(); }
+    try { state.workflow = await api.updateWorkflow({ profile: p.profile, context }); emit(); }
     catch (e) { toast('Could not load profile: ' + e.message); }
   },
 

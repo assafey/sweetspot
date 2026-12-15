@@ -10,7 +10,7 @@ let query = '';
 
 export function setupKey() {
   const ctx = (state.workflow && state.workflow.context) || {};
-  return JSON.stringify([state.beans.map((b) => [b.id, b.ageDays]), state.selectedBeanId, state.selectedProfileId, query, ctx.grinderSetting, ctx.targetDoseWeight, ctx.targetYield,
+  return JSON.stringify([state.beans.map((b) => [b.id, b.ageDays]), state.selectedBeanId, state.selectedProfileId, state.yieldFromProfile, query, ctx.grinderSetting, ctx.targetDoseWeight, ctx.targetYield,
     state.workflow && state.workflow.profile && state.workflow.profile.title, state.quickProfiles, state.profiles.length]);
 }
 
@@ -66,6 +66,7 @@ export function renderSetup(el) {
             <div class="bigval">${fx(yld)}</div>
             <button class="sbtn" data-nudge="yield" data-dir="1" aria-label="More yield">+</button></div>
           <div class="ratios">${[2, 2.5, 3].map((r) => `<button class="pill" data-ratio="${r}">1:${r}</button>`).join('')}</div>
+          ${yieldNote(yld)}
         </div>
       </div>
 
@@ -118,11 +119,21 @@ export function renderSetup(el) {
   }));
   const on = (act, fn) => { const b = el.querySelector(`[data-act="${act}"]`); b && b.addEventListener('click', fn); };
   on('add-coffee', () => openSheet('addCoffee'));
+  on('yield-reset', actions.resetYieldToProfile);
   on('add-slot', () => openSheet('pickProfile', { slot: state.quickProfiles.length }));
   on('all-profiles', () => openSheet('pickProfile', {}));
   on('dose-scale', actions.doseFromScale);
   on('continue', actions.continueToBrew);
   patchSetup(el);
+}
+
+// Where the target yield comes from: the selected profile, or the user's change.
+function yieldNote(yld) {
+  const p = state.yieldFromProfile;
+  if (!state.selectedProfileId) return '<div class="faint" style="font-size:12px;text-align:center">set by the profile you choose</div>';
+  if (!p) return '<div class="faint" style="font-size:12px;text-align:center">profile has no target · yours is used</div>';
+  if (Math.abs((yld || 0) - p) < 0.05) return '<div class="faint" style="font-size:12px;text-align:center">from profile · stops here</div>';
+  return `<button data-act="yield-reset" style="font-size:12px;color:var(--amber);height:20px">changed · profile ${fx(p)} g · reset</button>`;
 }
 
 // Live values (several times a second) without rebuilding the screen.
