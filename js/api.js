@@ -75,6 +75,9 @@ const live = {
   updateBatch: (id, patch) => request('PUT', `/api/v1/bean-batches/${encodeURIComponent(id)}`, patch),
   deleteBean: (id) => request('DELETE', `/api/v1/beans/${encodeURIComponent(id)}`), // also deletes its batches
   // profiles
+  createProfile: (body) => request('POST', '/api/v1/profiles', body),
+  updateProfile: (id, body) => request('PUT', `/api/v1/profiles/${encodeURIComponent(id)}`, body),
+  deleteProfile: (id) => request('DELETE', `/api/v1/profiles/${encodeURIComponent(id)}`),
   listProfiles: () => request('GET', '/api/v1/profiles?visibility=visible'),
   // shots
   listShots: (q = 'limit=5') => request('GET', `/api/v1/shots?${q}`),

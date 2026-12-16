@@ -407,6 +407,8 @@ async function applyRecipe(b, coffee, last, again = false) {
 
 const actions2 = {
 
+  async reloadProfiles() { await loadProfiles(); },
+
   clearBean() { set({ selectedBeanId: null, selectedProfileId: null, yieldFromProfile: null, recipe: null, filled: {} }); },
 
   // dial-in helper: use this grind the next time this coffee is chosen

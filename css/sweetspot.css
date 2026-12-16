@@ -264,3 +264,24 @@ button.bigval:active { background: var(--surface-2); }
 .hst .vis { font-size: 10px; font-weight: 700; color: var(--ink); background: var(--green); border-radius: 4px; padding: 0 4px; }
 .hdetail { display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; }
 a.btn { display: inline-flex; align-items: center; text-decoration: none; }
+.editor { height: 100%; display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 20px; }
+.esteps { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.esteps .btn { height: 40px; padding: 0 12px; font-size: 13px; }
+.elist { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+.estepitem { display: flex; gap: 10px; align-items: center; text-align: left; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid transparent; }
+.estepitem.on { border-color: var(--cream); }
+.estepitem .n { width: 24px; height: 24px; border-radius: 50%; background: var(--surface-3); display: grid; place-items: center; font-size: 12px; flex-shrink: 0; }
+.estepitem .t { display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.estepitem .m { display: block; font-size: 12px; color: var(--muted); }
+.efield { display: flex; flex-direction: column; gap: 4px; }
+.efield select, .efield .input { height: 42px; border-radius: 10px; background: var(--surface-2); color: var(--text); border: 1px solid var(--line-2); padding: 0 12px; font-size: 15px; }
+.emain { display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; }
+.estep-card { padding: 14px 16px; overflow: auto; min-height: 0; }
+.egrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 22px; }
+.erow { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; font-size: 14px; color: var(--text-2); flex-wrap: wrap; }
+.estep { display: inline-flex; align-items: center; gap: 6px; }
+.estep .mono { min-width: 74px; text-align: center; font-size: 15px; }
+.estep small { font-size: 11px; color: var(--muted); }
+.seg { display: inline-flex; background: #151211; border-radius: 10px; padding: 3px; gap: 2px; flex-wrap: wrap; }
+.seg button { height: 34px; padding: 0 12px; border-radius: 8px; color: var(--muted); font-size: 13px; }
+.seg button.on { background: var(--surface-3); color: var(--text); }

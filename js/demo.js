@@ -154,7 +154,10 @@ export function createDemo() {
     updateBatch: (id, p) => { const b = Object.values(batches).flat().find((x) => x.id === id); Object.assign(b, p); return ok(b); },
     deleteBean: (id) => { const i = beans.findIndex((x) => x.id === id); if (i >= 0) beans.splice(i, 1); delete batches[id]; return ok({}); },
     createBatch: (id, b) => { const nb = { id: 'batch-' + uuid(), beanId: id, ...b }; (batches[id] = batches[id] || []).push(nb); return ok(nb); },
-    listProfiles: () => ok(PROFILES),
+    listProfiles: () => ok(PROFILES.map((r) => ({ isDefault: !String(r.id).startsWith('pp'), ...r }))),
+    createProfile: (b) => { const r = { id: 'pp' + uuid(), profile: b.profile, parentId: b.parentId, isDefault: false }; PROFILES.push(r); return ok(r); },
+    updateProfile: (id, b) => { const r = PROFILES.find((x) => x.id === id); r.profile = b.profile; return ok(r); },
+    deleteProfile: (id) => { const i = PROFILES.findIndex((x) => x.id === id); if (i >= 0) PROFILES.splice(i, 1); return ok({}); },
     listShots: (q = '') => {
       const qp = new URLSearchParams(q);
       const bean = qp.get('beanId') && beans.find((b) => b.id === qp.get('beanId'));
