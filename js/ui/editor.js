@@ -123,8 +123,7 @@ export function renderEditor(el) {
           ${own() && !E.dirty ? (E.confirmDel ? '<span style="color:var(--red);font-size:13px">Delete this profile?</span><button class="btn" data-e="delno">Keep</button><button class="btn" style="background:var(--red);color:#fff" data-e="delyes">Delete</button>' : '<button class="btn" data-e="pdel">Delete profile</button>') : ''}
           ${E.dirty ? '<button class="btn" data-e="revert">Undo changes</button>' : ''}
           ${own() ? `<button class="btn" data-e="save" ${E.dirty && !E.saving ? '' : 'disabled'}>Save</button>` : ''}
-          <button class="btn ${own() ? '' : 'primary'}" data-e="saveas" ${E.saving ? 'disabled' : ''}>Save as new</button>
-          <button class="btn primary" data-e="use" ${E.dirty ? 'disabled' : ''}>Use for next shot</button>
+          <button class="btn primary" data-e="saveas" ${E.saving ? 'disabled' : ''}>Save as new</button>
         </span>
       </div>
     </section>
@@ -177,7 +176,6 @@ function bind(el) {
   on('revert', () => { load(E.rec); emit(); });
   on('save', () => save(false));
   on('saveas', () => save(true));
-  on('use', async () => { if (E.rec) { await actions.selectProfile(E.rec.id); set({ view: E.prevView === 'editor' ? 'setup' : E.prevView }); toast(`${E.p.title} loaded for the next shot`); } });
   on('pdel', () => { E.confirmDel = true; emit(); });
   on('delno', () => { E.confirmDel = false; emit(); });
   on('delyes', async () => {
