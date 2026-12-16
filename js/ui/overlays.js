@@ -411,7 +411,7 @@ function renderSheet() {
     html = head('Visualizer account', 'Your visualizer.coffee login. It is checked with Visualizer, then kept by Decaid on the machine (the password is stored encrypted).')
       + `<label style="display:flex;flex-direction:column;gap:6px"><span class="label">Email or username</span><input class="input" data-vu autocomplete="username" value="${esc(draft.user)}"></label>
          <label style="display:flex;flex-direction:column;gap:6px"><span class="label">Password</span><input class="input" type="password" data-vp autocomplete="current-password" placeholder="${visCfg.s && visCfg.s.Password && visCfg.s.Password.isSet ? 'Saved · type to replace' : ''}"></label>
-         ${draft.error ? `<div style="color:var(--red);font-size:13px">${esc(draft.error)}</div>` : ''}
+         ${draft.error ? `<div style="color:var(--coral);font-size:13px">${esc(draft.error)}</div>` : ''}
          <div class="row"><a class="faint" style="font-size:12px">No account? Sign up free at visualizer.coffee</a>
            <span style="display:flex;gap:10px"><button class="btn" data-go="settings">Back</button><button class="btn primary" data-vis-save ${draft.checking ? 'disabled' : ''}>${draft.checking ? '<span class="spin"></span> Checking…' : 'Check and save'}</button></span></div>`;
   }
@@ -510,7 +510,7 @@ function renderSheet() {
     if (tab === 'machine') {
       const m = machineCfg;
       if (m.loading && !m.p) body = '<div class="faint" style="padding:24px 0">Loading machine settings…</div>';
-      else if (m.error && !m.p) body = `<div style="padding:16px 0;color:var(--red)">Could not load machine settings: ${esc(m.error)} <button class="btn" data-mreload style="margin-left:10px">Try again</button></div>`;
+      else if (m.error && !m.p) body = `<div style="padding:16px 0;color:var(--coral)">Could not load machine settings: ${esc(m.error)} <button class="btn" data-mreload style="margin-left:10px">Try again</button></div>`;
       else {
         const p = m.p, on = p.userPresenceEnabled && p.sleepTimeoutMinutes > 0;
         const awake = p.keepAwakeUntil && new Date(p.keepAwakeUntil) > new Date() ? ` · staying awake until ${new Date(p.keepAwakeUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '';
@@ -577,9 +577,9 @@ function renderSheet() {
               + `<div style="display:flex;gap:10px;align-items:center;padding:6px 0"><button class="btn" data-sc-search ${scales.searching ? 'disabled' : ''}>${scales.searching ? '<span class="spin"></span> Searching…' : 'Search for scales'}</button><span class="faint" style="font-size:12px">One scale is connected at a time.</span></div>`
               + row('Switch scales automatically', `When the battery drops to ${prefs.scaleLowBattery}% or the scale drops out, connect another scale used before. Never during a shot.`, tog('autoSwitchScale'))
               + (prefs.autoSwitchScale ? row('Switch at battery', 'Battery level that counts as low', num('scaleLowBattery', prefs.scaleLowBattery, '%')) : '')
-              + (scales.error ? `<div style="color:var(--red);font-size:13px">${esc(scales.error)}</div>` : '');
+              + (scales.error ? `<div style="color:var(--coral);font-size:13px">${esc(scales.error)}</div>` : '');
           })()
-          + (m.error ? `<div style="color:var(--red);font-size:13px">${esc(m.error)}</div>` : '');
+          + (m.error ? `<div style="color:var(--coral);font-size:13px">${esc(m.error)}</div>` : '');
       }
     } else {
       body = group('BREWING')
@@ -601,7 +601,7 @@ function renderSheet() {
               + row('Upload shots automatically', 'Every shot uploads when it ends', `<button class="toggle ${st.AutoUpload !== false ? 'on' : ''}" data-vis-tog="AutoUpload" aria-label="Upload automatically"></button>`)
               + row('Skip short shots', 'Shots shorter than this are not uploaded', `<span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-vis-len="-1" aria-label="Shorter">−</button><span class="mono" style="min-width:64px;text-align:center">${st.LengthThreshold != null ? st.LengthThreshold : 5} s</span><button class="sbtn sm" data-vis-len="1" aria-label="Longer">+</button></span>`)
               + row('Sync edits back', 'Notes, ratings and TDS you edit on Visualizer come back to your shots', `<button class="toggle ${st.BackSync ? 'on' : ''}" data-vis-tog="BackSync" aria-label="Sync edits back"></button>`) : '')
-            + (v.error ? `<div style="color:var(--red);font-size:13px">${esc(v.error)}</div>` : '');
+            + (v.error ? `<div style="color:var(--coral);font-size:13px">${esc(v.error)}</div>` : '');
         })()
         + group('UPDATES')
         + row('Update automatically', 'Installs new versions when the machine is idle on the Coffee screen', tog('autoUpdate'))

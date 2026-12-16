@@ -76,3 +76,12 @@ export const icon = {
 export const backButton = (attrs, label = 'Back') => `<button class="btn backbtn" ${attrs}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>${label}</button>`;
 
 export const uploadIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>';
+
+// Where a hold menu goes: just under the held row, inside `box` (CSS px, works with zoom).
+export function menuSpot(row, box) {
+  let y = 0, x = 0, el = row;
+  while (el && el !== box) { y += el.offsetTop; x += el.offsetLeft; el = el.offsetParent; }
+  for (let p = row.parentElement; p && p !== box; p = p.parentElement) y -= p.scrollTop;
+  const top = Math.min(y + row.offsetHeight - 6, box.clientHeight - 230);
+  return { top: Math.max(0, top), left: x + Math.min(row.offsetWidth - 40, 120) };
+}

@@ -5,7 +5,7 @@
 import { state, prefs, emit, set } from '../store.js';
 import { api } from '../api.js';
 import { actions, shotToSeries, uploadShot, loadVisStatus } from '../controller.js';
-import { esc, fx, icon, toast, backButton, uploadIcon, gestures } from '../util.js';
+import { esc, fx, icon, toast, backButton, uploadIcon, gestures, menuSpot } from '../util.js';
 import { openSheet } from './overlays.js';
 import { drawChart } from './chart.js';
 import { evaluate } from '../goals.js';
@@ -112,11 +112,10 @@ export function renderHistory(el) {
         </div>
       </div>`}
     </section>
-    ${H.menu ? (() => { const x = H.items.find((y) => y.id === H.menu) || {}; const xc = ctxOf(x); return `<div class="pscrim" data-h="scrim"></div><div class="pmenu">
-      <div class="faint" style="font-size:13px;padding:8px 12px">${esc(xc.coffeeName || 'Shot')} · ${when(x.timestamp)}</div>
-      ${state.vis.connected ? '<button data-h="share">⇪ Share profile <span class="faint" style="font-size:12px">· a code for a friend</span></button>' : ''}
-      ${H.confirmDel ? '<div class="row" style="padding:6px 12px;gap:8px"><span style="color:var(--red);font-size:13px">Delete this shot for good?</span><span style="display:flex;gap:6px"><button class="btn" data-h="delno">Keep</button><button class="btn" style="background:var(--red);color:#fff" data-h="delyes">Delete</button></span></div>' : '<button data-h="del" style="color:var(--red)">🗑 Delete</button>'}
-    </div>`; })() : ''}
+    ${H.menu ? `<div class="pscrim" data-h="scrim"></div><div class="pmenu" style="top:${H.spot.top}px;left:${H.spot.left}px">
+      ${state.vis.connected ? '<button data-h="share">Share</button>' : ''}
+      ${H.confirmDel ? '<button class="danger" data-h="delyes">Confirm</button>' : '<button class="danger" data-h="del">Delete</button>'}
+    </div>` : ''}
   </div>`;
 
   const input = el.querySelector('.search');
@@ -124,7 +123,7 @@ export function renderHistory(el) {
   input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { H.q = input.value.trim(); H.sel = null; load(true); }, 400); });
   el.querySelectorAll('[data-shot]').forEach((b) => gestures(b, {
     tap: () => pick(b.dataset.shot),
-    longPress: () => { H.menu = b.dataset.shot; H.confirmDel = false; emit(); },
+    longPress: () => { H.spot = menuSpot(b, el.querySelector('.history')); H.menu = b.dataset.shot; H.confirmDel = false; emit(); },
   }));
   const on = (k, fn) => { const b = el.querySelector(`[data-h="${k}"]`); if (b) b.addEventListener('click', fn); };
   on('close', () => set({ view: H.prevView === 'history' ? 'setup' : H.prevView }));

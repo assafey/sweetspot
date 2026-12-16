@@ -5,7 +5,7 @@
 import { state, emit, set } from '../store.js';
 import { api } from '../api.js';
 import { actions } from '../controller.js';
-import { esc, fx, toast, gestures, backButton } from '../util.js';
+import { esc, fx, toast, gestures, backButton, menuSpot } from '../util.js';
 import { maxTimeFor, setMaxTime } from '../maxtime.js';
 import { fromProfile, toProfile, describe, phaseLine, timeline, stepPhases } from '../profilemodel.js';
 import { profileChart, LEGEND, BANDS } from './pchart.js';
@@ -96,12 +96,11 @@ export function renderProfiles(el) {
       <div class="faint" style="font-size:12px">Tap to preview · double-tap to edit · hold for more</div>
     </section>
     <section class="ppreview">${previewHtml(sel)}</section>
-    ${menuR ? `<div class="pscrim" data-p="scrim"></div><div class="pmenu">
-      <div class="faint" style="font-size:13px;padding:8px 12px">${esc(menuR.profile.title)}</div>
-      <button data-m="edit">✎ Edit</button>
-      <button data-m="dup">⧉ Duplicate <span class="faint" style="font-size:12px">→ “Copy of ${esc(menuR.profile.title)}”</span></button>
-      ${isQuick(menuR) ? '<button data-m="unquick">☆ Remove from quick profiles</button>' : '<button data-m="quick">★ Add to quick profiles</button>'}
-      ${own(menuR) ? (P.confirmDel === menuR.id ? '<div class="row" style="padding:6px 12px;gap:8px"><span style="color:var(--red);font-size:13px">Delete for good?</span><span style="display:flex;gap:6px"><button class="btn" data-m="delno">Keep</button><button class="btn" style="background:var(--red);color:#fff" data-m="delyes">Delete</button></span></div>' : '<button data-m="del" style="color:var(--red)">🗑 Delete</button>') : ''}
+    ${menuR ? `<div class="pscrim" data-p="scrim"></div><div class="pmenu" style="top:${P.spot.top}px;left:${P.spot.left}px">
+      <button data-m="edit">Edit</button>
+      <button data-m="dup">Duplicate</button>
+      ${isQuick(menuR) ? '<button data-m="unquick">Unpin</button>' : '<button data-m="quick">Pin</button>'}
+      ${own(menuR) ? (P.confirmDel === menuR.id ? '<button class="danger" data-m="delyes">Confirm</button>' : '<button class="danger" data-m="del">Delete</button>') : ''}
     </div>` : ''}
     ${quickR ? `<div class="pscrim" data-p="scrim"></div><div class="pquick card">
       <div style="font-size:20px;font-weight:700">Quick profiles are full</div>
@@ -138,7 +137,7 @@ function bind(el) {
   el.querySelectorAll('[data-id]').forEach((b) => gestures(b, {
     tap: () => { P.sel = b.dataset.id; emit(); },
     doubleTap: () => openRecord(state.profiles.find((r) => r.id === b.dataset.id)),
-    longPress: () => { P.sel = b.dataset.id; P.menu = b.dataset.id; P.confirmDel = null; emit(); },
+    longPress: () => { P.spot = menuSpot(b, el.querySelector('.profiles')); P.sel = b.dataset.id; P.menu = b.dataset.id; P.confirmDel = null; emit(); },
   }));
   const mr = state.profiles.find((r) => r.id === P.menu);
   const m = (k, fn) => { const b = el.querySelector(`[data-m="${k}"]`); if (b) b.addEventListener('click', fn); };
@@ -154,10 +153,10 @@ function bind(el) {
     } catch (e) { toast('Could not duplicate: ' + e.message); }
   });
   m('quick', () => {
-    if (state.quickProfiles.length < 6) { actions.setQuickSlot(state.quickProfiles.length, mr.id); P.menu = null; toast('Added to quick profiles'); emit(); }
+    if (state.quickProfiles.length < 6) { actions.setQuickSlot(state.quickProfiles.length, mr.id); P.menu = null; toast('Pinned to quick profiles'); emit(); }
     else { P.quick = mr.id; P.menu = null; emit(); }
   });
-  m('unquick', () => { actions.setQuickSlot(state.quickProfiles.indexOf(mr.id), null); P.menu = null; toast('Removed from quick profiles'); emit(); });
+  m('unquick', () => { actions.setQuickSlot(state.quickProfiles.indexOf(mr.id), null); P.menu = null; toast('Unpinned from quick profiles'); emit(); });
   m('del', () => { P.confirmDel = mr.id; emit(); });
   m('delno', () => { P.confirmDel = null; emit(); });
   m('delyes', async () => {

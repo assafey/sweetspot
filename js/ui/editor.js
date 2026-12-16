@@ -120,7 +120,7 @@ export function renderEditor(el) {
       <div class="row" style="margin-top:auto">
         <span class="faint" style="font-size:12px">${E.dirty ? 'Unsaved changes' : own() ? 'Your profile' : E.rec ? 'Built-in profile · saving makes your own copy' : 'New profile'}</span>
         <span style="display:flex;gap:10px;align-items:center">
-          ${own() && !E.dirty ? (E.confirmDel ? '<span style="color:var(--red);font-size:13px">Delete this profile?</span><button class="btn" data-e="delno">Keep</button><button class="btn" style="background:var(--red);color:#fff" data-e="delyes">Delete</button>' : '<button class="btn" data-e="pdel">Delete profile</button>') : ''}
+          ${own() && !E.dirty ? (E.confirmDel ? '<span style="color:var(--coral);font-size:13px">Delete this profile?</span><button class="btn" data-e="delno">Keep</button><button class="btn" style="background:var(--coral);color:#fff" data-e="delyes">Delete</button>' : '<button class="btn" data-e="pdel">Delete profile</button>') : ''}
           ${E.dirty ? '<button class="btn" data-e="revert">Undo changes</button>' : ''}
           ${own() ? `<button class="btn" data-e="save" ${E.dirty && !E.saving ? '' : 'disabled'}>Save</button>` : ''}
           <button class="btn primary" data-e="saveas" ${E.saving ? 'disabled' : ''}>Save as new</button>
