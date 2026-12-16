@@ -18,7 +18,8 @@ const NAME = { flush: 'Flush', water: 'Hot water', steam: 'Steam' };
 
 const isBrewing = () => !!state.shot || state.machine.state === 'espresso';
 
-// Date and time bar above the header: "Wednesday, 16 December, 2026 · 21:34"
+// Date and time bar above the header, at the right (the top middle has the
+// system's three-dot handle): "Wednesday, 16 December, 2026 · 21:34"
 // (time in the tablet's own 12/24-hour style).
 function tickClock() {
   const bar = document.getElementById('topbar');

@@ -304,7 +304,7 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 .mbar2 { position: relative; height: 14px; border-radius: 7px; background: var(--surface-3); overflow: hidden; }
 .mbar2 i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #8d857e, var(--cream)); transition: width .3s; }
 .mbar2 b { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--amber); }
-#topbar { height: 28px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 13px; color: var(--muted); background: #0E0C0B; border-bottom: 1px solid #1F1B19; }
+#topbar { height: 28px; flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end; padding: 0 22px; gap: 10px; font-size: 13px; color: var(--muted); background: #0E0C0B; border-bottom: 1px solid #1F1B19; }
 #topbar b { font-family: var(--mono); font-weight: 500; color: var(--text); font-size: 14px; }
 #topbar .sep { opacity: .4; }
 .steps.icons span { padding: 0; width: 44px; height: 38px; display: flex; align-items: center; justify-content: center; }
