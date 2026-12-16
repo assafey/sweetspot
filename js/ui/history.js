@@ -5,7 +5,7 @@
 import { state, prefs, emit, set } from '../store.js';
 import { api } from '../api.js';
 import { actions, shotToSeries } from '../controller.js';
-import { esc, fx, icon, toast } from '../util.js';
+import { esc, fx, icon, toast, backButton } from '../util.js';
 import { drawChart } from './chart.js';
 import { evaluate } from '../goals.js';
 
@@ -71,7 +71,7 @@ export function renderHistory(el) {
   el.innerHTML = `
   <div class="history">
     <section class="hlist">
-      <div class="row"><h1>Shots</h1><button class="btn ghost" style="height:44px" data-h="close">${icon.close}Close</button></div>
+      <div class="ptop">${backButton('data-h="close"')}<h1>Shots</h1></div>
       <label class="row card" style="padding:0 14px;height:44px;border-radius:12px;justify-content:flex-start;gap:10px;color:var(--muted)">
         ${icon.search}<input class="search" placeholder="Search coffee, profile, notes" value="${esc(H.q)}" style="flex:1;background:transparent;border:0;outline:none;color:var(--text);font-size:15px"></label>
       ${H.picking ? '<div class="recipe new">Tap the shot to compare with.</div>' : ''}

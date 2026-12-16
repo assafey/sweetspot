@@ -3,7 +3,7 @@
 import { state, prefs, savePrefs, set } from '../store.js';
 import { actions, useDemo } from '../controller.js';
 import { gatewayAddress, api } from '../api.js';
-import { esc, fx, icon, clamp, round, toast } from '../util.js';
+import { esc, fx, icon, clamp, round, toast, backButton } from '../util.js';
 import { steamCurve } from '../steam.js';
 import { openHistory } from './history.js';
 import { openEditor } from './editor.js';
@@ -46,7 +46,7 @@ export function openDrawer() {
     </div>
     ${state.connection === 'demo' ? '<div class="dgroup"><span class="h">DEMO</span><button class="ditem" data-demo-ghc>Press group head “start”<span class="faint">›</span></button></div>' : ''}
     <div class="dgroup"><span class="h">SETTINGS</span>
-      <button class="ditem" data-sheet="settings">Settings<span class="faint">Machine · App ›</span></button>
+      <button class="ditem" data-sheet="settings">Settings<span class="faint">›</span></button>
     </div>
     <button class="btn" style="margin-top:auto" data-sleep>${icon.power}Sleep</button>`;
   d.hidden = false;
@@ -71,6 +71,11 @@ const settingsSec = { machine: 'MAINTENANCE', app: 'BREWING' };
 const SEC_NAMES = {
   MAINTENANCE: 'Maintenance', CALIBRATION: 'Calibration', SLEEP: 'Sleep and wake', 'TABLET BATTERY': 'Tablet battery',
   SCALE: 'Scale', 'WATER TANK': 'Water tank', BREWING: 'Brewing', 'COFFEE READING': 'Coffee reading', VISUALIZER: 'Visualizer', UPDATES: 'Updates',
+};
+const SEC_DESC = {
+  MAINTENANCE: 'Backflush, descale, filter, transport', CALIBRATION: 'Drip stop, flow calibration', SLEEP: 'Auto-sleep, wake-up times',
+  'TABLET BATTERY': 'Smart charging', SCALE: 'Connect, switch scales', 'WATER TANK': 'Level correction',
+  BREWING: 'What Continue checks', 'COFFEE READING': 'Gemini key for bag photos', VISUALIZER: 'Upload shots', UPDATES: 'Version, auto-update',
 };
 function refreshSettings() {
   if (state.view === 'settings' && pageEl && sheet().hidden) { current = { kind: 'settings', opts: {} }; renderSheet(); }
@@ -585,12 +590,11 @@ function renderSheet() {
     };
     html = `<div class="spage">
       <div class="stop">
-        <div><h1>Settings</h1><div class="faint" style="font-size:14px;margin-top:2px">${tab === 'machine' ? 'Machine · saved on the machine (Decaid), used by any screen or skin' : 'App · Sweetspot’s own settings, stored on this tablet'}</div></div>
+        <div class="ptop">${backButton('data-x')}<div><h1>Settings</h1><div class="faint" style="font-size:14px;margin-top:2px">${tab === 'machine' ? 'Machine · saved on the machine' : 'App · saved on this tablet'}</div></div></div>
         <nav class="steps icons two" aria-label="Machine or app settings">${[['machine', 'Machine'], ['app', 'App']].map(([k, n]) => `<span class="${tab === k ? 'on' : ''}" data-tab="${k}" title="${n}" aria-label="${n} settings">${MODE_ICON[k]}</span>`).join('')}</nav>
-        <button class="btn primary" data-x style="margin-left:auto;padding:0 30px">Done</button>
       </div>
       <div class="sbody">
-        <nav class="snav">${secs.map(([t]) => `<button class="${cur && cur[0] === t ? 'on' : ''}" data-sec="${esc(t)}">${SEC_NAMES[t] || t}</button>`).join('')}
+        <nav class="snav">${secs.map(([t]) => `<button class="${cur && cur[0] === t ? 'on' : ''}" data-sec="${esc(t)}"><span class="t">${SEC_NAMES[t] || t}</span><span class="d">${SEC_DESC[t] || ''}</span></button>`).join('')}
           ${tab === 'app' ? `<span class="faint" style="font-size:12px;margin-top:auto;padding:0 16px">github.com/${REPO}</span>` : ''}</nav>
         <div class="scontent">${intro}${cur ? cur[1] : ''}</div>
       </div>

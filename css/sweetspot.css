@@ -385,7 +385,15 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 .steps.icons.two { grid-template-columns: repeat(2, 1fr); }
 .spage .sbody { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 20px; min-height: 0; }
 .snav { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
-.snav button { height: 54px; padding: 0 18px; border-radius: 14px; text-align: left; font-size: 16px; color: var(--muted); background: transparent; }
-.snav button.on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: inset 3px 0 0 var(--cream); }
-.scontent { overflow: auto; min-height: 0; background: var(--surface); border-radius: 20px; padding: 6px 24px 18px; }
+.snav { gap: 8px; overflow: auto; }
+.snav button { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 12px 14px; border-radius: 14px; text-align: left; background: var(--surface); border: 1.5px solid transparent; }
+.snav button .t { font-size: 15px; font-weight: 600; color: var(--text); }
+.snav button .d { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.snav button.on { border-color: var(--cream); background: var(--surface-2); }
+.scontent { overflow: auto; min-height: 0; background: var(--surface); border-radius: 20px; padding: 14px 24px 18px; }
 .scontent > .srow:first-child, .scontent > .mrow:first-child { border-top: 0; }
+
+/* one back button everywhere */
+.backbtn { height: 48px; justify-content: flex-start; gap: 10px; flex-shrink: 0; padding: 0 18px 0 12px; }
+.ptop { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.ptop h1 { margin: 0; white-space: nowrap; }

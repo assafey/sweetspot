@@ -5,7 +5,7 @@
 import { state, emit, set } from '../store.js';
 import { api } from '../api.js';
 import { actions } from '../controller.js';
-import { esc, fx, toast } from '../util.js';
+import { esc, fx, toast, backButton } from '../util.js';
 import { maxTimeFor, setMaxTime } from '../maxtime.js';
 import { blankModel, toProfile, describe, timeline, stepPhases, scanList } from '../profilemodel.js';
 import { profileChart, LEGEND, BANDS } from './pchart.js';
@@ -154,7 +154,7 @@ export function renderWizard(el) {
   el.innerHTML = `
   <div class="wizard">
     <div class="wtop">
-      <span style="display:flex;align-items:center;gap:12px"><button class="btn" data-w="back" aria-label="Back to profiles" style="width:44px;padding:0;justify-content:center">←</button>
+      <span style="display:flex;align-items:center;gap:12px">${backButton('data-w="back"')}
         <span><span style="font-size:20px;font-weight:600">${esc(m.title)}</span><br><span class="faint" style="font-size:12px">${W.rec ? (W.rec.isDefault ? 'Built-in · saving makes your own copy' : 'Yours') : 'New profile'}${W.dirty ? ' · not saved yet' : ''}</span></span></span>
       <span class="wsteps">${PHASES.map((ph, i) => `<button class="${ph === W.at ? 'on' : i < doneIdx ? 'done' : ''} ${off(ph) ? 'off' : ''}" data-go="${ph}">${BANDS[ph] ? `<i style="background:${BANDS[ph]}"></i>` : ''}${i + 1} · ${ph}${off(ph) ? ' <small>off</small>' : ''}</button>`).join('<span class="wsep"></span>')}</span>
     </div>
@@ -165,7 +165,7 @@ export function renderWizard(el) {
     <div class="wright">
       <div class="wbody">${screens[W.at]()}</div>
       ${W.at !== 'Review' ? `<div class="row" style="margin-top:auto;padding-top:10px">
-        <button class="btn" data-w="prev" ${doneIdx === 0 ? 'disabled' : ''}>← Back</button>
+        ${doneIdx === 0 ? '<span></span>' : `<button class="btn" data-w="prev">← ${PHASES[doneIdx - 1]}</button>`}
         <span class="faint" style="font-size:12px">Changes show in the preview right away</span>
         <button class="btn primary" data-go="${nextPh}">Next: ${nextPh} →</button></div>` : ''}
     </div>

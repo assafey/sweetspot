@@ -4,7 +4,7 @@
 import { state, emit, set } from '../store.js';
 import { api } from '../api.js';
 import { actions } from '../controller.js';
-import { esc, fx, icon, toast } from '../util.js';
+import { esc, fx, icon, toast, backButton } from '../util.js';
 
 const E = { rec: null, p: null, sel: 0, dirty: false, saving: false, prevView: 'setup', confirmDel: false };
 
@@ -79,7 +79,7 @@ export function renderEditor(el) {
   el.innerHTML = `
   <div class="editor">
     <section class="esteps">
-      <div class="row"><h1 style="font-size:24px">Profile editor</h1><button class="btn ghost" style="height:40px" data-e="close">${icon.close}Close</button></div>
+      <div class="ptop">${backButton('data-e="close"')}<h1 style="font-size:24px">Step editor</h1></div>
       <label class="efield"><span class="label">Profile</span>
         <select data-e="pick">${state.profiles.map((r) => `<option value="${esc(r.id)}" ${E.rec && r.id === E.rec.id ? 'selected' : ''}>${esc(r.profile.title)}</option>`).join('')}<option value="__new" ${!E.rec ? 'selected' : ''}>+ New profile</option></select></label>
       <label class="efield"><span class="label">Name</span><input class="input" data-e="title" value="${esc(p.title)}"></label>

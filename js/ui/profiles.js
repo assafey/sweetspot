@@ -5,7 +5,7 @@
 import { state, emit, set } from '../store.js';
 import { api } from '../api.js';
 import { actions } from '../controller.js';
-import { esc, fx, toast, gestures } from '../util.js';
+import { esc, fx, toast, gestures, backButton } from '../util.js';
 import { maxTimeFor, setMaxTime } from '../maxtime.js';
 import { fromProfile, toProfile, describe, phaseLine, timeline, stepPhases } from '../profilemodel.js';
 import { profileChart, LEGEND, BANDS } from './pchart.js';
@@ -80,8 +80,7 @@ export function renderProfiles(el) {
   el.innerHTML = `
   <div class="profiles">
     <section class="plist">
-      <div class="row"><h1>Profiles</h1>
-        <span style="display:flex;gap:8px"><button class="btn ghost" data-p="close">Close</button><button class="btn primary" data-p="new">+ New profile</button></span></div>
+      <div class="ptop">${backButton('data-p="close"')}<h1>Profiles</h1><button class="btn primary" data-p="new" style="margin-left:auto">+ New profile</button></div>
       <input class="input" data-p="q" placeholder="Search profiles" value="${esc(P.q)}" style="height:44px">
       <span class="seg">${[['all', 'All'], ['yours', 'Yours'], ['builtin', 'Built-in'], ['quick', `Quick (${state.quickProfiles.length})`]].map(([k, t]) => `<button class="${P.filter === k ? 'on' : ''}" data-f="${k}">${t}</button>`).join('')}</span>
       <div class="pitems">
