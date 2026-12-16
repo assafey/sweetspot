@@ -2,7 +2,7 @@
 
 import { state, prefs, savePrefs, set } from '../store.js';
 import { actions, useDemo } from '../controller.js';
-import { gatewayAddress, api } from '../api.js';
+import { api } from '../api.js';
 import { esc, fx, icon, clamp, round, toast, backButton } from '../util.js';
 import { steamCurve } from '../steam.js';
 import { openHistory } from './history.js';
@@ -38,7 +38,7 @@ export function openDrawer() {
   const d = drawer();
   d.innerHTML = `
     <div class="row"><div><div style="font-size:18px;font-weight:600">Sweetspot</div>
-      <div class="mono faint" style="font-size:12px">${state.connection === 'demo' ? 'demo machine' : esc(gatewayAddress)}</div></div>
+      ${state.connection === 'demo' ? '<div class="mono faint" style="font-size:12px">demo machine</div>' : ''}</div>
       <button class="close" data-x aria-label="Close menu">${icon.close}</button></div>
     <div class="dgroup">
       <button class="ditem" data-editor>Profiles<span class="faint">›</span></button>
