@@ -77,6 +77,7 @@ export function renderProfiles(el) {
   const sel = state.profiles.find((r) => r.id === P.sel);
   const menuR = state.profiles.find((r) => r.id === P.menu);
   const quickR = state.profiles.find((r) => r.id === P.quick);
+  const oldList = el.querySelector('.pitems'), keepTop = oldList ? oldList.scrollTop : null;
   el.innerHTML = `
   <div class="profiles">
     <section class="plist">
@@ -109,8 +110,16 @@ export function renderProfiles(el) {
     </div>` : ''}
   </div>`;
   bind(el);
+  // keep the list where it was; only jump to a profile chosen from elsewhere
+  // (just saved, or opening the screen)
+  const listEl = el.querySelector('.pitems');
+  if (listEl && keepTop != null && !P.reveal) listEl.scrollTop = keepTop;
   const onRow = el.querySelector('.pitem.on');
-  if (onRow && P.scroll !== P.sel) { onRow.scrollIntoView({ block: 'nearest' }); P.scroll = P.sel; }
+  if (onRow && (P.reveal || keepTop == null)) {
+    const lr = listEl.getBoundingClientRect(), rr = onRow.getBoundingClientRect();
+    if (rr.top < lr.top || rr.bottom > lr.bottom) listEl.scrollTop += rr.top - lr.top - (lr.height - rr.height) / 2;
+  }
+  P.reveal = false;
   const ch = el.querySelector('[data-p="chart"]'), sj = el.querySelector('[data-p="segs"]');
   if (ch && sj) ch.innerHTML = profileChart(JSON.parse(sj.textContent), Math.max(400, ch.clientWidth || 740), 280, null);
 }
@@ -140,7 +149,7 @@ function bind(el) {
       const rec = await api.createProfile({ profile: prof, parentId: mr.id });
       const mx = maxTimeFor(mr.profile.title); if (mx) await setMaxTime(prof.title, mx);
       await actions.reloadProfiles();
-      P.sel = rec && rec.id; toast(`Made “${prof.title}”`); emit();
+      P.sel = rec && rec.id; P.reveal = true; toast(`Made “${prof.title}”`); emit();
     } catch (e) { toast('Could not duplicate: ' + e.message); }
   });
   m('quick', () => {
@@ -164,4 +173,4 @@ function bind(el) {
   }));
 }
 
-export function selectAfterSave(id) { P.sel = id; }
+export function selectAfterSave(id) { P.sel = id; P.reveal = true; }

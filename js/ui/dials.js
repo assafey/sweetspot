@@ -37,7 +37,7 @@ export function drawDrum(host, v, opts = {}) {
   const mk = opts.marker;
   let html = '';
   for (let i = Math.ceil((v - span) * 10); i <= Math.floor((v + span) * 10); i++) {
-    if (i < 0) continue;
+    if (i < (opts.min ?? 0) * 10) continue;
     const t = i / 10, y = yOf(t), o = fade(y);
     const major = i % 10 === 0, mid = i % 5 === 0;
     const special = mk && Math.abs(t - mk.value) < 0.05;

@@ -409,3 +409,7 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 #keybar textarea.kbfield { height: 110px; padding: 12px 18px; font-size: 20px; resize: none; }
 #keybar .kbclear { width: 60px; border-radius: 14px; background: var(--surface-3); color: var(--muted); font-size: 20px; }
 #keybar .kbdone { height: auto; min-height: 60px; padding: 0 30px; font-size: 18px; }
+
+.wtitle { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); cursor: text; }
+.wtitle input { background: transparent; border: 0; border-bottom: 1px dashed var(--line-2); outline: none; color: var(--text); font: inherit; font-size: 20px; font-weight: 600; padding: 0 0 2px; width: 340px; }
+.wtitle input::placeholder { color: var(--amber); font-weight: 500; }

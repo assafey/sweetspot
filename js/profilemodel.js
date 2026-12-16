@@ -313,6 +313,9 @@ export function timeline(steps, phases = []) {
     out.push(seg);
     prev = { ...prev, [k]: v };
     if (seg.kind === 'off') prev.pressure = seg.decay1;
+    // what the uncontrolled value is when the step ends, if the exit tells us
+    if (ex && ex.type === 'pressure' && k !== 'pressure') prev.pressure = ex.value;
+    if (ex && ex.type === 'flow' && k !== 'flow') prev.flow = ex.value;
   });
   return out;
 }

@@ -19,7 +19,7 @@ export function openWizard(rec, model) {
   if (state.shot) return;
   W.rec = rec; W.m = model ? JSON.parse(JSON.stringify(model)) : blankModel();
   { const mx = maxTimeFor(rec && rec.profile && rec.profile.title); W.m.finish.maxOn = !!mx; W.m.finish.maxSecs = mx || 45; }
-  if (!rec) W.m.title = 'New profile';
+  if (!rec) W.m.title = '';
   W.at = W.m.fill.on || !rec ? 'Fill' : W.m.pause.on ? 'Pause' : 'Pour';
   W.dirty = !rec; W.saving = false; W.open = '';
   set({ view: 'pedit' });
@@ -133,7 +133,7 @@ function finishScreen() {
 function reviewScreen() {
   const m = W.m, own = W.rec && !W.rec.isDefault;
   return head('Review')
-    + `<label class="efield"><span class="label">Name</span><input class="input" data-title value="${esc(m.title)}"></label>
+    + `<label class="efield"><span class="label">Name</span><input class="input" data-title value="${esc(m.title)}" placeholder="Name your profile" aria-label="Profile name"></label>
        <label class="efield"><span class="label">Notes <span class="faint" style="font-weight:400">(optional)</span></span><textarea class="input" data-notes rows="3" style="height:auto;padding:10px 12px">${esc(m.notes || '')}</textarea></label>
        <div class="wsum">${['Fill', 'Pause', 'Pour', 'Finish'].map((ph) => `<button data-go="${ph}" style="border-top-color:${BANDS[ph]}"><b>${ph}</b><span class="faint">edit ›</span></button>`).join('')}</div>
        ${W.rec ? '<button class="linkbtn" data-raw style="align-self:flex-start;color:var(--muted);text-decoration:underline">Advanced: edit raw steps</button>' : ''}
@@ -155,7 +155,7 @@ export function renderWizard(el) {
   <div class="wizard">
     <div class="wtop">
       <span style="display:flex;align-items:center;gap:12px">${backButton('data-w="back"')}
-        <span><span style="font-size:20px;font-weight:600">${esc(m.title)}</span><br><span class="faint" style="font-size:12px">${W.rec ? (W.rec.isDefault ? 'Built-in · saving makes your own copy' : 'Yours') : 'New profile'}${W.dirty ? ' · not saved yet' : ''}</span></span></span>
+        <span><label class="wtitle"><input data-title value="${esc(m.title)}" placeholder="Name your profile" aria-label="Profile name"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></label><br><span class="faint" style="font-size:12px">${W.rec ? (W.rec.isDefault ? 'Built-in · saving makes your own copy' : 'Yours') : 'New profile'}${W.dirty ? ' · not saved yet' : ''}</span></span></span>
       <span class="wsteps">${PHASES.map((ph, i) => `<button class="${ph === W.at ? 'on' : i < doneIdx ? 'done' : ''} ${off(ph) ? 'off' : ''}" data-go="${ph}">${BANDS[ph] ? `<i style="background:${BANDS[ph]}"></i>` : ''}${i + 1} · ${ph}${off(ph) ? ' <small>off</small>' : ''}</button>`).join('<span class="wsep"></span>')}</span>
     </div>
     <div class="wleft">
@@ -197,11 +197,10 @@ function bind(el) {
   const on = (k, fn) => { const b = el.querySelector(`[data-w="${k}"]`); if (b) b.addEventListener('click', fn); };
   on('prev', () => { W.at = PHASES[Math.max(0, PHASES.indexOf(W.at) - 1)]; emit(); });
   on('back', () => {
-    if (W.dirty && !W.leaveArmed) { W.leaveArmed = true; toast('Not saved. Tap ← again to leave without saving.', 4000); setTimeout(() => { W.leaveArmed = false; }, 4000); return; }
+    if (W.dirty && !W.leaveArmed) { W.leaveArmed = true; toast('Not saved. Tap Back again to leave without saving.', 4000); setTimeout(() => { W.leaveArmed = false; }, 4000); return; }
     W.leaveArmed = false; openProfiles();
   });
-  const t = el.querySelector('[data-title]');
-  if (t) t.addEventListener('change', () => { W.m.title = t.value.trim() || 'Untitled'; W.dirty = true; emit(); });
+  el.querySelectorAll('[data-title]').forEach((t) => t.addEventListener('change', () => { W.m.title = t.value.trim(); W.dirty = true; emit(); }));
   const nt = el.querySelector('[data-notes]');
   if (nt) nt.addEventListener('change', () => { W.m.notes = nt.value; W.dirty = true; });
   const raw = el.querySelector('[data-raw]');
@@ -211,6 +210,11 @@ function bind(el) {
 
 async function save(asNew) {
   const own = W.rec && !W.rec.isDefault;
+  if (!W.m.title.trim()) {
+    toast('Give the profile a name first', 4000);
+    const f = document.querySelector('.wizard [data-title]'); if (f) f.focus();
+    return;
+  }
   W.saving = true; emit();
   try {
     const profile = toProfile(W.m);

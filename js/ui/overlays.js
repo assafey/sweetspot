@@ -10,7 +10,7 @@ import { openEditor } from './editor.js';
 import { openProfiles } from './profiles.js';
 import { ITEMS, maint, progress, markDone, setPlan, fmtUsed } from '../maint.js';
 import { scales, refreshScales, searchScales, connectScale, disconnectScale, forgetScale } from '../scales.js';
-import { drawGrind, drawDrum, dragSurface, fmt } from './dials.js';
+import { drawDrum, dragSurface, fmt } from './dials.js';
 import { update, updateAvailable, checkForUpdate, installUpdate, REPO } from '../updater.js';
 import { geminiKey, readBag, readLink, readText, toForm, testKey } from '../gemini.js';
 
@@ -206,7 +206,7 @@ const RANGES = {
 function renderSheet() {
   const { kind, opts } = current;
   const el = kind === 'settings' && pageEl ? pageEl : sheet();
-  if (el === sheet()) el.classList.toggle('wide', ['steam', 'addCoffee', 'editCoffee', 'scanCoffee', 'grindDial'].includes(kind));
+  if (el === sheet()) el.classList.toggle('wide', ['steam', 'addCoffee', 'editCoffee', 'scanCoffee'].includes(kind));
   let html = '';
 
   if (kind === 'flush') {
@@ -351,23 +351,26 @@ function renderSheet() {
   }
 
   if (kind === 'grindDial') {
+    // same drum as Dose and Target yield
     const d = +(draft.v - draft.orig).toFixed(1);
-    html = head('Grind', 'Slide the dial like on your grinder. Each mark is 0.1.')
-      + `<div style="display:flex;align-items:baseline;justify-content:center;gap:16px">
-          <span class="mono" data-dv style="font-size:88px;font-weight:500;line-height:1">${fmt(draft.v)}</span>
-          <span class="faint" data-dd style="font-size:14px">${d === 0 ? 'unchanged' : `was ${fmt(draft.orig)} · ${d > 0 ? '+' : ''}${d.toFixed(1)} ${d > 0 ? 'coarser' : 'finer'}`}</span></div>
-        <div style="display:flex;flex-direction:column;align-items:center">
-          <div data-dial style="position:relative;width:100%;height:150px;border-radius:18px;overflow:hidden;touch-action:none;cursor:grab;background:linear-gradient(90deg,#171413 0%,#221E1B 20%,#2E2825 50%,#221E1B 80%,#171413 100%);box-shadow:inset 0 1px 0 #3A332F,inset 0 -1px 0 #151211"></div>
-          <div style="width:4px;height:58px;background:var(--cream);border-radius:2px;margin-top:-2px"></div>
-          <div class="row faint" style="width:100%;margin-top:-22px;font-size:13px"><span>← coarser</span><span>finer →</span></div>
+    const hint = state.selectedBeanId && state.nextGrind && state.nextGrind[state.selectedBeanId];
+    const chip = (label, val, color) => `<button class="pill" data-set-v="${val}" style="height:44px;${color ? `color:${color};border-color:${color}` : ''}${Math.abs(draft.v - val) < 0.05 ? ';background:var(--cream);color:var(--ink);border-color:var(--cream)' : ''}">${label}</button>`;
+    const chips = (d !== 0 ? chip(`Back to ${fmt(draft.orig)}`, draft.orig) : '') + (hint != null && Math.abs(hint - draft.orig) >= 0.05 ? chip(`Dial-in hint ${fmt(hint)}`, hint, 'var(--green)') : '');
+    html = `<div style="display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:28px;height:560px">
+        <div style="display:flex;flex-direction:column;gap:18px;min-width:0">
+          <div><h2>Grind</h2><div class="faint" style="font-size:13px;margin-top:4px">Slide the drum up or down. Each mark is 0.1. Up is coarser, down is finer.</div></div>
+          <div style="display:flex;align-items:baseline;gap:10px"><span class="mono" data-dv style="font-size:96px;font-weight:500;line-height:1">${fmt(draft.v)}</span></div>
+          <div data-dd style="font-size:15px;color:${d === 0 ? 'var(--muted)' : 'var(--amber)'}">${d === 0 ? 'Unchanged' : `Was ${fmt(draft.orig)} · ${d > 0 ? '+' : ''}${d.toFixed(1)} ${d > 0 ? 'coarser' : 'finer'}`}</div>
+          <div style="display:flex;gap:10px"><button class="btn" data-nudge-d="-0.1">− 0.1 finer</button><button class="btn" data-nudge-d="0.1">+ 0.1 coarser</button></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">${chips}</div>
+          <div style="margin-top:auto;display:flex;gap:10px"><button class="btn primary" data-dial-done style="padding:0 34px">Done</button><button class="btn" data-x>Cancel</button></div>
         </div>
-        <div class="row">
-          <span style="display:flex;gap:10px">
-            <button class="btn" data-nudge-d="-0.1">− 0.1 finer</button><button class="btn" data-nudge-d="0.1">+ 0.1 coarser</button>
-            ${d !== 0 ? `<button class="btn" style="background:transparent;border:1px solid var(--line-2)" data-dial-reset>Back to ${fmt(draft.orig)}</button>` : ''}
-          </span>
-          <span style="display:flex;gap:10px"><button class="btn" data-x>Cancel</button><button class="btn primary" data-dial-done>Done</button></span>
-        </div>`;
+        <div style="position:relative">
+          <div data-dial style="position:absolute;inset:0;border-radius:20px;overflow:hidden;touch-action:none;cursor:grab;background:linear-gradient(180deg,#171413 0%,#221E1B 18%,#2E2825 50%,#221E1B 82%,#171413 100%);box-shadow:inset 1px 0 0 #3A332F,inset -1px 0 0 #151211"></div>
+          <div style="position:absolute;left:-6px;right:-6px;top:50%;height:52px;margin-top:-26px;border-top:2px solid var(--cream);border-bottom:2px solid var(--cream);background:rgba(242,232,220,.06);border-radius:4px;pointer-events:none"></div>
+          <div style="position:absolute;left:-18px;top:50%;margin-top:-10px;border-top:10px solid transparent;border-bottom:10px solid transparent;border-left:13px solid var(--cream);pointer-events:none"></div>
+        </div>
+      </div>`;
   }
 
   if (kind === 'doseDrum' || kind === 'yieldDrum') {
@@ -617,18 +620,21 @@ function mountDial(el, kind) {
   const host = el.querySelector('[data-dial]');
   const ctx = (state.workflow && state.workflow.context) || {};
   const dose = ctx.targetDoseWeight || 18;
-  const drumOpts = kind === 'yieldDrum'
+  const hint = state.selectedBeanId && state.nextGrind && state.nextGrind[state.selectedBeanId];
+  const drumOpts = kind === 'grindDial'
+    ? { ppu: 64, min: -10, marker: hint != null ? { value: hint, text: 'hint', color: '#3DDC97' } : { value: draft.orig, text: 'before', color: '#F5A524' } }
+    : kind === 'yieldDrum'
     ? { ppu: 46, tag: (n) => '1:' + (n / dose).toFixed(1), marker: state.yieldFromProfile ? { value: state.yieldFromProfile, text: 'profile', color: '#F5A524' } : null }
     : { ppu: 64, marker: state.scale.connected && state.scale.weight > 1 ? { value: Math.round(state.scale.weight * 10) / 10, text: 'scale', color: '#3DDC97' } : null };
-  const draw = () => (kind === 'grindDial' ? drawGrind(host, draft.v) : drawDrum(host, draft.v, drumOpts));
+  const draw = () => drawDrum(host, draft.v, drumOpts);
   draw();
   let from = draft.v, lastTenth = Math.round(draft.v * 10);
   dragSurface(host, {
-    axis: kind === 'grindDial' ? 'x' : 'y',
+    axis: 'y',
     onStart: () => { from = draft.v; },
     onDelta: (px) => {
       // drag right / down → higher numbers come under the pointer, like turning the dial
-      const ppu = kind === 'grindDial' ? 120 : drumOpts.ppu;
+      const ppu = drumOpts.ppu;
       draft.v = Math.max(kind === 'grindDial' ? -10 : 0, from + px / ppu);
       const tenth = Math.round(draft.v * 10);
       if (tenth !== lastTenth) { lastTenth = tenth; if (navigator.vibrate) navigator.vibrate(4); }
