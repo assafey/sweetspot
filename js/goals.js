@@ -58,7 +58,15 @@ const profileKey = (p) => (p && p.title) || '';
 
 export function goalsFor(profile) {
   const saved = (state.goals || {})[profileKey(profile)];
-  return { ...defaultGoals(profile, yieldNow()), ...(saved || {}) };
+  const g = { ...defaultGoals(profile, yieldNow()), ...(saved || {}) };
+  // Keep the three goals consistent: if the user set the time or preinfusion
+  // but not the cup flow, the cup flow follows from them (yield over the pour
+  // time). Otherwise a 24 s goal with a 2.0 g/s goal can't both be met.
+  if (saved && !('cupFlow' in saved) && ('time' in saved || 'preinfusion' in saved)) {
+    const y = +yieldNow() || +(profile && profile.target_weight) || 36, pour = g.time - g.preinfusion;
+    if (pour > 4) g.cupFlow = Math.round(Math.min(5, Math.max(0.5, y / pour)) * 10) / 10;
+  }
+  return g;
 }
 
 let saveTimer = null;
