@@ -58,15 +58,19 @@ const pushSteam = debounce(async (ss) => {
   catch (e) { toast('Could not change steam: ' + e.message); }
 }, 400);
 
+const steaming = () => !!(S.run && !S.run.done);
+
 export function steamKey() { return JSON.stringify([!!S.run, S.run && S.run.done, S.run && S.run.purge, wfSteam(), prefs.milk]); }
 
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-function row(k, label, val, unit, sub) {
+// While steaming the setup is view only; it can be changed once steaming ends
+// (or as always by double-tapping Steam in the header).
+function row(k, label, val, unit, sub, locked) {
   return `<div class="ssrow"><span><span style="font-size:15px">${label}</span>${sub ? `<br><span class="faint" style="font-size:12px">${sub}</span>` : ''}</span>
-    <span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-ss="${k}" data-d="-1" aria-label="Less ${label}">−</button>
-    <span class="mono" style="min-width:78px;text-align:center;font-size:18px">${val}<small> ${unit}</small></span>
-    <button class="sbtn sm" data-ss="${k}" data-d="1" aria-label="More ${label}">+</button></span></div>`;
+    <span style="display:flex;align-items:center;gap:8px">${locked ? '' : `<button class="sbtn sm" data-ss="${k}" data-d="-1" aria-label="Less ${label}">−</button>`}
+    <span class="mono" style="min-width:78px;text-align:${locked ? 'right' : 'center'};font-size:18px">${val}<small> ${unit}</small></span>
+    ${locked ? '' : `<button class="sbtn sm" data-ss="${k}" data-d="1" aria-label="More ${label}">+</button>`}</span></div>`;
 }
 
 export function renderSteam(el) {
@@ -99,17 +103,18 @@ export function renderSteam(el) {
         <div class="row mono faint" style="font-size:12px"><span>${mk.startC}° start</span><span style="color:var(--amber)" data-sl="eta"></span></div>
       </div>
       <div class="card" style="padding:10px 18px">
-        <div class="row" style="padding-bottom:4px"><span class="label">SETUP</span><span class="faint" style="font-size:11px">sent to the machine now</span></div>
-        ${row('flow', 'Steam flow', fx(ss.flow, 2), 'ml/s', 'more = faster, wetter')}
-        ${row('targetTemperature', 'Steam temperature', fx(ss.targetTemperature, 0), '°')}
-        ${row('duration', 'Stop after', ss.duration ? mmss(ss.duration) : 'off', '', 'or tap Stop')}
-        ${row('ml', 'Milk', mk.ml, 'ml', `from ${mk.startC}°`)}
-        ${row('targetC', 'Target', mk.targetC, '°')}
+        <div class="row" style="padding-bottom:4px"><span class="label">SETUP</span><span class="faint" style="font-size:11px">${steaming() ? 'view only while steaming' : 'for the next steam'}</span></div>
+        ${row('flow', 'Steam flow', fx(ss.flow, 2), 'ml/s', 'more = faster, wetter', steaming())}
+        ${row('targetTemperature', 'Steam temperature', fx(ss.targetTemperature, 0), '°', '', steaming())}
+        ${row('duration', 'Stop after', ss.duration ? mmss(ss.duration) : 'off', '', 'or tap Stop', steaming())}
+        ${row('ml', 'Milk', mk.ml, 'ml', `from ${mk.startC}°`, steaming())}
+        ${row('targetC', 'Target', mk.targetC, '°', '', steaming())}
       </div>
       <button class="go" style="margin-top:auto;height:64px;flex-direction:row;align-items:center;justify-content:center;gap:10px;font-size:18px" data-sl="stop"><span style="width:14px;height:14px;border-radius:3px;background:currentColor"></span>Stop steam</button>
     </div>
   </div>`;
   el.querySelectorAll('[data-ss]').forEach((b) => b.addEventListener('click', () => {
+    if (steaming()) return;
     const k = b.dataset.ss, d = +b.dataset.d;
     if (k === 'ml' || k === 'targetC') {
       const lim = k === 'ml' ? [50, 1000, 25] : [40, 75, 1];

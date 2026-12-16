@@ -3,7 +3,7 @@
 
 import { state, prefs } from '../store.js';
 import { actions } from '../controller.js';
-import { gestures, icon, fx } from '../util.js';
+import { toast, gestures, icon, fx } from '../util.js';
 import { openDrawer, openSheet } from './overlays.js';
 
 const STEPS = [['setup', '1 · Coffee'], ['brew', '2 · Brew'], ['taste', '3 · Taste']];
@@ -33,7 +33,7 @@ export function mountHeader(el) {
   q('menu').addEventListener('click', () => { if (!isBrewing()) openDrawer(); });
   q('tare').addEventListener('click', actions.tare);
   for (const kind of ['flush', 'water', 'steam']) {
-    gestures(q(kind), { tap: () => { if (!isBrewing()) actions.toggle(kind); }, doubleTap: () => { if (!isBrewing()) openSheet(kind); } });
+    gestures(q(kind), { tap: () => { if (!isBrewing()) actions.toggle(kind); }, doubleTap: () => { if (isBrewing()) return; if (kind === 'steam' && ['steam', 'steamRinse'].includes(state.machine.state)) return toast('Steam settings can be changed when steaming ends'); openSheet(kind); } });
   }
 }
 
