@@ -10,11 +10,65 @@ let query = '';
 
 export function setupKey() {
   const ctx = (state.workflow && state.workflow.context) || {};
-  return JSON.stringify([state.beans.map((b) => [b.id, b.ageDays]), state.selectedBeanId, state.selectedProfileId, state.yieldFromProfile, query, ctx.grinderSetting, ctx.targetDoseWeight, ctx.targetYield,
+  return JSON.stringify([state.beans.map((b) => [b.id, b.ageDays]), state.lastByBean, state.recipe, state.filled, state.selectedBeanId, state.selectedProfileId, state.yieldFromProfile, query, ctx.grinderSetting, ctx.targetDoseWeight, ctx.targetYield,
     state.workflow && state.workflow.profile && state.workflow.profile.title, state.quickProfiles, state.profiles.length]);
 }
 
+const ago = (iso) => {
+  const d = (Date.now() - new Date(iso)) / 86400000;
+  return d < 1 ? 'today' : d < 2 ? 'yesterday' : `${Math.floor(d)} days ago`;
+};
+function lastLine(s) {
+  const c = (s && s.workflow && s.workflow.context) || {}, p = s && s.workflow && s.workflow.profile;
+  if (!p) return '<span class="new">New · no shots yet</span>';
+  return `<span>${esc(p.title)}</span>${c.grinderSetting ? `<span>grind <b class="mono">${esc(c.grinderSetting)}</b></span>` : ''}${c.targetDoseWeight ? `<span class="mono">${fx(c.targetDoseWeight)}→${fx(c.targetYield)} g</span>` : ''}<span class="faint">${ago(s.timestamp)}</span>`;
+}
+
+// Step 1a: only the coffees. Choosing one loads its last recipe.
+function renderPicker(el) {
+  const q = query.trim().toLowerCase();
+  const beans = state.beans.filter((b) => !q || `${b.name} ${b.roaster}`.toLowerCase().includes(q));
+  el.innerHTML = `
+  <div class="picker">
+    <div class="row" style="gap:16px">
+      <h1>Which coffee?</h1>
+      <label class="row card" style="flex:1;max-width:420px;padding:0 14px;height:48px;border-radius:12px;justify-content:flex-start;gap:10px;color:var(--muted)">
+        ${icon.search}<input class="search" placeholder="Search coffees" aria-label="Search coffees" value="${esc(query)}"
+          style="flex:1;background:transparent;border:0;outline:none;color:var(--text);font-size:15px"></label>
+      <button class="btn primary" style="height:48px" data-act="add-coffee">${icon.plus}Add coffee</button>
+    </div>
+    <div class="pgrid">
+      ${beans.map((b) => `
+        <button class="pcard" data-bean="${esc(b.id)}">
+          <span class="row" style="width:100%;align-items:flex-start;gap:10px"><span class="name">${esc(b.name)}</span>
+            ${b.ageDays != null ? `<span class="age">${b.ageDays} d off roast</span>` : ''}</span>
+          <span class="meta">${esc([b.roaster, b.batch && b.batch.roastLevel, b.processing].filter(Boolean).join(' · '))}</span>
+          <span class="last">${lastLine(state.lastByBean[b.id])}</span>
+        </button>`).join('')}
+      <button class="pcard add" data-act="add-coffee2">${icon.plus}<span>Add a coffee</span><span class="faint" style="font-size:13px">Scan the bag, paste a link or type it</span></button>
+    </div>
+    ${!beans.length && state.beans.length ? '<div class="empty">No coffee matches your search.</div>' : ''}
+    <div class="faint" style="font-size:13px">Tap a coffee to load the recipe from its last shot. Hold a coffee to edit or delete it.</div>
+  </div>`;
+  const input = el.querySelector('.search');
+  input.addEventListener('input', () => { query = input.value; renderPicker(el); const i = el.querySelector('.search'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); });
+  el.querySelectorAll('[data-bean]').forEach((b) => gestures(b, {
+    tap: () => actions.selectBean(b.dataset.bean),
+    longPress: () => openSheet('beanMenu', { id: b.dataset.bean }),
+  }));
+  el.querySelectorAll('[data-act="add-coffee"],[data-act="add-coffee2"]').forEach((b) => b.addEventListener('click', () => openSheet('addCoffee')));
+}
+
+function recipeBanner() {
+  const r = state.recipe;
+  if (!r) return '';
+  if (r.kind === 'loading') return '<div class="recipe"><span class="spin"></span> Loading the last recipe for this coffee…</div>';
+  if (r.kind === 'new') return '<div class="recipe new"><b>New coffee.</b> Choose a profile and set grind, dose and target yield. Next time they load by themselves.</div>';
+  return `<div class="recipe"><b>From your last shot</b> of this coffee, ${ago(r.date)} · ${esc(r.profileTitle)}${r.nextGrind ? ' · <span style="color:var(--amber)">grind from the dial-in hint</span>' : ''}</div>`;
+}
+
 export function renderSetup(el) {
+  if (!state.selectedBeanId) return renderPicker(el);
   const ctx = (state.workflow && state.workflow.context) || {};
   const chosen = state.profiles.find((p) => p.id === state.selectedProfileId);
   const q = query.trim().toLowerCase();
@@ -26,8 +80,9 @@ export function renderSetup(el) {
   <div class="setup">
     <section class="beans">
       <div class="row">
-        <h1>Which coffee?</h1>
-        <button class="btn ghost" style="height:44px;font-size:14px" data-act="add-coffee">${icon.plus}Add coffee</button>
+        <h1>Coffee</h1>
+        <span style="display:flex;gap:6px"><button class="btn ghost" style="height:44px;font-size:14px" data-act="add-coffee">${icon.plus}Add</button>
+        <button class="btn ghost" style="height:44px;font-size:14px" data-act="all-coffees">All coffees</button></span>
       </div>
       <label class="row card" style="padding:0 14px;height:46px;border-radius:12px;justify-content:flex-start;gap:10px;color:var(--muted)">
         ${icon.search}<input class="search" placeholder="Search coffees" aria-label="Search coffees" value="${esc(query)}"
@@ -45,25 +100,26 @@ export function renderSetup(el) {
     </section>
 
     <section class="dial">
+      ${recipeBanner()}
       <div class="dial-3">
         <div class="card">
           <div class="row label"><span>Grind</span></div>
           <div class="stepper"><button class="sbtn" data-nudge="grind" data-dir="-1" aria-label="Grind finer">−</button>
-            <button class="bigval" data-open="grindDial" aria-label="Open the grind dial">${esc(ctx.grinderSetting || '–')}</button>
+            <button class="bigval${unset('grind')}" data-open="grindDial" aria-label="Open the grind dial">${state.filled.grind || !isNew() ? esc(ctx.grinderSetting || '–') : '–'}</button>
             <button class="sbtn" data-nudge="grind" data-dir="1" aria-label="Grind coarser">+</button></div>
           <div class="row" style="font-size:12px;color:var(--muted)"><span>finer</span><span>coarser</span></div>
         </div>
         <div class="card">
           <div class="row label"><span>Dose · g</span><span class="mono">in</span></div>
           <div class="stepper"><button class="sbtn" data-nudge="dose" data-dir="-1" aria-label="Less coffee">−</button>
-            <button class="bigval" data-open="doseDrum" aria-label="Open the dose drum">${fx(dose)}</button>
+            <button class="bigval${unset('dose')}" data-open="doseDrum" aria-label="Open the dose drum">${dose ? fx(dose) : '–'}</button>
             <button class="sbtn" data-nudge="dose" data-dir="1" aria-label="More coffee">+</button></div>
           <button data-act="dose-scale" style="height:28px;color:var(--green);font-size:12px" data-live="dose-scale">Read from scale</button>
         </div>
         <div class="card">
-          <div class="row label"><span>Target yield · g</span><span class="mono" style="color:var(--text)">${dose && yld ? '1:' + (yld / dose).toFixed(2) : yld === 0 ? 'off' : ''}</span></div>
+          <div class="row label"><span>Target yield · g</span><span class="mono" style="color:var(--text)">${dose && yld ? '1:' + (yld / dose).toFixed(2) : yld === 0 && !isNew() ? 'off' : ''}</span></div>
           <div class="stepper"><button class="sbtn" data-nudge="yield" data-dir="-1" aria-label="Less yield">−</button>
-            <button class="bigval" data-open="yieldDrum" aria-label="Open the target yield drum">${fx(yld)}</button>
+            <button class="bigval${unset('yield')}" data-open="yieldDrum" aria-label="Open the target yield drum">${yld ? fx(yld) : '–'}</button>
             <button class="sbtn" data-nudge="yield" data-dir="1" aria-label="More yield">+</button></div>
           <div class="ratios">${[2, 2.5, 3].map((r) => `<button class="pill" data-ratio="${r}">1:${r}</button>`).join('')}</div>
           ${yieldNote(yld)}
@@ -119,6 +175,7 @@ export function renderSetup(el) {
   }));
   const on = (act, fn) => { const b = el.querySelector(`[data-act="${act}"]`); b && b.addEventListener('click', fn); };
   on('add-coffee', () => openSheet('addCoffee'));
+  on('all-coffees', actions.clearBean);
   el.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => openSheet(b.dataset.open)));
   on('yield-reset', actions.resetYieldToProfile);
   on('add-slot', () => openSheet('pickProfile', { slot: state.quickProfiles.length }));
@@ -127,6 +184,9 @@ export function renderSetup(el) {
   on('continue', actions.continueToBrew);
   patchSetup(el);
 }
+
+const isNew = () => state.recipe && state.recipe.kind === 'new';
+const unset = (k) => (isNew() && !state.filled[k] ? ' unset' : '');
 
 // Where the target yield comes from: the selected profile, or the user's change.
 function yieldNote(yld) {

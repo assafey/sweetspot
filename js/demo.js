@@ -38,6 +38,8 @@ const PROFILES = [
 
 export function createDemo() {
   const listeners = { machine: new Set(), scale: new Set(), water: new Set(), app: new Set() };
+  const devs = [{ id: 'sc1', name: 'Felicita Arc', type: 'scale', state: 'connected' }, { id: 'sc2', name: 'Decent Scale', type: 'scale', state: 'disconnected' }];
+  const vis = { loaded: false, pw: '', s: { AutoUpload: true, LengthThreshold: 5, BackSync: false } };
   const dset = { chargingMode: 'longevity' };
   const presence = { userPresenceEnabled: true, sleepTimeoutMinutes: 30, keepAwakeUntil: null, schedules: [{ id: 'w1', time: '07:00', daysOfWeek: [1, 2, 3, 4, 5], enabled: true, keepAwakeFor: 120 }] };
   const store = new Map([['quickProfiles', PROFILES.slice(0, 5).map((p) => p.id)]]);
@@ -61,6 +63,9 @@ export function createDemo() {
 
   // one finished shot for the "previous shot" overlay
   shots.push(makeShot(22, -3600));
+  // the demo's history: one earlier shot of the first coffee
+  shots[0].workflow = { ...shots[0].workflow, context: { ...shots[0].workflow.context, coffeeName: 'Ethiopia Guji Hambela', grinderSetting: '1.4', targetDoseWeight: 18, targetYield: 40 } };
+  shots[0].timestamp = new Date(Date.now() - 2 * 86400000).toISOString();
 
   function makeShot(seconds, offsetS = 0) {
     const t0 = Date.now() + offsetS * 1000;
@@ -149,12 +154,30 @@ export function createDemo() {
     deleteBean: (id) => { const i = beans.findIndex((x) => x.id === id); if (i >= 0) beans.splice(i, 1); delete batches[id]; return ok({}); },
     createBatch: (id, b) => { const nb = { id: 'batch-' + uuid(), beanId: id, ...b }; (batches[id] = batches[id] || []).push(nb); return ok(nb); },
     listProfiles: () => ok(PROFILES),
-    listShots: () => ok({ items: shots.map(({ measurements, ...s }) => s), total: shots.length }),
+    listShots: (q = '') => {
+      const qp = new URLSearchParams(q);
+      const bean = qp.get('beanId') && beans.find((b) => b.id === qp.get('beanId'));
+      const name = bean ? bean.name : qp.get('coffeeName');
+      const items = shots.filter((x) => !name || (x.workflow.context || {}).coffeeName === name).map(({ measurements, ...x }) => x);
+      return ok({ items: items.slice(0, +qp.get('limit') || 20), total: items.length });
+    },
     getShot: (id) => ok(shots.find((s) => s.id === id)),
     deleteShot: (id) => { const i = shots.findIndex((s) => s.id === id); if (i >= 0) shots.splice(i, 1); return ok({}); },
     updateShot: (id, patch) => { const s = shots.find((x) => x.id === id); if (s) s.annotations = { ...s.annotations, ...(patch.annotations || {}) }; return ok(s); },
     getSettings: () => ok({ ...dset, chargingState: { mode: dset.chargingMode, batteryPercent: 52, usbChargerOn: false } }),
     setSettings: (p) => { Object.assign(dset, p); return ok(dset); },
+    listDevices: () => ok(devs.map((d) => ({ ...d }))),
+    scanDevices: () => new Promise((r) => setTimeout(() => { if (!devs.some((d) => d.id === 'sc3')) devs.push({ id: 'sc3', name: 'Acaia Lunar', type: 'scale', state: 'discovered' }); r(devs.map((d) => ({ ...d }))); }, 2500)),
+    connectDevice: (id) => { devs.forEach((d) => { if (d.state === 'connected') d.state = 'disconnected'; }); const d = devs.find((x) => x.id === id); d.state = 'connected'; return ok({}); },
+    disconnectDevice: (id) => { const d = devs.find((x) => x.id === id); if (d) d.state = 'disconnected'; return ok({}); },
+    forgetDevice: (id) => { const i = devs.findIndex((x) => x.id === id); if (i >= 0) devs.splice(i, 1); return ok({}); },
+    scaleInfo: () => ok({ batteryLevel: 64 }),
+    setBrightness: () => ok({}),
+    listPlugins: () => ok([{ id: 'visualizer.reaplugin', name: 'Visualizer upload', loaded: vis.loaded, autoLoad: vis.loaded }]),
+    pluginSettings: () => ok({ ...vis.s, Password: { isSet: !!vis.pw } }),
+    setPluginSettings: (id, p) => { if ('Password' in p) { vis.pw = p.Password; delete p.Password; } Object.assign(vis.s, p); return ok(vis.s); },
+    enablePlugin: (id, on) => { vis.loaded = on; return ok({}); },
+    pluginCall: (id, ep, body) => ok(ep === 'verifyCredentials' ? { valid: !!(body.username && body.password && body.password.length > 3) } : ep === 'upload' ? { visualizer_id: 'demo-' + uuid() } : {}),
     heartbeat: () => ok({ timeout: presence.userPresenceEnabled ? presence.sleepTimeoutMinutes * 60 : -1 }),
     getPresence: () => ok({ ...presence, schedules: presence.schedules.map((x) => ({ ...x })) }),
     setPresence: (p) => { Object.assign(presence, p); return ok(presence); },

@@ -89,6 +89,21 @@ const live = {
   // Decaid app settings (charging mode etc.)
   getSettings: () => request('GET', '/api/v1/settings'),
   setSettings: (patch) => request('POST', '/api/v1/settings', patch),
+  // Bluetooth devices (scales)
+  listDevices: () => request('GET', '/api/v1/devices'),
+  scanDevices: () => request('POST', '/api/v1/devices/scan?connect=false', {}, 30000),
+  connectDevice: (id) => request('PUT', '/api/v1/devices/connect', { deviceId: id }, 30000),
+  disconnectDevice: (id) => request('PUT', '/api/v1/devices/disconnect', { deviceId: id }, 15000),
+  forgetDevice: (id) => request('PUT', '/api/v1/devices/forget', { deviceId: id }),
+  scaleInfo: () => request('GET', '/api/v1/scale/info'),
+  // screen
+  setBrightness: (v) => request('PUT', '/api/v1/display/brightness', { brightness: v }),
+  // Decaid plugins (Visualizer upload is built in: visualizer.reaplugin)
+  listPlugins: () => request('GET', '/api/v1/plugins'),
+  pluginSettings: (id) => request('GET', `/api/v1/plugins/${encodeURIComponent(id)}/settings`),
+  setPluginSettings: (id, patch) => request('POST', `/api/v1/plugins/${encodeURIComponent(id)}/settings`, patch, 20000),
+  enablePlugin: (id, on) => request('POST', `/api/v1/plugins/${encodeURIComponent(id)}/${on ? 'enable' : 'disable'}`, {}, 20000),
+  pluginCall: (id, endpoint, body) => request('POST', `/api/v1/plugins/${encodeURIComponent(id)}/${endpoint}`, body, 60000),
   // machine sleep: auto-sleep timer and wake / keep-awake schedules (Decaid "presence")
   heartbeat: () => request('POST', '/api/v1/machine/heartbeat', {}),
   getPresence: () => request('GET', '/api/v1/presence/settings'),

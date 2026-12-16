@@ -19,6 +19,11 @@ export const state = {
   quickProfiles: [],          // profile ids, max 6
   selectedBeanId: null,       // chosen for this shot (reset after every shot)
   selectedProfileId: null,    // chosen for this shot (reset after every shot)
+  // where this shot's recipe came from: { kind: 'loading' } | { kind: 'last', date, profileTitle } | { kind: 'new' }
+  recipe: null,
+  filled: {},                 // grind / dose / yield the user has set for a new coffee
+  lastByBean: {},             // beanId → newest shot with that coffee (for the coffee cards)
+  nextGrind: {},              // beanId → grind the dial-in helper suggested for next time
   yieldFromProfile: null,     // the selected profile's own target weight (g), for 'reset to profile'
   shot: null,                 // live shot recording { startedAt, samples: [] }
   lastShot: null,             // finished shot for the Taste screen
@@ -59,6 +64,8 @@ const defaults = {
   steamEfficiency: 0.45, // share of steam heat that reaches the milk (estimate)
   milk: { ml: 250, startC: 4, targetC: 60 },
   autoUpdate: true,      // install new Sweetspot releases automatically
+  autoSwitchScale: true, // connect another known scale when this one's battery is low or it drops out
+  scaleLowBattery: 15,   // % at which to switch
 };
 
 export const prefs = load();

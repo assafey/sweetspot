@@ -5,6 +5,7 @@ import { actions, useDemo } from '../controller.js';
 import { gatewayAddress, api } from '../api.js';
 import { esc, fx, icon, clamp, round, toast } from '../util.js';
 import { steamCurve } from '../steam.js';
+import { scales, refreshScales, searchScales, connectScale, disconnectScale, forgetScale } from '../scales.js';
 import { drawGrind, drawDrum, dragSurface, fmt } from './dials.js';
 import { update, updateAvailable, checkForUpdate, installUpdate, REPO } from '../updater.js';
 import { geminiKey, readBag, readLink, readText, toForm, testKey } from '../gemini.js';
@@ -64,6 +65,7 @@ async function loadMachineCfg() {
   machineCfg.loading = true; machineCfg.error = '';
   try { const p = await api.getPresence(); machineCfg.p = { ...p, schedules: p.schedules || [] }; } catch (e) { machineCfg.error = e.message; }
   try { machineCfg.s = await api.getSettings(); } catch { machineCfg.s = null; }
+  await refreshScales();
   machineCfg.loading = false;
   if (current && current.kind === 'settings' && !sheet().hidden) renderSheet();
 }
@@ -71,6 +73,23 @@ async function loadMachineCfg() {
 async function machineDo(fn) {
   try { await fn(); machineCfg.error = ''; } catch (e) { machineCfg.error = e.message; }
   await loadMachineCfg();
+}
+const VIS = 'visualizer.reaplugin';
+const visCfg = { loaded: null, s: null, error: '', loading: false };
+async function loadVis() {
+  visCfg.loading = true; visCfg.error = '';
+  try {
+    const list = await api.listPlugins();
+    const p = (Array.isArray(list) ? list : []).find((x) => x.id === VIS);
+    if (!p) { visCfg.error = 'This version of Decaid has no Visualizer plugin'; visCfg.loaded = null; }
+    else { visCfg.loaded = !!(p.loaded || p.autoLoad); visCfg.s = await api.pluginSettings(VIS); }
+  } catch (e) { visCfg.error = e.message; }
+  visCfg.loading = false;
+  if (current && current.kind === 'settings' && !sheet().hidden) renderSheet();
+}
+async function visDo(fn) {
+  try { await fn(); } catch (e) { visCfg.error = e.message; }
+  await loadVis();
 }
 const findSched = (id) => machineCfg.p.schedules.find((x) => x.id === id);
 const addMin = (t, d) => { const [h, m] = t.split(':').map(Number); const v = (h * 60 + m + d + 1440) % 1440; return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`; };
@@ -103,7 +122,8 @@ export function openSheet(kind, opts = {}) {
   }
   if (kind === 'geminiTest') draft = { results: {}, done: false };
   if (kind === 'pickProfile') draft = { q: '' };
-  if (kind === 'settings') { draft = {}; if (opts && opts.tab) settingsTab = opts.tab; if (settingsTab === 'machine') loadMachineCfg(); }
+  if (kind === 'settings') { draft = {}; if (opts && opts.tab) settingsTab = opts.tab; if (settingsTab === 'machine') loadMachineCfg(); else loadVis(); }
+  if (kind === 'visLogin') draft = { user: (visCfg.s && visCfg.s.Username) || '', pass: '', checking: false, error: '' };
   drawer().hidden = true;
   scrim().hidden = false;
   sheet().hidden = false;
@@ -338,6 +358,15 @@ function renderSheet() {
       </div>`;
   }
 
+  if (kind === 'visLogin') {
+    html = head('Visualizer account', 'Your visualizer.coffee login. It is checked with Visualizer, then kept by Decaid on the machine (the password is stored encrypted).')
+      + `<label style="display:flex;flex-direction:column;gap:6px"><span class="label">Email or username</span><input class="input" data-vu autocomplete="username" value="${esc(draft.user)}"></label>
+         <label style="display:flex;flex-direction:column;gap:6px"><span class="label">Password</span><input class="input" type="password" data-vp autocomplete="current-password" placeholder="${visCfg.s && visCfg.s.Password && visCfg.s.Password.isSet ? 'Saved · type to replace' : ''}"></label>
+         ${draft.error ? `<div style="color:var(--red);font-size:13px">${esc(draft.error)}</div>` : ''}
+         <div class="row"><a class="faint" style="font-size:12px">No account? Sign up free at visualizer.coffee</a>
+           <span style="display:flex;gap:10px"><button class="btn" data-go="settings">Back</button><button class="btn primary" data-vis-save ${draft.checking ? 'disabled' : ''}>${draft.checking ? '<span class="spin"></span> Checking…' : 'Check and save'}</button></span></div>`;
+  }
+
   if (kind === 'geminiTest') {
     const rows = [['reach', 'The tablet can reach Google'], ['key', 'Google accepts the key'], ['model', 'A Gemini model answers']];
     const r = draft.results;
@@ -417,6 +446,22 @@ function renderSheet() {
               + row('Smart charging', (on ? `Keeps the tablet between ${cur ? cur[2] : ''}, best for a tablet that's always plugged in` : 'Off · the tablet charges to 100%') + (cs.batteryPercent != null ? ` · now ${cs.batteryPercent}%${cs.usbChargerOn ? ', charging' : ''}` : ''), `<button class="toggle ${on ? 'on' : ''}" data-charge="${on ? 'disabled' : 'longevity'}" aria-label="Smart charging"></button>`)
               + (on ? `<div style="display:flex;gap:8px;padding:4px 0 10px">${MODES.map(([k, n, r]) => `<button class="pill ${k === mode ? 'on' : ''}" data-charge="${k}" style="height:44px">${n} · ${r}${k === 'longevity' ? ' (recommended)' : ''}</button>`).join('')}</div>` : '');
           })() : '')
+          + group('SCALE')
+          + (() => {
+            const list = scales.list;
+            const line = (d) => {
+              const on = d.state === 'connected', busy = scales.busy === d.id;
+              return `<div class="srow"><div><div class="h">${esc(d.name || d.id)}${on ? ' <span style="color:var(--green);font-size:12px">● connected</span>' : ''}</div>
+                <div class="d">${on ? (scales.battery != null ? `Battery ${scales.battery}%` : 'Connected') : d.state === 'discovered' ? 'Found nearby' : 'Used before'}</div></div>
+                <span style="display:flex;gap:8px">${busy ? '<span class="spin"></span>' : on ? `<button class="btn" data-sc-off="${esc(d.id)}">Disconnect</button>` : `<button class="btn primary" data-sc-on="${esc(d.id)}">Connect</button>`}
+                <button class="close" data-sc-forget="${esc(d.id)}" aria-label="Remove ${esc(d.name || '')}">${icon.close}</button></span></div>`;
+            };
+            return (list.length ? list.map(line).join('') : '<div class="faint" style="font-size:13px;padding:8px 0">No scales yet. Turn your scale on and tap Search.</div>')
+              + `<div style="display:flex;gap:10px;align-items:center;padding:6px 0"><button class="btn" data-sc-search ${scales.searching ? 'disabled' : ''}>${scales.searching ? '<span class="spin"></span> Searching…' : 'Search for scales'}</button><span class="faint" style="font-size:12px">One scale is connected at a time.</span></div>`
+              + row('Switch scales automatically', `When the battery drops to ${prefs.scaleLowBattery}% or the scale drops out, connect another scale used before. Never during a shot.`, tog('autoSwitchScale'))
+              + (prefs.autoSwitchScale ? row('Switch at battery', 'Battery level that counts as low', num('scaleLowBattery', prefs.scaleLowBattery, '%')) : '')
+              + (scales.error ? `<div style="color:var(--red);font-size:13px">${esc(scales.error)}</div>` : '');
+          })()
           + group('WATER TANK')
           + row('Tank level correction', `Machine reads ${state.tank.mm != null ? fx(state.tank.mm) + ' mm' : '–'} → ${state.tank.ml != null ? state.tank.ml + ' ml' : '–'}`, num('tankOffsetMm', prefs.tankOffsetMm, ' mm'))
           + (m.error ? `<div style="color:var(--red);font-size:13px">${esc(m.error)}</div>` : '');
@@ -430,6 +475,18 @@ function renderSheet() {
         + group('COFFEE READING')
         + row('Gemini API key', geminiKey.get() ? `Set (${esc(geminiKey.masked())}) · used to read coffee bags, links and voice` : 'Not set · needed to read coffee bags, links and voice',
           `<span style="display:flex;gap:8px">${geminiKey.get() ? '<button class="btn" data-go="geminiTest">Test</button>' : ''}<button class="btn" data-go="geminiKey">${geminiKey.get() ? 'Change' : 'Add key'}</button></span>`)
+        + group('VISUALIZER')
+        + (() => {
+          const v = visCfg, st = v.s || {};
+          if (v.loaded == null) return `<div class="faint" style="font-size:13px;padding:10px 0">${v.loading ? 'Loading…' : esc(v.error || 'Not available')}</div>`;
+          const signed = !!(st.Username && st.Password && st.Password.isSet);
+          return row('Upload to Visualizer', v.loaded ? (signed ? 'On · shots go to visualizer.coffee' : 'On · sign in to start uploading') : 'Off · shots stay on the machine only', `<button class="toggle ${v.loaded ? 'on' : ''}" data-vis-on aria-label="Upload to Visualizer"></button>`)
+            + (v.loaded ? row('Account', signed ? `Signed in as ${esc(st.Username)}` : 'Not signed in', `<button class="btn" data-go="visLogin">${signed ? 'Change' : 'Sign in'}</button>`)
+              + row('Upload shots automatically', 'Every shot uploads when it ends', `<button class="toggle ${st.AutoUpload !== false ? 'on' : ''}" data-vis-tog="AutoUpload" aria-label="Upload automatically"></button>`)
+              + row('Skip short shots', 'Shots shorter than this are not uploaded', `<span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-vis-len="-1" aria-label="Shorter">−</button><span class="mono" style="min-width:64px;text-align:center">${st.LengthThreshold != null ? st.LengthThreshold : 5} s</span><button class="sbtn sm" data-vis-len="1" aria-label="Longer">+</button></span>`)
+              + row('Sync edits back', 'Notes, ratings and TDS you edit on Visualizer come back to your shots', `<button class="toggle ${st.BackSync ? 'on' : ''}" data-vis-tog="BackSync" aria-label="Sync edits back"></button>`) : '')
+            + (v.error ? `<div style="color:var(--red);font-size:13px">${esc(v.error)}</div>` : '');
+        })()
         + group('UPDATES')
         + row('Update automatically', 'Installs new versions when the machine is idle on the Coffee screen', tog('autoUpdate'))
         + row(`Version ${update.current ? 'v' + update.current : ''}`, versionLine(), updateAvailable()
@@ -728,13 +785,13 @@ function bindSheet(el) {
   if (clear) clear.addEventListener('click', () => { actions.setQuickSlot(opts.slot, null); closeAll(); });
   el.querySelectorAll('[data-pref]').forEach((b) => b.addEventListener('click', () => {
     const k = b.dataset.pref, d = +b.dataset.dir;
-    const steps = { minGroupTemp: [1, 60, 95], minTankMl: [50, 0, 1500], tankOffsetMm: [1, -10, 20], steamEfficiency: [0.05, 0.2, 0.9] };
+    const steps = { minGroupTemp: [1, 60, 95], minTankMl: [50, 0, 1500], tankOffsetMm: [1, -10, 20], steamEfficiency: [0.05, 0.2, 0.9], scaleLowBattery: [5, 5, 50] };
     const [st, lo, hi] = steps[k];
     savePrefs({ [k]: +clamp(prefs[k] + d * st, lo, hi).toFixed(2) });
     renderSheet();
   }));
   el.querySelectorAll('[data-tog]').forEach((b) => b.addEventListener('click', () => { savePrefs({ [b.dataset.tog]: !prefs[b.dataset.tog] }); renderSheet(); }));
-  el.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { settingsTab = b.dataset.tab; if (settingsTab === 'machine') loadMachineCfg(); renderSheet(); }));
+  el.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { settingsTab = b.dataset.tab; if (settingsTab === 'machine') loadMachineCfg(); else loadVis(); renderSheet(); }));
   const mre = el.querySelector('[data-mreload]');
   if (mre) mre.addEventListener('click', () => { loadMachineCfg(); renderSheet(); });
   const ms = el.querySelector('[data-msleep]');
@@ -779,6 +836,43 @@ function bindSheet(el) {
     machineCfg.s.chargingMode = b.dataset.charge; renderSheet();
     machineDo(() => api.setSettings({ chargingMode: b.dataset.charge }));
   }));
+  const scs = el.querySelector('[data-sc-search]');
+  if (scs) scs.addEventListener('click', async () => { const p = searchScales(); renderSheet(); await p; if (current.kind === 'settings') renderSheet(); });
+  const scRedraw = (p) => { renderSheet(); p.then(() => { if (current.kind === 'settings') renderSheet(); }); };
+  el.querySelectorAll('[data-sc-on]').forEach((b) => b.addEventListener('click', () => scRedraw(connectScale(b.dataset.scOn))));
+  el.querySelectorAll('[data-sc-off]').forEach((b) => b.addEventListener('click', () => scRedraw(disconnectScale(b.dataset.scOff))));
+  el.querySelectorAll('[data-sc-forget]').forEach((b) => b.addEventListener('click', () => scRedraw(forgetScale(b.dataset.scForget))));
+  const von = el.querySelector('[data-vis-on]');
+  if (von) von.addEventListener('click', () => visDo(() => api.enablePlugin(VIS, !visCfg.loaded)));
+  el.querySelectorAll('[data-vis-tog]').forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.visTog, cur = k === 'AutoUpload' ? visCfg.s[k] !== false : !!visCfg.s[k];
+    visCfg.s[k] = !cur; renderSheet();
+    visDo(() => api.setPluginSettings(VIS, { [k]: !cur }));
+  }));
+  el.querySelectorAll('[data-vis-len]').forEach((b) => b.addEventListener('click', () => {
+    const v = clamp((visCfg.s.LengthThreshold != null ? visCfg.s.LengthThreshold : 5) + +b.dataset.visLen * 5, 0, 60);
+    visCfg.s.LengthThreshold = v; renderSheet();
+    visDo(() => api.setPluginSettings(VIS, { LengthThreshold: v }));
+  }));
+  const vsave = el.querySelector('[data-vis-save]');
+  if (vsave) vsave.addEventListener('click', async () => {
+    const user = el.querySelector('[data-vu]').value.trim(), pass = el.querySelector('[data-vp]').value;
+    draft.user = user;
+    if (!user) { draft.error = 'Enter your Visualizer email or username'; return renderSheet(); }
+    const keepPw = !pass && visCfg.s && visCfg.s.Password && visCfg.s.Password.isSet;
+    if (!pass && !keepPw) { draft.error = 'Enter your password'; return renderSheet(); }
+    draft.checking = true; draft.error = ''; renderSheet();
+    try {
+      if (pass) {
+        const r = await api.pluginCall(VIS, 'verifyCredentials', { username: user, password: pass });
+        if (!r || !r.valid) throw new Error('Visualizer did not accept that email and password');
+        await api.setPluginSettings(VIS, { Username: user, Password: pass });
+      } else await api.setPluginSettings(VIS, { Username: user });
+      toast('Visualizer account saved');
+      await loadVis();
+      openSheet('settings', { tab: 'app' });
+    } catch (e) { draft.checking = false; draft.error = e.message; if (current.kind === 'visLogin') renderSheet(); }
+  });
   const sadd = el.querySelector('[data-sadd]');
   if (sadd) sadd.addEventListener('click', () => machineDo(() => api.addSchedule({ time: '07:00', daysOfWeek: [1, 2, 3, 4, 5], enabled: true, keepAwakeFor: 120 })));
   const check = el.querySelector('[data-check]');

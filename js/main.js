@@ -2,9 +2,9 @@
 
 import { state, subscribe, emit } from './store.js';
 import { boot, useDemo } from './controller.js';
-import { gatewayAddress } from './api.js';
+import { gatewayAddress, api } from './api.js';
 import { mountHeader, updateHeader } from './ui/header.js';
-import { initOverlays } from './ui/overlays.js';
+import { initOverlays, closeAll } from './ui/overlays.js';
 import { setupKey, renderSetup, patchSetup } from './ui/setup.js';
 import { brewKey, renderBrew, patchBrew } from './ui/brew.js';
 import { tasteKey, renderTaste } from './ui/taste.js';
@@ -36,7 +36,21 @@ fitToScreen();
 mountHeader(header);
 initOverlays();
 
+// Machine asleep → a dark screen; Decaid also dims the tablet to off and lets
+// Android turn the screen off. A tap wakes the machine and Decaid restores the brightness.
+const sleepEl = document.getElementById('sleep');
+let asleep = false;
+sleepEl.addEventListener('click', () => { api.requestState('idle').catch(() => {}); });
+function renderSleep() {
+  const now = state.machine.state === 'sleeping' && state.connection !== 'offline';
+  if (now === asleep) return;
+  asleep = now;
+  sleepEl.hidden = !now;
+  if (now) { closeAll(); api.setBrightness(0).catch(() => {}); }
+}
+
 function render() {
+  renderSleep();
   updateHeader(header);
   renderBanner();
   const v = VIEWS[state.view] || VIEWS.setup;

@@ -7,6 +7,7 @@ import { state, prefs, set, emit } from './store.js';
 import { tankMl } from './tank.js';
 import { toast, debounce, daysSince, round, clamp } from './util.js';
 import { startUpdater } from './updater.js';
+import { startScaleWatch } from './scales.js';
 
 const KIND_TO_STATE = { flush: 'flush', water: 'hotWater', steam: 'steam' };
 const STATE_TO_KIND = { flush: 'flush', hotWater: 'water', steam: 'steam', steamRinse: 'steam' };
@@ -37,6 +38,7 @@ export async function boot() {
   api.waterLevels().then(onWater).catch(() => {});
   loadMachineInfo();
   startUpdater();
+  startScaleWatch();
 }
 
 export function useDemo() {
@@ -69,6 +71,25 @@ async function loadWorkflow() {
   emit();
 }
 
+// newest shot made with this coffee (any of its roast batches)
+async function lastShotOf(b) {
+  let r = await api.listShots(`beanId=${encodeURIComponent(b.id)}&limit=1`).catch(() => null);
+  let s = r && r.items && r.items[0];
+  if (!s && b.name) {
+    r = await api.listShots(`coffeeName=${encodeURIComponent(b.name)}&limit=1`).catch(() => null);
+    s = r && r.items && r.items[0];
+  }
+  return s || null;
+}
+
+export async function loadLastShots() {
+  const pairs = await Promise.all(state.beans.slice(0, 40).map(async (b) => [b.id, await lastShotOf(b).catch(() => null)]));
+  state.lastByBean = Object.fromEntries(pairs);
+  const ng = await api.storeGet('nextGrind').catch(() => null);
+  state.nextGrind = ng && typeof ng === 'object' ? ng : {};
+  emit();
+}
+
 export async function loadBeans() {
   const beans = await api.listBeans();
   const withBatch = await Promise.all((beans || []).map(async (b) => {
@@ -81,6 +102,7 @@ export async function loadBeans() {
     return { ...b, batch, ageDays: daysSince(batch && batch.roastDate) };
   }));
   state.beans = withBatch;
+  loadLastShots();
   // nothing is pre-selected: every shot starts with choosing the coffee
   if (state.selectedBeanId && !withBatch.some((b) => b.id === state.selectedBeanId)) state.selectedBeanId = null;
   emit();
@@ -232,6 +254,11 @@ function finishShot() {
   const finished = { id: null, samples: shot.samples, metrics: metrics(shot.samples, ctx), context: { ...ctx }, profile: state.workflow && state.workflow.profile && state.workflow.profile.title, profileData: state.workflow && state.workflow.profile };
   const prev = state.previousShot;
   state.lastShot = { ...finished, previous: prev };
+  // the suggested grind has been used now
+  if (state.selectedBeanId && state.nextGrind[state.selectedBeanId] != null) {
+    const ng = { ...state.nextGrind }; delete ng[state.selectedBeanId]; state.nextGrind = ng;
+    api.storeSet('nextGrind', ng).catch(() => {});
+  }
   state.taste = { rating: 0, balance: 0, body: 2, notes: '' };
   state.view = 'taste'; // the flow always goes Brew → Taste
   // Decaid stores the shot itself; find its id so tasting notes can be attached.
@@ -279,7 +306,8 @@ export const actions = {
   },
   // Leaving Taste starts a new shot: coffee and profile must be chosen again.
   nextShot() {
-    set({ view: 'setup', selectedBeanId: null, selectedProfileId: null, yieldFromProfile: null });
+    set({ view: 'setup', selectedBeanId: null, selectedProfileId: null, yieldFromProfile: null, recipe: null, filled: {} });
+    loadLastShots();
   },
 
   async tare() {
@@ -312,12 +340,46 @@ export const actions = {
     try { await api.requestState('sleeping'); toast('Machine going to sleep'); } catch (e) { toast(e.message); }
   },
 
-  selectBean(id) {
+  // Choosing a coffee loads the recipe of its last shot (profile, grind, dose,
+  // yield). A coffee with no shots yet starts empty: the user sets all of it.
+  async selectBean(id) {
     const b = state.beans.find((x) => x.id === id);
     if (!b) return;
-    state.selectedBeanId = id;
+    const coffee = { coffeeName: b.name, coffeeRoaster: b.roaster, beanBatchId: b.batch ? b.batch.id : undefined };
+    set({ selectedBeanId: id, selectedProfileId: null, yieldFromProfile: null, recipe: { kind: 'loading' }, filled: {} });
+    let last = state.lastByBean[id];
+    try { last = await lastShotOf(b) || null; state.lastByBean = { ...state.lastByBean, [id]: last }; } catch { /* use what we had */ }
+    if (state.selectedBeanId !== id) return; // user picked another coffee meanwhile
+    const wf = last && last.workflow, lc = (wf && wf.context) || {};
+    if (!wf || !wf.profile) {
+      // new coffee: assume nothing
+      state.recipe = { kind: 'new' };
+      state.workflow = { ...(state.workflow || {}), context: { ...ctxOf(), ...coffee, grinderSetting: '', targetDoseWeight: 0, targetYield: 0 } };
+      emit(); pushContext();
+      return;
+    }
+    const match = state.profiles.find((p) => p.profile && p.profile.title === wf.profile.title);
+    const grind = state.nextGrind[id] != null ? state.nextGrind[id] : lc.grinderSetting;
+    const context = { ...ctxOf(), ...coffee, grinderSetting: grind != null ? String(grind) : '', targetDoseWeight: lc.targetDoseWeight || 0, targetYield: lc.targetYield || 0 };
+    state.selectedProfileId = match ? match.id : 'last-shot';
+    state.yieldFromProfile = +wf.profile.target_weight || null;
+    state.recipe = { kind: 'last', date: last.timestamp, profileTitle: wf.profile.title, nextGrind: state.nextGrind[id] != null };
+    state.filled = { grind: true, dose: true, yield: true };
+    state.workflow = { ...(state.workflow || {}), profile: wf.profile, context };
     emit();
-    patchContext({ coffeeName: b.name, coffeeRoaster: b.roaster, beanBatchId: b.batch ? b.batch.id : undefined });
+    try { state.workflow = await api.updateWorkflow({ profile: wf.profile, context }); emit(); }
+    catch (e) { toast('Could not load the last recipe: ' + e.message); }
+  },
+
+  clearBean() { set({ selectedBeanId: null, selectedProfileId: null, yieldFromProfile: null, recipe: null, filled: {} }); },
+
+  // dial-in helper: use this grind the next time this coffee is chosen
+  async setNextGrind(v) {
+    const id = state.selectedBeanId;
+    if (!id) return;
+    state.nextGrind = { ...state.nextGrind, [id]: +(+v).toFixed(1) };
+    emit();
+    api.storeSet('nextGrind', state.nextGrind).catch(() => {});
   },
 
   async addBean(form) {
@@ -396,7 +458,7 @@ export const actions = {
     const profileYield = +p.profile.target_weight || 0;
     state.yieldFromProfile = profileYield || null;
     const context = { ...ctxOf() };
-    if (profileYield > 0) context.targetYield = profileYield;
+    if (profileYield > 0) { context.targetYield = profileYield; state.filled.yield = true; }
     if (typeof context.targetYield !== 'number') context.targetYield = 0;
     state.workflow = { ...(state.workflow || {}), profile: p.profile, context };
     emit();
@@ -479,6 +541,10 @@ const pushContext = debounce(async () => {
 }, 400);
 
 function patchContext(patch) {
+  // anything the user sets counts as set for a new coffee
+  if ('grinderSetting' in patch) state.filled.grind = true;
+  if ('targetDoseWeight' in patch) state.filled.dose = true;
+  if ('targetYield' in patch) state.filled.yield = true;
   // update the screen now, send to the machine shortly after (steppers get tapped fast)
   state.workflow = { ...(state.workflow || {}), context: { ...ctxOf(), ...patch } };
   emit();
@@ -495,6 +561,11 @@ export function readiness() {
   const reasons = [];
   if (!state.selectedBeanId) reasons.push('choose a coffee');
   if (!state.selectedProfileId) reasons.push('choose a profile');
+  if (state.recipe && state.recipe.kind === 'loading') reasons.push('loading the last recipe');
+  if (state.selectedBeanId && state.recipe && state.recipe.kind === 'new') {
+    const f = state.filled, miss = [!f.grind && 'grind', !f.dose && 'dose', !f.yield && 'target yield'].filter(Boolean);
+    if (miss.length) reasons.push('set ' + miss.join(', '));
+  }
   const g = state.machine.groupTemp, tank = state.tank.ml;
   if (!(g >= prefs.minGroupTemp)) reasons.push(`group head below ${prefs.minGroupTemp}°`);
   if (tank != null && tank < prefs.minTankMl) reasons.push(`water below ${prefs.minTankMl} ml`);

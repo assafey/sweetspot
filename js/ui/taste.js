@@ -83,7 +83,7 @@ function tipHtml(h) {
 }
 function bindTip(el, hint) {
   const b = el.querySelector('[data-apply-grind]');
-  if (b) b.addEventListener('click', () => { actions.setGrind(+b.dataset.applyGrind); b.textContent = 'Next shot: grind ' + (+b.dataset.applyGrind).toFixed(1) + ' ✓'; b.disabled = true; });
+  if (b) b.addEventListener('click', () => { actions.setNextGrind(+b.dataset.applyGrind); b.textContent = 'Next time: grind ' + (+b.dataset.applyGrind).toFixed(1) + ' ✓'; b.disabled = true; });
 }
 
 export function drawTasteChart(el) {
