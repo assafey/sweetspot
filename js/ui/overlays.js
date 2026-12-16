@@ -1,4 +1,4 @@
-// Side menu and settings sheets (Flush, Hot water, Steam, add coffee, profiles, settings).
+// Side menu, sheets (Flush, Hot water, Steam, coffee, pickers, share code, new profile…) and the Settings page.
 
 import { state, prefs, savePrefs, set } from '../store.js';
 import { actions, useDemo } from '../controller.js';

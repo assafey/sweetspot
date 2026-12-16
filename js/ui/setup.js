@@ -1,4 +1,4 @@
-// Step 1: coffee, grind, dose, yield, profile, readiness.
+// Steps 1 and 2: coffee selection, then brew setup (grind, dose, yield, profile, goals, readiness).
 
 import { state, prefs } from '../store.js';
 import { actions, readiness } from '../controller.js';

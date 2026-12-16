@@ -1,4 +1,4 @@
-// Grind dial (horizontal, like the Weber EG-1) and dose / yield drums (vertical).
+// Value drums (vertical) for grind, dose and target yield. (drawGrind, the old horizontal dial, is unused.)
 // The scale slides under a fixed pointer; each mark is 0.1.
 
 import { fx } from '../util.js';

@@ -1,0 +1,169 @@
+# AGENTS.md: working on Sweetspot
+
+This is the guide for coding agents and new contributors. Read it before changing anything.
+`CLAUDE.md` points here. The look and feel rules are in **[DESIGN.md](DESIGN.md)**.
+
+## What this is
+
+Sweetspot is a **skin** for [Decaid](https://github.com/decentespresso/decaid), the app that runs a Decent DE1 espresso machine.
+- The skin is a web page shown on the machine's 1280×800 Android tablet.
+- It talks to Decaid at `http://localhost:8080`.
+- The shot loop is **Coffee → Brew setup → Brew → Taste**. There are also Profiles (a step-by-step editor), Shot history and Settings.
+- It is used daily on a real DE1XL. Every push to `main` ships to that machine within hours.
+
+## Hard rules
+
+1. **The repo is public. Never commit secrets.**
+   - The Gemini API key lives only in the tablet's `localStorage` (`sweetspot.geminiKey`) and is sent only to Google.
+   - The Visualizer password is typed by the user into the skin and stored by Decaid, encrypted.
+   - Never put either in code, the Decaid store or a commit. Never type a password on the user's behalf.
+   - `scripts/check.sh` scans for keys.
+2. **No build step and no dependencies.** The app is plain HTML, CSS and ES modules, and stays that way. No npm, no bundler, no frameworks.
+3. **`main` is production.** Every push to `main` that touches app files makes a release that tablets install automatically (see *Releases*). Don't push anything you haven't checked.
+4. **Mocks first for visual changes.** Show the owner PNG mocks and wait for a yes before building UI (DESIGN.md §7, `/mock`). Bug fixes and wording tweaks don't need mocks.
+5. **Follow [DESIGN.md](DESIGN.md).** These rules came from the owner's reviews: one Back button design, one-word hold menus without icons, coral only for destructive items, Visualizer UI only when connected, the keyboard never zooms the app, and so on.
+6. **Test on the demo machine before every push.** Run `./scripts/check.sh` and `python3 scripts/smoke.py`, then look at the screenshots (see *Testing*).
+
+## Run it
+
+```bash
+./scripts/serve.sh                       # http://localhost:8765
+open http://localhost:8765/?demo         # simulated DE1 + scale + data
+open "http://localhost:8765/?api=<tablet-ip>:8080"   # a real machine (needs a proxy; see Decaid doc/Skins.md)
+```
+
+URL switches:
+- `?demo` uses the simulated machine (`js/demo.js`).
+- `?kb` forces the keyboard bar on a desktop browser.
+- `?api=host:port` points at another Decaid.
+
+## Testing: the demo machine
+
+`?demo` swaps the Decaid client for `js/demo.js`. It has the same interface as `js/api.js`, with fake data:
+- a DE1 that heats up and pulls realistic ~26 s shots
+- a scale and a tank
+- coffees, shot history and 8 real built-in profiles
+- the Visualizer plugin, the share plugin, plugin install
+- presence/sleep, devices, calibration and settings
+
+Everything you build must work in the demo first. **When you add an API call, add it to `demo.js` too**, with realistic behaviour. Otherwise the demo throws and the smoke test fails.
+
+```bash
+./scripts/check.sh                                # syntax, imports/exports, JSON, secrets, CSS variables (seconds)
+./scripts/serve.sh & python3 scripts/smoke.py     # full walk-through in Chrome (~1.5 min), fails on any JS error
+python3 scripts/smoke.py --only profiles,wizard   # just some steps: load coffee brew taste history profiles wizard settings keyboard
+```
+
+- `smoke.py` saves a screenshot of every screen to `/tmp/sweetspot-smoke/`. **Open them and look.** Many bugs are layout bugs that only show in a picture, like overlapping text or buttons pushed off-screen.
+- Setup, once: `pip install playwright && python3 -m playwright install chromium`, or pass `--chrome /path/to/chrome`.
+
+Ways to drive the demo yourself in Playwright (see `scripts/smoke.py`):
+- **Start a shot** the way the group head would:
+  ```js
+  const s = await import('/js/store.js'); const a = await import('/js/api.js');
+  s.state.view = 'brew'; s.emit(); await a.api.requestState('espresso');
+  ```
+  The shot runs about 30 s, then the app goes to Taste.
+- **Read state**: `import('/js/store.js').then(s => s.state.view)`.
+- **Connect Visualizer in the demo**:
+  ```js
+  await api.enablePlugin('visualizer.reaplugin', true);
+  await api.setPluginSettings('visualizer.reaplugin', { Username: 'me', Password: 'x', AutoUpload: false });
+  await (await import('/js/controller.js')).loadVisStatus();
+  ```
+- **Long press**: mouse down, wait 900 ms, mouse up (`gestures()` fires `longPress` after 600 ms). Scroll the row into view first.
+- Hide the demo banner in screenshots: `#banner{display:none!important}`.
+
+## Architecture
+
+```
+index.html           app shell: #header #view #sheet #drawer #scrim #sleep #banner
+css/sweetspot.css    all styles; colour variables at the top
+manifest.json        skin manifest (version is stamped by the release workflow)
+js/main.js           view map + render loop, screen fit (zoom), sleep screen, keyboard-bar init
+js/store.js          state (one object) + prefs (localStorage); set() / emit() re-render on the next frame
+js/controller.js     boot, live streams, shot recording/metrics, all user actions (`actions.*`), Visualizer status/upload
+js/api.js            Decaid REST + WebSocket client (every endpoint is listed here)
+js/demo.js           the simulated machine, same interface as api.js
+js/profilemodel.js   DE1 profile steps ⇄ phases model (Fill/Pause/Pour/Finish); plain-words description; chart timeline
+js/goals.js          shot goals (from profile + user overrides) and the dial-in logic
+js/share.js          Visualizer share codes (via our plugin) and import from a code
+js/maint.js maxtime.js scales.js steam.js tank.js updater.js gemini.js   one feature each
+js/ui/*.js           one file per screen: header, setup (coffee + brew setup), brew, taste, history,
+                     profiles, wizard (step editor), editor (raw steps), steamlive, overlays (menu,
+                     sheets and the Settings page), keybar, chart/pchart/dials (drawing)
+sweetspot-visualizer-plugin/   our Decaid plugin (gets Visualizer share codes)
+scripts/             check.sh, smoke.py, serve.sh, release-status.sh, package.sh
+.claude/             slash commands and the project skill for Claude Code
+```
+
+How a screen works:
+- `main.js` has a `VIEWS` map of `{ key, render, patch }`.
+- On every `emit()`, if `state.view` or the view's `key()` changed, `render(el)` rebuilds the screen with `innerHTML`. Otherwise `patch(el)` updates live numbers.
+- **Put everything a screen shows into its `key()`.** If you forget something, the screen won't refresh. The "Check now stuck on Checking…" bug was this.
+- Each module keeps its own small state object (`P` profiles, `W` wizard, `H` history), and `bind(el)` adds the event handlers after rendering.
+
+Overlays (`js/ui/overlays.js`):
+- `openSheet(kind, opts)` → `renderSheet()` → `bindSheet()`.
+- Settings is the exception. It is a **page** (`view: 'settings'`) rendered by the same code into `pageEl`.
+- `closeAll()` restores the settings context when a sheet closes over it.
+
+Gestures (`js/util.js`):
+- `gestures(el, { tap, doubleTap, longPress })`.
+- Others: `backButton(attrs, label)`, `menuSpot(row, box)`, `uploadIcon`.
+
+Where data lives:
+- **On the machine (Decaid)**: coffees, batches, profiles, shots (and their `annotations`), workflow, machine settings.
+- **Decaid's skin store**: `/api/v1/store/sweetspot/<key>` with keys `goals`, `quickProfiles`, `nextGrind`, `maintenance`, `maxTime`.
+- **The tablet's `localStorage`**: `prefs` (store.js), `sweetspot.geminiKey`, `sweetspot.coffeeSort`.
+
+## Decaid: things learned the hard way
+
+- **API**: REST under `/api/v1/...` and WebSockets under `/ws/v1/...`. See `js/api.js`. Decaid's source is at github.com/decentespresso/decaid (handlers in `lib/src/services/webserver/`).
+- **Shot timing ends at substate `pouringDone`.** After that the DE1 still reports flow that isn't real, so machine lines stop there. The cup-weight line continues.
+- **Shot IDs**: Decaid stores the shot itself, and we look up its ID about 1.5 s after the shot ends (`lastShotId()`).
+  - Ratings go into `annotations`. When writing `annotations.extras`, **merge with what's there**: the Visualizer plugin keeps its `visualizerId` there (see `annotate()`).
+- **Profiles**:
+  - The JSON is DE1 v2: `steps[]` with `pump` (flow|pressure), `transition` (fast|smooth), `exit{type,condition,value}`, `limiter{value,range}`, and so on. Values may be strings.
+  - `profilemodel.js` turns 54 of Decaid's 94 built-ins into phases. The rest (A-Flow, Londinium, spring levers, tea, cleaning) open in the raw step editor.
+  - An untouched phase is saved with its original steps.
+- **DE1 profiles have no total-time limit.** "Never longer than" is enforced by Sweetspot (store key `maxTime`) and only works while Sweetspot runs.
+- **Some calls are privileged** (flow calibration, some plugin management). They can return 401/403, so show the reason.
+- **Visualizer**:
+  - Decaid's built-in plugin `visualizer.reaplugin` uploads (endpoint `upload {shotId}`), imports share codes (`import {shareCode}`) and checks logins.
+  - Visualizer creates **share codes only on its website** (`/shots/<id>/share`), and the browser can't read that reply (CORS). So **`sweetspot-visualizer-plugin`** (`sweetspot-visualizer.reaplugin`, endpoint `share {visualizerId}`) fetches it.
+  - Codes last 1–2 h and are reused per shot.
+- **Repo settings changes** through `gh` are blocked in agent sessions (HTTP 403), and so is creating repos. Ask the owner.
+
+## Releases
+
+- `.github/workflows/release.yml` runs on every push to `main`, except docs-only changes (`**.md`, `docs/**`, `.claude/**`, `scripts/**`). It:
+  1. Runs `scripts/check.sh`.
+  2. Stamps the version as `<major.minor from manifest.json>.<run number>`.
+  3. Publishes `vX.Y.N` with `sweetspot.zip` (the skin) and `sweetspot-visualizer-plugin.zip`.
+- The tablet checks GitHub every 3 h and installs the update while idle on the Coffee screen, if **Update automatically** is on. Otherwise it waits for Settings → App → Updates → Install.
+- `./scripts/release-status.sh` shows the latest release, its files and the last workflow runs. **After a push, confirm the new tag exists.**
+
+Commit like this. Write a short subject in the imperative, then a body that explains what and why:
+
+```bash
+git add -A && git commit -m "Short imperative subject" -m "What changed and why, in plain words."
+git push origin main && sleep 60 && ./scripts/release-status.sh
+```
+
+## Definition of done
+
+- [ ] `./scripts/check.sh` passes.
+- [ ] `python3 scripts/smoke.py` passes and you looked at the screenshots of the screens you touched.
+- [ ] New API calls are in `api.js` **and** `demo.js`.
+- [ ] Anything the screen shows is in its `key()`.
+- [ ] UI follows DESIGN.md, and mocks were approved for visual changes.
+- [ ] No secrets. Visualizer UI hidden when it isn't connected.
+- [ ] The release tag exists after the push, and you told the owner the version and what to try on the machine.
+
+## Talking to the owner
+
+- The owner reads on a phone and tests on the real machine. Keep updates short and use plain words.
+- Say which version to install and what to check.
+- Say clearly what was tested only in the demo and not on the real DE1.
+- Send screenshots or mocks as PNG files.

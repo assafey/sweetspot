@@ -6,7 +6,8 @@ name: Release
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'docs/**']
+    # docs, agent instructions and dev scripts don't change the app
+    paths-ignore: ['**.md', 'docs/**', '.claude/**', 'scripts/**']
   workflow_dispatch:
 
 permissions:
@@ -21,6 +22,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Check (syntax, imports, JSON, secrets, CSS variables)
+        run: ./scripts/check.sh
 
       - name: Stamp version
         id: v
