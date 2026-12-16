@@ -4,6 +4,7 @@ import { state, subscribe, emit } from './store.js';
 import { boot, useDemo } from './controller.js';
 import { gatewayAddress, api } from './api.js';
 import { mountHeader, updateHeader } from './ui/header.js';
+import { initKeybar } from './ui/keybar.js';
 import { initOverlays, closeAll, settingsKey, renderSettingsPage } from './ui/overlays.js';
 import { setupKey, renderSetup, patchSetup } from './ui/setup.js';
 import { brewKey, renderBrew, patchBrew } from './ui/brew.js';
@@ -35,17 +36,27 @@ let shown = { name: null, key: null };
 // tablet gives us (Decaid shows the skin at its real CSS size, which on many
 // tablets is a little smaller), keeping proportions and filling any spare room.
 const DESIGN_W = 1280, DESIGN_H = 800;
+// The on-screen keyboard makes the window shorter; that must not shrink the
+// app, so the tallest height seen at this width is kept (typing goes through
+// the keyboard bar at the top instead, see keybar.js).
+let fitW = 0, fitH = 0, fitS = 0;
 function fitToScreen() {
-  const s = Math.min(innerWidth / DESIGN_W, innerHeight / DESIGN_H, 1.6);
+  if (innerWidth !== fitW) { fitW = innerWidth; fitH = 0; }
+  fitH = Math.max(fitH, innerHeight);
+  const s = Math.min(fitW / DESIGN_W, fitH / DESIGN_H, 1.6);
+  const changed = s !== fitS;
+  fitS = s;
   document.body.style.zoom = s;
   const app = document.getElementById('app');
-  app.style.width = Math.floor(innerWidth / s) + 'px';
-  app.style.height = Math.floor(innerHeight / s) + 'px';
+  app.style.width = Math.floor(fitW / s) + 'px';
+  app.style.height = Math.floor(fitH / s) + 'px';
+  return changed;
 }
 fitToScreen();
 
 mountHeader(header);
 initOverlays();
+initKeybar();
 
 // Machine asleep → a dark screen; Decaid also dims the tablet to off and lets
 // Android turn the screen off. A tap wakes the machine and Decaid restores the brightness.
@@ -93,6 +104,6 @@ function renderBanner() {
 
 subscribe(render);
 // charts depend on container size
-addEventListener('resize', () => { fitToScreen(); shown.key = null; emit(); });
+addEventListener('resize', () => { if (fitToScreen()) { shown.key = null; emit(); } else scrollTo(0, 0); });
 emit();
 boot();

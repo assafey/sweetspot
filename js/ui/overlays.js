@@ -67,13 +67,13 @@ let settingsTab = 'machine';
 let pageEl = null, settingsPrev = 'setup';
 const settingsSec = { machine: 'MAINTENANCE', app: 'BREWING' };
 const SEC_NAMES = {
-  MAINTENANCE: 'Maintenance', CALIBRATION: 'Calibration', SLEEP: 'Sleep and wake', 'TABLET BATTERY': 'Tablet battery',
-  SCALE: 'Scale', 'WATER TANK': 'Water tank', BREWING: 'Brewing', 'COFFEE READING': 'Coffee reading', VISUALIZER: 'Visualizer', UPDATES: 'Updates',
+  MAINTENANCE: 'Maintenance', CALIBRATION: 'Calibration', SLEEP: 'Sleep and wake', 'TABLET BATTERY': 'Battery',
+  SCALE: 'Scale', 'WATER TANK': 'Water tank', BREWING: 'Brewing', 'COFFEE READING': 'AI', VISUALIZER: 'Visualizer', UPDATES: 'Updates',
 };
 const SEC_DESC = {
-  MAINTENANCE: 'Backflush, descale, filter, transport', CALIBRATION: 'Drip stop, flow calibration', SLEEP: 'Auto-sleep, wake-up times',
-  'TABLET BATTERY': 'Smart charging', SCALE: 'Connect, switch scales', 'WATER TANK': 'Level correction',
-  BREWING: 'What Continue checks', 'COFFEE READING': 'Gemini key for bag photos', VISUALIZER: 'Upload shots', UPDATES: 'Version, auto-update',
+  MAINTENANCE: 'Backflush, descale, filter, transport', CALIBRATION: 'Drip stop, flow, water tank', SLEEP: 'Auto-sleep, wake-up times',
+  'TABLET BATTERY': 'Tablet smart charging', SCALE: 'Connect, switch scales', 'WATER TANK': 'Level correction',
+  BREWING: 'What Continue checks', 'COFFEE READING': 'Gemini, reads coffee bags', VISUALIZER: 'Upload shots', UPDATES: 'Version, auto-update',
 };
 function refreshSettings() {
   if (state.view === 'settings' && pageEl && sheet().hidden) { current = { kind: 'settings', opts: {} }; renderSheet(); }
@@ -513,6 +513,7 @@ function renderSheet() {
           + group('CALIBRATION')
           + (sw != null ? row('Stop early for drips', `Stops this many seconds of flow before the target, so the drips land on target · now ${fx(sw)} s`, `<span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-sw="-0.1" aria-label="Less">−</button><span class="mono" style="min-width:64px;text-align:center">${fx(sw)} s</span><button class="sbtn sm" data-sw="0.1" aria-label="More">+</button></span>`) : '')
           + (cal && cal.flowMultiplier != null ? row('Flow calibration', 'If a shot weighs more than the machine says it poured, raise this; if less, lower it. 1.00 is factory.', `<span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-fc="-0.01" aria-label="Lower">−</button><span class="mono" style="min-width:64px;text-align:center">${(+cal.flowMultiplier).toFixed(2)}</span><button class="sbtn sm" data-fc="0.01" aria-label="Higher">+</button></span>`) : '')
+          + row('Tank level correction', `Machine reads ${state.tank.mm != null ? fx(state.tank.mm) + ' mm' : '–'} → ${state.tank.ml != null ? state.tank.ml + ' ml' : '–'}`, num('tankOffsetMm', prefs.tankOffsetMm, ' mm'))
           + group('SLEEP')
           + row('Sleep when idle', on ? `Goes to sleep after ${p.sleepTimeoutMinutes} min with no use${awake}` : 'Off · the machine stays warm until you tap Sleep', `<button class="toggle ${on ? 'on' : ''}" data-msleep aria-label="Sleep when idle"></button>`)
           + (on ? row('Idle time before sleep', 'Any touch on this screen or use of the machine restarts it', `<span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-mto="-1" aria-label="Shorter">−</button><span class="mono" style="min-width:84px;text-align:center">${p.sleepTimeoutMinutes} min</span><button class="sbtn sm" data-mto="1" aria-label="Longer">+</button></span>`) : '')
@@ -544,8 +545,6 @@ function renderSheet() {
               + (prefs.autoSwitchScale ? row('Switch at battery', 'Battery level that counts as low', num('scaleLowBattery', prefs.scaleLowBattery, '%')) : '')
               + (scales.error ? `<div style="color:var(--red);font-size:13px">${esc(scales.error)}</div>` : '');
           })()
-          + group('WATER TANK')
-          + row('Tank level correction', `Machine reads ${state.tank.mm != null ? fx(state.tank.mm) + ' mm' : '–'} → ${state.tank.ml != null ? state.tank.ml + ' ml' : '–'}`, num('tankOffsetMm', prefs.tankOffsetMm, ' mm'))
           + (m.error ? `<div style="color:var(--red);font-size:13px">${esc(m.error)}</div>` : '');
       }
     } else {

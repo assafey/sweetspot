@@ -397,3 +397,15 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 .backbtn { height: 48px; justify-content: flex-start; gap: 10px; flex-shrink: 0; padding: 0 18px 0 12px; }
 .ptop { display: flex; align-items: center; gap: 16px; min-width: 0; }
 .ptop h1 { margin: 0; white-space: nowrap; }
+
+/* keyboard bar: typing happens here, above the on-screen keyboard */
+#keybar { position: fixed; inset: 0; z-index: 50; }
+#keybar[hidden] { display: none; }
+#keybar .kbscrim { position: absolute; inset: 0; background: rgba(0,0,0,.55); }
+#keybar .kbbox { position: absolute; left: 0; right: 0; top: 0; background: var(--surface-2); border-bottom: 1px solid var(--line-2); padding: 14px 24px 16px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+#keybar .kblabel { font-size: 13px; color: var(--muted); min-height: 16px; }
+#keybar .kbrow { display: flex; gap: 12px; align-items: stretch; }
+#keybar .kbfield { flex: 1; min-width: 0; height: 60px; border-radius: 14px; border: 1.5px solid var(--cream); background: #151211; color: var(--text); font: inherit; font-size: 24px; padding: 0 18px; outline: none; }
+#keybar textarea.kbfield { height: 110px; padding: 12px 18px; font-size: 20px; resize: none; }
+#keybar .kbclear { width: 60px; border-radius: 14px; background: var(--surface-3); color: var(--muted); font-size: 20px; }
+#keybar .kbdone { height: auto; min-height: 60px; padding: 0 30px; font-size: 18px; }
