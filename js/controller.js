@@ -37,7 +37,7 @@ export async function boot() {
   }
   set({ connection: mode });
   subscribeStreams();
-  await Promise.allSettled([loadWorkflow(), loadBeans(), loadProfiles(), loadQuickProfiles(), loadPreviousShot(), loadMaxTimes()]);
+  await Promise.allSettled([loadWorkflow(), loadBeans(), loadProfiles(), loadQuickProfiles(), loadPreviousShot(), loadMaxTimes(), loadVisStatus()]);
   api.waterLevels().then(onWater).catch(() => {});
   loadMachineInfo();
   startUpdater();
@@ -48,7 +48,7 @@ export function useDemo() {
   startDemo();
   set({ connection: 'demo' });
   subscribeStreams();
-  Promise.allSettled([loadWorkflow(), loadBeans(), loadProfiles(), loadQuickProfiles(), loadPreviousShot(), loadMaxTimes()]);
+  Promise.allSettled([loadWorkflow(), loadBeans(), loadProfiles(), loadQuickProfiles(), loadPreviousShot(), loadMaxTimes(), loadVisStatus()]);
 }
 
 function subscribeStreams() {
@@ -289,7 +289,11 @@ function finishShot() {
     api.storeSet('nextGrind', ng).catch(() => {});
   }
   state.taste = { rating: 0, balance: 0, body: 2, notes: '', ...goalScore(finished) };
-  state.view = 'taste'; // the flow always goes Brew → Taste
+  loadVisStatus();
+  if (prefs.skipTaste) {
+    // Settings → App → Brewing → Skip the Taste screen
+    setTimeout(() => actions.saveNoRating(), 0);
+  } else state.view = 'taste';
   // Decaid stores the shot itself; find its id so tasting notes can be attached.
   setTimeout(async () => {
     try {
@@ -302,26 +306,66 @@ function finishShot() {
   }, 1500);
 }
 
-// After a save: if Visualizer upload is on, wait for Decaid's Visualizer
-// plugin to mark the shot as uploaded (it stores the Visualizer id on the
-// shot) and say so. Checks every 3 s for up to a minute.
-async function watchVisualizer(id) {
-  let auto = false;
+// Visualizer (Decaid's visualizer.reaplugin): is it on and signed in, and
+// does it upload every shot by itself?
+const VIS = 'visualizer.reaplugin';
+export async function loadVisStatus() {
+  let v = { connected: false, auto: false };
   try {
     const list = await api.listPlugins();
-    const p = (Array.isArray(list) ? list : []).find((x) => x.id === 'visualizer.reaplugin');
-    if (!p || !(p.loaded || p.autoLoad)) return;
-    const st = await api.pluginSettings('visualizer.reaplugin');
-    if (!st || !st.Username) return;
-    auto = st.AutoUpload !== false;
-  } catch { return; }
-  if (!auto) return;
-  const visId = (s) => { const x = (s && s.annotations && s.annotations.extras) || {}; return x.visualizerId != null ? x.visualizerId : x.visualizer && x.visualizer.shot_id; };
+    const p = (Array.isArray(list) ? list : []).find((x) => x.id === VIS);
+    if (p && (p.loaded || p.autoLoad)) {
+      const st = await api.pluginSettings(VIS);
+      const signed = !!(st && st.Username && (!st.Password || st.Password.isSet !== false));
+      v = { connected: signed, auto: signed && st.AutoUpload !== false };
+    }
+  } catch { /* leave it off */ }
+  state.vis = v;
+  emit();
+  return v;
+}
+const visIdOf = (s) => { const x = (s && s.annotations && s.annotations.extras) || {}; return x.visualizerId != null ? String(x.visualizerId) : x.visualizer && x.visualizer.shot_id != null ? String(x.visualizer.shot_id) : null; };
+
+// the id Decaid gave the last shot (it is looked up a moment after the shot ends)
+async function lastShotId() {
+  for (let i = 0; i < 10; i++) {
+    if (state.lastShot && state.lastShot.id) return state.lastShot.id;
+    await new Promise((r) => setTimeout(r, 700));
+  }
+  return state.lastShot && state.lastShot.id;
+}
+
+// After a save with auto upload on: wait for the plugin to mark the shot as
+// uploaded (it stores the Visualizer id on the shot), then say so.
+async function watchVisualizer(id) {
+  if (!id || !(await loadVisStatus()).auto) return;
   for (let i = 0; i < 20; i++) {
     await new Promise((r) => setTimeout(r, i ? 3000 : 1500));
-    try { if (visId(await api.getShot(id))) { toast('Uploaded to Visualizer ✓', 3500); return; } } catch { /* keep trying */ }
+    try { const vid = visIdOf(await api.getShot(id)); if (vid) { if (state.lastShot && state.lastShot.id === id) state.lastShot.visualizerId = vid; toast('Uploaded to Visualizer ✓', 3500); return; } } catch { /* keep trying */ }
   }
-  toast('Not uploaded to Visualizer yet. Check the account in Settings → App.', 5000);
+  toast('Not uploaded to Visualizer yet. Check the account in Settings → App → Visualizer.', 5000);
+}
+
+// Upload one stored shot now (for when auto upload is off). Returns the Visualizer id.
+export async function uploadShot(id) {
+  const r = await api.pluginCall(VIS, 'upload', { shotId: id });
+  const vid = r && (r.visualizer_id || r.visualizerId || r.id);
+  if (!vid) throw new Error((r && (r.detail || r.error)) || 'Visualizer did not answer');
+  return String(vid);
+}
+
+async function annotate(id, t, shot) {
+  // keep what others stored in extras (the Visualizer plugin keeps its id there)
+  let extras = {};
+  try { const cur = await api.getShot(id); extras = (cur && cur.annotations && cur.annotations.extras) || {}; } catch { /* write ours only */ }
+  await api.updateShot(id, {
+    annotations: {
+      enjoyment: t.rating ? t.rating * 2 : undefined, // Decaid uses 0–10
+      espressoNotes: t.notes || undefined,
+      actualYield: shot.metrics && shot.metrics.yield ? +shot.metrics.yield.toFixed(1) : undefined,
+      extras: { ...extras, sweetspot: { balance: t.balance, body: t.body } },
+    },
+  });
 }
 
 // A starting rating from the goals: 5 when every measured goal is met, one
@@ -574,27 +618,49 @@ const actions2 = {
     await saveWorkflow({ steamSettings: { targetTemperature, duration, flow } }, 'Steam settings saved');
   },
 
+  // Save with rating: store the rating and notes on the shot (Decaid has
+  // already stored the shot itself). With auto upload on, the plugin sends it.
   async saveTaste() {
     const shot = state.lastShot;
     const t = state.taste || {};
-    if (shot && shot.id) {
+    const id = shot && (shot.id || await lastShotId());
+    if (id) {
       try {
-        await api.updateShot(shot.id, {
-          annotations: {
-            enjoyment: t.rating ? t.rating * 2 : undefined, // Decaid uses 0–10
-            espressoNotes: t.notes || undefined,
-            actualYield: shot.metrics && shot.metrics.yield ? +shot.metrics.yield.toFixed(1) : undefined,
-            extras: { sweetspot: { balance: t.balance, body: t.body } },
-          },
-        });
-        toast('Shot saved');
-        watchVisualizer(shot.id);
-      } catch (e) { toast('Could not save notes: ' + e.message); }
+        await annotate(id, t, shot);
+        toast('Shot saved with rating');
+        if (!shot.visualizerId) watchVisualizer(id);
+      } catch (e) { toast('Could not save the rating: ' + e.message); }
     } else {
-      toast('The machine has not stored this shot yet, so the notes were not saved');
+      toast('The machine has not stored this shot yet, so the rating was not saved');
     }
     actions.nextShot();
   },
+
+  // Save without rating: keep the shot as Decaid stored it, no score or notes.
+  async saveNoRating() {
+    const shot = state.lastShot;
+    toast('Shot saved without rating');
+    actions.nextShot();
+    if (shot && !shot.visualizerId) watchVisualizer(shot.id || await lastShotId());
+  },
+
+  // Upload button on the Taste screen (auto upload off): save the rating
+  // first so it goes along, then upload.
+  async uploadLastShot() {
+    const shot = state.lastShot;
+    if (!shot || shot.uploading) return;
+    shot.uploading = true; emit();
+    try {
+      const id = shot.id || await lastShotId();
+      if (!id) throw new Error('the machine has not stored this shot yet');
+      await annotate(id, state.taste || {}, shot);
+      shot.visualizerId = await uploadShot(id);
+      toast('Uploaded to Visualizer ✓', 3500);
+    } catch (e) { toast('Could not upload: ' + e.message, 6000); }
+    shot.uploading = false; emit();
+  },
+
+  loadVisStatus,
 };
 Object.assign(actions, actions2);
 

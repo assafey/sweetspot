@@ -73,7 +73,7 @@ const SEC_NAMES = {
 const SEC_DESC = {
   MAINTENANCE: 'Backflush, descale, filter, transport', CALIBRATION: 'Drip stop, flow, water tank', SLEEP: 'Auto-sleep, wake-up times',
   'TABLET BATTERY': 'Tablet smart charging', SCALE: 'Connect, switch scales', 'WATER TANK': 'Level correction',
-  BREWING: 'What Continue checks', 'COFFEE READING': 'Gemini, reads coffee bags', VISUALIZER: 'Upload shots', UPDATES: 'Version, auto-update',
+  BREWING: 'Continue checks, Taste screen', 'COFFEE READING': 'Gemini, reads coffee bags', VISUALIZER: 'Upload shots', UPDATES: 'Version, auto-update',
 };
 function refreshSettings() {
   if (state.view === 'settings' && pageEl && sheet().hidden) { current = { kind: 'settings', opts: {} }; renderSheet(); }
@@ -126,6 +126,7 @@ async function loadVis() {
     else { visCfg.loaded = !!(p.loaded || p.autoLoad); visCfg.s = await api.pluginSettings(VIS); }
   } catch (e) { visCfg.error = e.message; }
   visCfg.loading = false;
+  actions.loadVisStatus();
   refreshSettings();
 }
 async function visDo(fn) {
@@ -556,6 +557,7 @@ function renderSheet() {
         + row('Minimum water in tank', 'Continue to brew stays locked below this', num('minTankMl', prefs.minTankMl, ' ml'))
         + row('Require a connected scale', 'Continue to brew stays locked without one', tog('requireScale'))
         + row('Milk estimate correction', 'Share of steam heat that reaches the milk', num('steamEfficiency', Math.round(prefs.steamEfficiency * 100), '%'))
+        + row('Skip the Taste screen', 'After every shot, save it without a rating and go straight to the next one. With Visualizer auto upload on, it still uploads.', tog('skipTaste'))
         + group('COFFEE READING')
         + row('Gemini API key', geminiKey.get() ? `Set (${esc(geminiKey.masked())}) · used to read coffee bags, links and voice` : 'Not set · needed to read coffee bags, links and voice',
           `<span style="display:flex;gap:8px">${geminiKey.get() ? '<button class="btn" data-go="geminiTest">Test</button>' : ''}<button class="btn" data-go="geminiKey">${geminiKey.get() ? 'Change' : 'Add key'}</button></span>`)

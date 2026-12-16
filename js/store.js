@@ -6,6 +6,7 @@ const listeners = new Set();
 export const state = {
   connection: 'connecting',   // connecting | live | demo | offline
   view: 'setup',              // setup | brew | taste
+  vis: { connected: false, auto: false }, // Visualizer: signed in / uploads automatically
   machine: {
     state: 'idle', substate: 'idle',
     pressure: 0, flow: 0, mixTemp: 0, groupTemp: 0,
@@ -64,6 +65,7 @@ const defaults = {
   steamEfficiency: 0.45, // share of steam heat that reaches the milk (estimate)
   milk: { ml: 250, startC: 4, targetC: 60 },
   autoUpdate: true,      // install new Sweetspot releases automatically
+  skipTaste: false,      // after a shot, save it without a rating and go straight to the next one
   autoSwitchScale: true, // connect another known scale when this one's battery is low or it drops out
   scaleLowBattery: 15,   // % at which to switch
 };

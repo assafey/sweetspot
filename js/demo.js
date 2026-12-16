@@ -171,7 +171,7 @@ export function createDemo() {
     getShot: (id) => {
       const s = shots.find((x) => x.id === id);
       // demo Visualizer: "uploads" a few seconds after the shot when upload is on and signed in
-      if (s && vis.loaded && vis.pw && Date.now() - new Date(s.timestamp) > 3000) s.annotations = { ...s.annotations, extras: { ...((s.annotations || {}).extras || {}), visualizerId: 'demo-' + s.id.slice(-6) } };
+      if (s && vis.loaded && vis.pw && vis.s.AutoUpload !== false && Date.now() - new Date(s.timestamp) > 3000) s.annotations = { ...s.annotations, extras: { ...((s.annotations || {}).extras || {}), visualizerId: 'demo-' + s.id.slice(-6) } };
       return ok(s);
     },
     deleteShot: (id) => { const i = shots.findIndex((s) => s.id === id); if (i >= 0) shots.splice(i, 1); return ok({}); },
@@ -191,7 +191,7 @@ export function createDemo() {
     pluginSettings: () => ok({ ...vis.s, Password: { isSet: !!vis.pw } }),
     setPluginSettings: (id, p) => { if ('Password' in p) { vis.pw = p.Password; delete p.Password; } Object.assign(vis.s, p); return ok(vis.s); },
     enablePlugin: (id, on) => { vis.loaded = on; return ok({}); },
-    pluginCall: (id, ep, body) => ok(ep === 'verifyCredentials' ? { valid: !!(body.username && body.password && body.password.length > 3) } : ep === 'upload' ? { visualizer_id: 'demo-' + uuid() } : {}),
+    pluginCall: (id, ep, body) => ok(ep === 'verifyCredentials' ? { valid: !!(body.username && body.password && body.password.length > 3) } : ep === 'upload' ? (() => { const vid = 'demo-' + uuid(); const s = shots.find((x) => x.id === body.shotId); if (s) s.annotations = { ...s.annotations, extras: { ...((s.annotations || {}).extras || {}), visualizerId: vid } }; return { visualizer_id: vid }; })() : {}),
     heartbeat: () => ok({ timeout: presence.userPresenceEnabled ? presence.sleepTimeoutMinutes * 60 : -1 }),
     getPresence: () => ok({ ...presence, schedules: presence.schedules.map((x) => ({ ...x })) }),
     setPresence: (p) => { Object.assign(presence, p); return ok(presence); },

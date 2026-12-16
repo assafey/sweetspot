@@ -4,18 +4,19 @@
 
 import { state, prefs, emit, set } from '../store.js';
 import { api } from '../api.js';
-import { actions, shotToSeries } from '../controller.js';
-import { esc, fx, icon, toast, backButton } from '../util.js';
+import { actions, shotToSeries, uploadShot, loadVisStatus } from '../controller.js';
+import { esc, fx, icon, toast, backButton, uploadIcon } from '../util.js';
 import { drawChart } from './chart.js';
 import { evaluate } from '../goals.js';
 
-const H = { items: [], total: 0, loading: false, q: '', sel: null, detail: null, cmp: null, picking: false, confirmDel: false, prevView: 'setup' };
+const H = { items: [], total: 0, loading: false, q: '', sel: null, detail: null, cmp: null, picking: false, confirmDel: false, prevView: 'setup', uploading: null };
 
 export function openHistory() {
   if (state.shot) return;
   H.prevView = state.view === 'history' ? H.prevView : state.view;
   H.sel = null; H.detail = null; H.cmp = null; H.picking = false; H.confirmDel = false;
   set({ view: 'history' });
+  loadVisStatus();
   load(true);
 }
 
@@ -60,7 +61,7 @@ const stars = (e) => (e ? Math.round(e / 2) : 0);
 const visId = (s) => { const x = (s && s.annotations && s.annotations.extras) || {}; return x.visualizerId != null ? String(x.visualizerId) : x.visualizer && x.visualizer.shot_id != null ? String(x.visualizer.shot_id) : null; };
 
 export function historyKey() {
-  return JSON.stringify([H.items.length, H.sel, !!H.detail, H.cmp && H.cmp.id, H.picking, H.confirmDel, H.loading, H.q]);
+  return JSON.stringify([H.items.length, H.sel, !!H.detail, H.cmp && H.cmp.id, H.picking, H.confirmDel, H.loading, H.q, state.vis, H.uploading, H.detail && visId(H.detail.raw)]);
 }
 
 export function renderHistory(el) {
@@ -80,7 +81,7 @@ export function renderHistory(el) {
           <button class="hitem ${x.id === H.sel ? 'on' : ''} ${H.cmp && H.cmp.id === x.id ? 'cmp' : ''}" data-shot="${esc(x.id)}">
             <span class="row" style="width:100%"><span class="t">${esc(xc.coffeeName || 'No coffee')}</span><span class="faint" style="font-size:12px">${when(x.timestamp)}</span></span>
             <span class="row" style="width:100%"><span class="meta">${esc((x.workflow && x.workflow.profile && x.workflow.profile.title) || '')}${xc.grinderSetting ? ' · grind ' + esc(xc.grinderSetting) : ''}${xc.targetDoseWeight ? ` · ${fx(xc.targetDoseWeight)}→${fx(xc.targetYield)} g` : ''}</span>
-              <span class="hst">${e ? '★'.repeat(stars(e)) : ''}${visId(x) ? '<span class="vis" title="On Visualizer">V</span>' : ''}</span></span>
+              <span class="hst">${e ? '★'.repeat(stars(e)) : ''}${state.vis.connected && visId(x) ? '<span class="vis" title="On Visualizer">V</span>' : ''}</span></span>
           </button>`; }).join('')}
         ${!H.items.length && !H.loading ? '<div class="empty">No shots yet.</div>' : ''}
         ${H.items.length < H.total ? `<button class="btn" data-h="more" ${H.loading ? 'disabled' : ''}>${H.loading ? 'Loading…' : `Load more (${H.total - H.items.length})`}</button>` : ''}
@@ -93,7 +94,8 @@ export function renderHistory(el) {
           <div class="faint" style="font-size:13px;margin-top:4px">${when(s.timestamp)} · ${esc(p ? p.title : '')}${c.grinderSetting ? ' · grind ' + esc(c.grinderSetting) : ''}${c.targetDoseWeight ? ` · ${fx(c.targetDoseWeight)} g in` : ''}</div></div>
         <span style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
           <button class="btn" data-h="compare">${H.cmp ? 'Stop comparing' : 'Compare'}</button>
-          ${vid ? `<a class="btn" href="https://visualizer.coffee/shots/${encodeURIComponent(vid)}" target="_blank" rel="noopener">Visualizer</a>` : ''}
+          ${!state.vis.connected ? '' : vid ? `<a class="btn" style="color:#5fd0c4;border:1px solid #2f5d58;background:transparent" href="https://visualizer.coffee/shots/${encodeURIComponent(vid)}" target="_blank" rel="noopener">✓ On Visualizer ↗</a>`
+            : `<button class="btn" data-h="upload" style="gap:8px;color:#5fd0c4;border:1px solid #2f5d58;background:transparent" ${H.uploading === s.id ? 'disabled' : ''}>${H.uploading === s.id ? '<span class="spin"></span> Uploading…' : uploadIcon + 'Upload to Visualizer'}</button>`}
           <button class="btn primary" data-h="again">Brew this again</button>
         </span>
       </div>
@@ -123,6 +125,19 @@ export function renderHistory(el) {
   on('more', () => load(false));
   on('compare', () => { if (H.cmp) H.cmp = null; else { H.picking = true; toast('Tap the shot to compare with'); } emit(); });
   on('again', () => actions.brewAgain(s));
+  on('upload', async () => {
+    const id = s.id;
+    H.uploading = id; emit();
+    try {
+      const vid = await uploadShot(id);
+      // show it straight away, then re-read what Decaid stored
+      const mark = (x) => { x.annotations = { ...(x.annotations || {}), extras: { ...((x.annotations || {}).extras || {}), visualizerId: vid } }; };
+      if (H.detail && H.detail.raw.id === id) mark(H.detail.raw);
+      const it = H.items.find((x) => x.id === id); if (it) mark(it);
+      toast('Uploaded to Visualizer ✓', 3500);
+    } catch (e) { toast('Could not upload: ' + e.message, 6000); }
+    H.uploading = null; emit();
+  });
   on('del', () => { H.confirmDel = true; emit(); });
   on('delno', () => { H.confirmDel = false; emit(); });
   on('delyes', async () => {

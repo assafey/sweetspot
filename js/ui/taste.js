@@ -2,12 +2,24 @@
 
 import { state, prefs, emit } from '../store.js';
 import { actions } from '../controller.js';
-import { esc, fx, icon } from '../util.js';
+import { esc, fx, icon, uploadIcon } from '../util.js';
 import { drawChart } from './chart.js';
 import { dialIn } from '../goals.js';
 
+// Upload to Visualizer (only when Visualizer is connected and does not upload
+// by itself), or a mark once the shot is on Visualizer.
+function visButton(shot) {
+  const v = state.vis;
+  if (!v.connected) return '';
+  const pos = 'position:absolute;right:0;top:-4px;height:40px;gap:6px;padding:0 14px;font-size:14px;background:transparent;border:1px solid #2f5d58;color:#5fd0c4';
+  if (shot.visualizerId) return `<a class="btn" style="${pos}" href="https://visualizer.coffee/shots/${encodeURIComponent(shot.visualizerId)}" target="_blank" rel="noopener">✓ Uploaded</a>`;
+  if (v.auto) return '';
+  return `<button class="btn" data-act="upload" style="${pos}" ${shot.uploading ? 'disabled' : ''}>${shot.uploading ? '<span class="spin"></span> Uploading…' : uploadIcon + 'Upload'}</button>`;
+}
+
 export function tasteKey() {
-  return JSON.stringify([state.lastShot && state.lastShot.samples.length, state.lastShot && state.lastShot.id, state.taste && state.taste.rating, state.taste && state.taste.auto]);
+  const s = state.lastShot;
+  return JSON.stringify([s && s.samples.length, s && s.id, state.taste && state.taste.rating, state.taste && state.taste.auto, state.vis, s && s.visualizerId, s && s.uploading]);
 }
 
 const delta = (a, b, d = 1, unit = '') => (a == null || b == null ? null : `${a - b >= 0 ? '+' : '−'}${Math.abs(a - b).toFixed(d)}${unit}`);
@@ -42,7 +54,7 @@ export function renderTaste(el) {
     </section>
     <aside class="side">
       <div class="card" style="display:flex;flex-direction:column;gap:16px">
-        <div><h1 style="margin:0;font-size:20px;font-weight:600">How did it taste?</h1>
+        <div style="position:relative"><h1 style="margin:0;font-size:20px;font-weight:600">How did it taste?</h1>${visButton(shot)}
           <div class="faint" style="font-size:13px;margin-top:4px">${esc([ctx.coffeeName, shot.profile, ctx.grinderSetting && 'grind ' + ctx.grinderSetting].filter(Boolean).join(' · '))}</div></div>
         <div style="display:flex;flex-direction:column;gap:8px"><span class="row"><span class="label">Overall</span>${t.auto ? `<span style="font-size:12px;color:var(--amber)">suggested from goals · ${t.met} of ${t.measured} met · tap to change</span>` : ''}</span>
           <div class="rate">${[1, 2, 3, 4, 5].map((n) => `<button data-rate="${n}" class="${n === t.rating ? 'on' : n < t.rating ? 'lit' : ''}${t.auto ? ' auto' : ''}" aria-label="Rate ${n} of 5">${n}</button>`).join('')}</div></div>
@@ -57,8 +69,8 @@ export function renderTaste(el) {
       </div>
       <div class="tip" data-live="tip">${tipHtml(h)}</div>
       <div style="margin-top:auto;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px">
-        <button class="btn primary" style="height:56px;font-size:17px" data-act="save">Save · next shot</button>
-        <button class="btn" style="height:56px" data-act="skip" title="Go to the next shot without rating this one">Skip rating</button>
+        <button class="btn primary" style="height:56px;font-size:16px;flex-direction:column;gap:1px;line-height:1.15" data-act="save">Save with rating${state.vis.connected && state.vis.auto && !shot.visualizerId ? '<span style="font-size:11.5px;font-weight:500;opacity:.7">+ uploads to Visualizer</span>' : ''}</button>
+        <button class="btn" style="height:56px" data-act="skip" title="Keep the shot, without a rating">Save without rating</button>
       </div>
     </aside>
   </div>`;
@@ -73,7 +85,9 @@ export function renderTaste(el) {
   bindTip(el, hint);
   el.querySelector('textarea').addEventListener('input', (e) => { t.notes = e.target.value; });
   el.querySelector('[data-act="save"]').addEventListener('click', actions.saveTaste);
-  el.querySelector('[data-act="skip"]').addEventListener('click', actions.nextShot);
+  el.querySelector('[data-act="skip"]').addEventListener('click', actions.saveNoRating);
+  const up = el.querySelector('[data-act="upload"]');
+  if (up) up.addEventListener('click', actions.uploadLastShot);
   drawTasteChart(el);
 }
 
