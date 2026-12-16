@@ -6,6 +6,7 @@ import { state, emit, set } from '../store.js';
 import { api } from '../api.js';
 import { actions } from '../controller.js';
 import { esc, fx, toast, gestures } from '../util.js';
+import { maxTimeFor, setMaxTime } from '../maxtime.js';
 import { fromProfile, toProfile, describe, phaseLine, timeline, stepPhases } from '../profilemodel.js';
 import { profileChart, LEGEND, BANDS } from './pchart.js';
 import { openWizard } from './wizard.js';
@@ -47,13 +48,13 @@ function previewHtml(r) {
   const { model, reason } = parsed(r);
   const p = r.profile;
   const segs = model ? timeline(toProfile(model).steps, stepPhases(model)) : timeline(p.steps || []);
-  const words = model ? describe(model).map(([, t]) => t).join(' ') : `This profile has ${(p.steps || []).length} steps that don't fit the phases (${esc(reason)}). It opens in the step editor.`;
+  const words = model ? describe({ ...model, finish: { ...model.finish, maxOn: !!maxTimeFor(r.profile.title), maxSecs: maxTimeFor(r.profile.title) } }).map(([, t]) => t).join(' ') : `This profile has ${(p.steps || []).length} steps that don't fit the phases (${esc(reason)}). It opens in the step editor.`;
   const tw = +p.target_weight || 0;
   const cards = model ? [
     ['Fill', model.fill.on ? `${model.fill.mode === 'flow' ? fx(model.fill.flow) + ' ml/s' : fx(model.fill.pressure) + ' bar'}${model.fill.exitPressure.on ? ' until ' + fx(model.fill.exitPressure.v) + ' bar' : ''}` : 'Off'],
     ['Pause', model.pause.on ? { soak: `Soak ${fx(model.pause.pressure)} bar`, bloom: `Bloom${model.pause.exitBelowOn !== false ? ' until ' + fx(model.pause.exitBelow) + ' bar' : ' ' + fx(model.pause.secs) + ' s'}`, compress: `Compress until ${fx(model.pause.flowUnder)} ml/s` }[model.pause.kind] : 'Off'],
     ['Pour', phaseLine({ ...model, fill: { on: false }, pause: { on: false } })],
-    ['Finish', [tw ? `${fx(tw)} g` : '', model.finish.volumeOn ? `${fx(model.finish.volume)} ml` : ''].filter(Boolean).join(' or ') || 'Stop by hand'],
+    ['Finish', [tw ? `${fx(tw)} g` : '', model.finish.volumeOn ? `${fx(model.finish.volume)} ml` : '', maxTimeFor(r.profile.title) ? `${maxTimeFor(r.profile.title)} s` : ''].filter(Boolean).join(' or ') || 'Stop by hand'],
   ] : [];
   return `
     <div class="row" style="align-items:flex-start">
@@ -138,6 +139,7 @@ function bind(el) {
     try {
       const prof = { ...JSON.parse(JSON.stringify(mr.profile)), title: `Copy of ${mr.profile.title}` };
       const rec = await api.createProfile({ profile: prof, parentId: mr.id });
+      const mx = maxTimeFor(mr.profile.title); if (mx) await setMaxTime(prof.title, mx);
       await actions.reloadProfiles();
       P.sel = rec && rec.id; toast(`Made “${prof.title}”`); emit();
     } catch (e) { toast('Could not duplicate: ' + e.message); }

@@ -6,6 +6,7 @@ import { state, emit, set } from '../store.js';
 import { api } from '../api.js';
 import { actions } from '../controller.js';
 import { esc, fx, toast } from '../util.js';
+import { maxTimeFor, setMaxTime } from '../maxtime.js';
 import { blankModel, toProfile, describe, timeline, stepPhases, scanList } from '../profilemodel.js';
 import { profileChart, LEGEND, BANDS } from './pchart.js';
 import { openProfiles, selectAfterSave } from './profiles.js';
@@ -17,6 +18,7 @@ const W = { rec: null, m: null, at: 'Fill', saving: false, dirty: false, leaveAr
 export function openWizard(rec, model) {
   if (state.shot) return;
   W.rec = rec; W.m = model ? JSON.parse(JSON.stringify(model)) : blankModel();
+  { const mx = maxTimeFor(rec && rec.profile && rec.profile.title); W.m.finish.maxOn = !!mx; W.m.finish.maxSecs = mx || 45; }
   if (!rec) W.m.title = 'New profile';
   W.at = W.m.fill.on || !rec ? 'Fill' : W.m.pause.on ? 'Pause' : 'Pour';
   W.dirty = !rec; W.saving = false; W.open = '';
@@ -122,6 +124,9 @@ function finishScreen() {
     + `<div class="wratios">${[2, 2.5, 3, 5, 7.5].map((r) => `<button class="${Math.abs(f.weight - dose * r) < 0.3 ? 'on' : ''}" data-ratio="${r}">1:${r} · ${fx(dose * r)} g</button>`).join('')}</div>`
     + `<div class="wrow"><span><span class="wl">Or water pumped</span><br><span class="faint" style="font-size:12px">a stop that works without a scale</span></span>
         <span style="display:flex;align-items:center;gap:12px">${f.volumeOn ? `<span class="estep"><button class="sbtn sm" data-n="finish.volume" data-s="-5" data-min="5" data-max="1000">−</button><span class="mono">${fx(f.volume)}<small> ml</small></span><button class="sbtn sm" data-n="finish.volume" data-s="5" data-min="5" data-max="1000">+</button></span>` : ''}${tog('finish.volumeOn')}</span></div>`
+    + `<div class="wrow"><span><span class="wl">Never longer than</span><br><span class="faint" style="font-size:12px">${f.maxOn ? 'Sweetspot stops the shot at this time, counted from the start' : 'off'}</span></span>
+        <span style="display:flex;align-items:center;gap:12px">${f.maxOn ? `<span class="estep"><button class="sbtn sm" data-n="finish.maxSecs" data-s="-1" data-min="5" data-max="300">−</button><span class="mono">${Math.round(f.maxSecs)}<small> s</small></span><button class="sbtn sm" data-n="finish.maxSecs" data-s="1" data-min="5" data-max="300">+</button></span>` : ''}${tog('finish.maxOn')}</span></div>`
+    + (f.maxOn ? '<div class="faint" style="font-size:12px">The time limit is kept by Sweetspot, not in the profile, so it only works while Sweetspot is running.</div>' : '')
     + '<div class="faint" style="font-size:12px">Stop early for drips is a machine setting: Settings → Machine → Calibration.</div>';
 }
 
@@ -211,6 +216,7 @@ async function save(asNew) {
     const profile = toProfile(W.m);
     if (asNew && W.rec && profile.title === W.rec.profile.title) profile.title = own ? `Copy of ${profile.title}` : `${profile.title} (mine)`;
     const rec = asNew || !own ? await api.createProfile({ profile, parentId: W.rec ? W.rec.id : undefined }) : await api.updateProfile(W.rec.id, { profile });
+    await setMaxTime(profile.title, W.m.finish.maxOn ? Math.round(W.m.finish.maxSecs) : 0, !asNew && own ? W.rec.profile.title : null);
     await actions.reloadProfiles();
     toast(asNew || !own ? `Saved “${profile.title}”` : 'Profile saved');
     W.dirty = false; W.saving = false;

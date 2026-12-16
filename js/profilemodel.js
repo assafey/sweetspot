@@ -278,7 +278,8 @@ export function describe(m) {
   parts.push(['Pour', `${parts.length ? t : t[0].toUpperCase() + t.slice(1)}${T('pour')},`]);
   const fn = m.finish;
   const stops = [fn.weight > 0 && `${b(fx(fn.weight) + ' g')} in the cup`, fn.volumeOn && fn.volume > 0 && `${b(fx(fn.volume) + ' ml')} of water`].filter(Boolean);
-  parts.push(['Finish', stops.length ? `stop at ${stops.join(' or ')}.` : 'stop when you tap Stop.']);
+  const maxT = fn.maxOn && fn.maxSecs > 0 ? ` Never longer than ${b(Math.round(fn.maxSecs) + ' s')}.` : '';
+  parts.push(['Finish', (stops.length ? `stop at ${stops.join(' or ')}.` : 'stop when you tap Stop.') + maxT]);
   if (!m.perPhaseTemp) parts.push(['', `Water at ${b(fx(m.temp) + '°')}.`]);
   return parts;
 }

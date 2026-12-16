@@ -10,6 +10,7 @@ import { startUpdater } from './updater.js';
 import { startScaleWatch } from './scales.js';
 import { onSteamSnapshot } from './ui/steamlive.js';
 import { loadMaint, countShot, countWater, markDone } from './maint.js';
+import { loadMaxTimes, maxTimeFor } from './maxtime.js';
 
 const KIND_TO_STATE = { flush: 'flush', water: 'hotWater', steam: 'steam' };
 const STATE_TO_KIND = { flush: 'flush', hotWater: 'water', steam: 'steam', steamRinse: 'steam' };
@@ -36,7 +37,7 @@ export async function boot() {
   }
   set({ connection: mode });
   subscribeStreams();
-  await Promise.allSettled([loadWorkflow(), loadBeans(), loadProfiles(), loadQuickProfiles(), loadPreviousShot()]);
+  await Promise.allSettled([loadWorkflow(), loadBeans(), loadProfiles(), loadQuickProfiles(), loadPreviousShot(), loadMaxTimes()]);
   api.waterLevels().then(onWater).catch(() => {});
   loadMachineInfo();
   startUpdater();
@@ -47,7 +48,7 @@ export function useDemo() {
   startDemo();
   set({ connection: 'demo' });
   subscribeStreams();
-  Promise.allSettled([loadWorkflow(), loadBeans(), loadProfiles(), loadQuickProfiles(), loadPreviousShot()]);
+  Promise.allSettled([loadWorkflow(), loadBeans(), loadProfiles(), loadQuickProfiles(), loadPreviousShot(), loadMaxTimes()]);
 }
 
 function subscribeStreams() {
@@ -184,7 +185,7 @@ function onMachine(s) {
     // so a shot started anywhere else is stopped straight away.
     if (state.view === 'brew') startShot(); else abortShot();
   }
-  if (state.shot && m.state === 'espresso') recordSample();
+  if (state.shot && m.state === 'espresso') { recordSample(); checkMaxTime(); }
   if (m.state !== 'espresso' && lastState === 'espresso' && state.shot) finishShot();
   lastState = m.state;
   emit();
@@ -248,6 +249,18 @@ function startShot() {
   closeAll(); // the brew screen stays as it is until the shot ends
   state.shot = { startedAt: Date.now(), samples: [], startWeight: state.scale.weight };
   state.view = 'brew';
+}
+
+// Stop the shot when the profile's "never longer than" time is up.
+function checkMaxTime() {
+  const s = state.shot;
+  if (s.stoppedForTime) return;
+  const prof = state.workflow && state.workflow.profile;
+  const max = maxTimeFor(prof && prof.title);
+  if (!max || (Date.now() - s.startedAt) / 1000 < max) return;
+  s.stoppedForTime = true;
+  api.requestState('idle').catch(() => {});
+  toast(`Stopped at ${max} s, the time limit for ${prof.title}`, 6000);
 }
 
 function recordSample() {
