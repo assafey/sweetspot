@@ -40,14 +40,12 @@ export function openDrawer() {
     <div class="row"><div><div style="font-size:18px;font-weight:600">Sweetspot</div>
       <div class="mono faint" style="font-size:12px">${state.connection === 'demo' ? 'demo machine' : esc(gatewayAddress)}</div></div>
       <button class="close" data-x aria-label="Close menu">${icon.close}</button></div>
-    <div class="dgroup"><span class="h">BREWING</span>
+    <div class="dgroup">
       <button class="ditem" data-editor>Profiles<span class="faint">›</span></button>
       <button class="ditem" data-history>Shot history<span class="faint">›</span></button>
-    </div>
-    ${state.connection === 'demo' ? '<div class="dgroup"><span class="h">DEMO</span><button class="ditem" data-demo-ghc>Press group head “start”<span class="faint">›</span></button></div>' : ''}
-    <div class="dgroup"><span class="h">SETTINGS</span>
       <button class="ditem" data-sheet="settings">Settings<span class="faint">›</span></button>
     </div>
+    ${state.connection === 'demo' ? '<div class="dgroup"><span class="h">DEMO</span><button class="ditem" data-demo-ghc>Press group head “start”<span class="faint">›</span></button></div>' : ''}
     <button class="btn" style="margin-top:auto" data-sleep>${icon.power}Sleep</button>`;
   d.hidden = false;
   scrim().hidden = false;
