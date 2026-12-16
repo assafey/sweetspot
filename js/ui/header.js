@@ -6,20 +6,40 @@ import { actions } from '../controller.js';
 import { toast, gestures, icon, fx } from '../util.js';
 import { openDrawer, openSheet } from './overlays.js';
 
-const STEPS = [['setup', '1 · Coffee'], ['brew', '2 · Brew'], ['taste', '3 · Taste']];
+// steps shown as icons: coffee bean, cup, star
+const STEP_ICON = {
+  setup: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="12" rx="6.5" ry="9" transform="rotate(35 12 12)"/><path d="M8.5 18.5c2-3 1-6 3-8.5s4-3 4.5-5"/></svg>',
+  brew: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M12 3v3"/></svg>',
+  taste: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>',
+};
+const STEPS = [['setup', 'Coffee'], ['brew', 'Brew'], ['taste', 'Taste']];
 const RUN_LABEL = { flush: 'Stop flush', water: 'Stop water', steam: 'Stop steam' };
 const NAME = { flush: 'Flush', water: 'Hot water', steam: 'Steam' };
 
 const isBrewing = () => !!state.shot || state.machine.state === 'espresso';
 
+// Date and time bar above the header: "Wednesday, 16 December, 2026 · 21:34"
+// (time in the tablet's own 12/24-hour style).
+function tickClock() {
+  const bar = document.getElementById('topbar');
+  if (!bar) return;
+  const d = new Date();
+  const day = d.toLocaleDateString('en-GB', { weekday: 'long' });
+  const month = d.toLocaleDateString('en-GB', { month: 'long' });
+  bar.querySelector('[data-date]').textContent = `${day}, ${d.getDate()} ${month}, ${d.getFullYear()}`;
+  bar.querySelector('[data-time]').textContent = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
 export function mountHeader(el) {
+  tickClock();
+  setInterval(tickClock, 5000);
   el.innerHTML = `
     <button class="hbtn icon" data-id="menu" aria-label="Open menu">${icon.menu}</button>
     <button class="hbtn" data-id="tare">${icon.tare}Tare</button>
     <button class="hbtn" data-id="flush" title="Tap to flush · double-tap for settings">${icon.flush}<span>Flush</span></button>
     <button class="hbtn" data-id="water" title="Tap to pour · double-tap for settings">${icon.water}<span>Hot water</span></button>
     <button class="hbtn" data-id="steam" title="Tap to steam · double-tap for settings">${icon.steam}<span>Steam</span></button>
-    <nav class="steps" aria-label="Shot steps">${STEPS.map(([k, l]) => `<span data-view="${k}">${l}</span>`).join('')}</nav>
+    <nav class="steps icons" aria-label="Shot steps">${STEPS.map(([k, l], i) => `<span data-view="${k}" title="${i + 1} · ${l}" aria-label="Step ${i + 1}: ${l}">${STEP_ICON[k]}</span>`).join('')}</nav>
     <div class="chips">
       <div class="chip" data-chip="group">Group <span class="v"></span><i class="dot"></i></div>
       <div class="chip" data-chip="water">Water <span class="v"></span><i class="dot"></i></div>
