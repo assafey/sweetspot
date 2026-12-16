@@ -20,7 +20,7 @@ export function renderBrew(el) {
   <div class="brew">
     <aside class="side">
       <button class="btn" data-act="back" data-live="back" style="height:48px;justify-content:flex-start;gap:10px;flex-shrink:0">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Back to coffee</button>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Back to brew setup</button>
       <div class="card" style="display:flex;flex-direction:column;gap:10px;padding:16px">
         <span class="label">This shot</span>
         <div style="font-size:17px;font-weight:600;line-height:1.25">${esc(ctx.coffeeName || 'No coffee selected')}</div>

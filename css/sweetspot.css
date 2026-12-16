@@ -308,3 +308,8 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 #topbar b { font-family: var(--mono); font-weight: 500; color: var(--text); font-size: 14px; }
 #topbar .sep { opacity: .4; }
 .steps.icons span { padding: 0; width: 44px; height: 38px; display: flex; align-items: center; justify-content: center; }
+.chosen { display: flex; flex-direction: column; gap: 12px; padding: 20px; border: 1.5px solid var(--cream); }
+.chosen .cname { font-size: 24px; font-weight: 700; line-height: 1.2; }
+.chosen .age { font-size: 12px; padding: 4px 10px; border-radius: 99px; background: var(--surface-2); color: var(--text-2); }
+.cgrid { display: grid; grid-template-columns: auto 1fr; gap: 7px 16px; font-size: 14px; }
+.clast { border-top: 1px solid var(--surface-3); padding-top: 12px; display: flex; flex-direction: column; gap: 6px; }

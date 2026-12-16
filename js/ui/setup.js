@@ -69,6 +69,7 @@ function recipeBanner() {
   if (r.kind === 'loading') return '<div class="recipe"><span class="spin"></span> Loading the last recipe for this coffee…</div>';
   if (r.kind === 'new') return '<div class="recipe new"><b>New coffee.</b> Choose a profile and set grind, dose and target yield. Next time they load by themselves.</div>';
   if (r.again) return `<div class="recipe"><b>Brewing again</b> the shot from ${new Date(r.date).toLocaleDateString()} · ${esc(r.profileTitle)}</div>`;
+  if (!r.nextGrind) return ''; // the coffee card on the left shows the last shot
   return `<div class="recipe"><b>From your last shot</b> of this coffee, ${ago(r.date)} · ${esc(r.profileTitle)}${r.nextGrind ? ' · <span style="color:var(--amber)">grind from the dial-in hint</span>' : ''}</div>`;
 }
 
@@ -84,24 +85,9 @@ export function renderSetup(el) {
   el.innerHTML = `
   <div class="setup">
     <section class="beans">
-      <div class="row">
-        <h1>Coffee</h1>
-        <span style="display:flex;gap:6px"><button class="btn ghost" style="height:44px;font-size:14px" data-act="add-coffee">${icon.plus}Add</button>
-        <button class="btn ghost" style="height:44px;font-size:14px" data-act="all-coffees">All coffees</button></span>
-      </div>
-      <label class="row card" style="padding:0 14px;height:46px;border-radius:12px;justify-content:flex-start;gap:10px;color:var(--muted)">
-        ${icon.search}<input class="search" placeholder="Search coffees" aria-label="Search coffees" value="${esc(query)}"
-          style="flex:1;background:transparent;border:0;outline:none;color:var(--text);font-size:15px">
-      </label>
-      <div class="bean-list">
-        ${beans.length ? beans.map((b) => `
-          <button class="bean ${b.id === state.selectedBeanId ? 'on' : ''}" data-bean="${esc(b.id)}">
-            <span class="row" style="width:100%"><span class="name">${esc(b.name)}</span>
-              ${b.ageDays != null ? `<span class="age">roasted ${b.ageDays} d ago</span>` : ''}</span>
-            <span class="meta">${esc([b.roaster, b.batch && b.batch.roastLevel, b.processing].filter(Boolean).join(' · '))}</span>
-          </button>`).join('')
-        : `<div class="empty">${state.beans.length ? 'No coffee matches your search.' : 'No coffees yet. Add the bag you are using now; its roast date lets Sweetspot show how many days it is off roast.'}</div>`}
-      </div>
+      <button class="btn" data-act="all-coffees" style="height:48px;justify-content:flex-start;gap:10px;flex-shrink:0">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Back to coffee selection</button>
+      ${chosenCard()}
     </section>
 
     <section class="dial">
@@ -163,13 +149,6 @@ export function renderSetup(el) {
     </section>
   </div>`;
 
-  const input = el.querySelector('.search');
-  input.addEventListener('input', () => { query = input.value; renderSetup(el); const i = el.querySelector('.search'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); });
-  // tap = choose this coffee for the shot; long-press = edit or delete
-  el.querySelectorAll('[data-bean]').forEach((b) => gestures(b, {
-    tap: () => actions.selectBean(b.dataset.bean),
-    longPress: () => openSheet('beanMenu', { id: b.dataset.bean }),
-  }));
   el.querySelectorAll('[data-nudge]').forEach((b) => b.addEventListener('click', () => actions.nudge(b.dataset.nudge, +b.dataset.dir)));
   el.querySelectorAll('[data-ratio]').forEach((b) => b.addEventListener('click', () => actions.setRatio(+b.dataset.ratio)));
   // tap = use this profile; double-tap or long-press = put a different profile in this slot
@@ -188,6 +167,28 @@ export function renderSetup(el) {
   on('dose-scale', actions.doseFromScale);
   on('continue', actions.continueToBrew);
   patchSetup(el);
+}
+
+// The coffee chosen for this shot (the list is on the coffee selection screen).
+function chosenCard() {
+  const b = state.beans.find((x) => x.id === state.selectedBeanId);
+  if (!b) return '';
+  const bt = b.batch || {};
+  const list = (v) => (Array.isArray(v) ? v.join(', ') : v);
+  const origin = [b.region, b.country].filter(Boolean).join(', ');
+  const rows = [['Origin', origin], ['Producer', b.producer], ['Variety', list(b.variety)], ['Altitude', Array.isArray(b.altitude) && b.altitude.length ? b.altitude.join('–') + ' m' : ''],
+    ['Roasted', bt.roastDate ? new Date(bt.roastDate).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : ''], ['Notes', b.notes || bt.notes]].filter((r) => r[1]);
+  const s = state.lastByBean[b.id], c = (s && s.workflow && s.workflow.context) || {}, p = s && s.workflow && s.workflow.profile;
+  const stars = s && s.annotations && s.annotations.enjoyment ? '★'.repeat(Math.round(s.annotations.enjoyment / 2)) : '';
+  return `<div class="card chosen">
+      <span class="label">This shot's coffee</span>
+      <div class="cname">${esc(b.name)}</div>
+      <div class="faint" style="font-size:14px;margin-top:-6px">${esc([b.roaster, bt.roastLevel, b.processing].filter(Boolean).join(' · '))}</div>
+      ${b.ageDays != null ? `<span class="age" style="align-self:flex-start">${b.ageDays} d off roast</span>` : ''}
+      ${rows.length ? `<div class="cgrid">${rows.map(([k, v]) => `<span class="faint">${k}</span><span>${esc(v)}</span>`).join('')}</div>` : ''}
+      <div class="clast"><span class="label">${p ? 'Last shot · ' + ago(s.timestamp) : 'New coffee'}</span>
+        <span style="display:flex;gap:6px 14px;flex-wrap:wrap;font-size:14px">${p ? `<span>${esc(p.title)}</span>${c.grinderSetting ? `<span>grind <b class="mono">${esc(c.grinderSetting)}</b></span>` : ''}${c.targetDoseWeight ? `<span class="mono">${fx(c.targetDoseWeight)}→${fx(c.targetYield)} g</span>` : ''}${stars ? `<span style="color:var(--amber)">${stars}</span>` : ''}` : '<span class="faint">No shots yet. Choose a profile and set grind, dose and yield.</span>'}</span></div>
+    </div>`;
 }
 
 const isNew = () => state.recipe && state.recipe.kind === 'new';
