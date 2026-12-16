@@ -10,6 +10,7 @@ import { maxTimeFor, setMaxTime } from '../maxtime.js';
 import { fromProfile, toProfile, describe, phaseLine, timeline, stepPhases } from '../profilemodel.js';
 import { profileChart, LEGEND, BANDS } from './pchart.js';
 import { openWizard } from './wizard.js';
+import { openSheet } from './overlays.js';
 import { openEditor } from './editor.js';
 
 const P = { q: '', filter: 'all', sel: null, menu: null, confirmDel: null, quick: null, prevView: 'setup' };
@@ -127,7 +128,7 @@ export function renderProfiles(el) {
 function bind(el) {
   const on = (k, fn) => { const b = el.querySelector(`[data-p="${k}"]`); if (b) b.addEventListener('click', fn); };
   on('close', closeProfiles);
-  on('new', () => openWizard(null, null));
+  on('new', () => openSheet('newProfile'));
   on('edit', () => openRecord(state.profiles.find((r) => r.id === P.sel)));
   on('scrim', () => { P.menu = null; P.quick = null; P.confirmDel = null; emit(); });
   on('qcancel', () => { P.quick = null; emit(); });

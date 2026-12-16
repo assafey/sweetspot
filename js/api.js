@@ -109,6 +109,7 @@ const live = {
   pluginSettings: (id) => request('GET', `/api/v1/plugins/${encodeURIComponent(id)}/settings`),
   setPluginSettings: (id, patch) => request('POST', `/api/v1/plugins/${encodeURIComponent(id)}/settings`, patch, 20000),
   enablePlugin: (id, on) => request('POST', `/api/v1/plugins/${encodeURIComponent(id)}/${on ? 'enable' : 'disable'}`, {}, 20000),
+  installPluginRelease: (repo, assetName) => request('POST', '/api/v1/plugins/install/github-release', { repo, assetName }, 60000),
   pluginCall: (id, endpoint, body) => request('POST', `/api/v1/plugins/${encodeURIComponent(id)}/${endpoint}`, body, 60000),
   // machine sleep: auto-sleep timer and wake / keep-awake schedules (Decaid "presence")
   heartbeat: () => request('POST', '/api/v1/machine/heartbeat', {}),

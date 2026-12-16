@@ -413,3 +413,14 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 .wtitle { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); cursor: text; }
 .wtitle input { background: transparent; border: 0; border-bottom: 1px dashed var(--line-2); outline: none; color: var(--text); font: inherit; font-size: 20px; font-weight: 600; padding: 0 0 2px; width: 340px; }
 .wtitle input::placeholder { color: var(--amber); font-weight: 500; }
+
+/* share code + new profile */
+.sharecode { display: flex; justify-content: center; gap: 14px; padding: 18px 0 6px; }
+.sharecode span { width: 92px; height: 116px; border-radius: 18px; background: #151211; border: 2px solid var(--cream); display: flex; align-items: center; justify-content: center; font-size: 64px; font-weight: 600; color: var(--cream); }
+.npgrid { display: grid; grid-template-columns: 1fr 1.3fr; gap: 14px; }
+.npcard { position: relative; display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 18px; border-radius: 18px; background: #151211; border: 1.5px solid var(--line-2); font-size: 14px; }
+.npcard b { font-size: 18px; }
+button.npcard:active { border-color: var(--cream); }
+.npcard .go-arrow { position: absolute; right: 18px; top: 16px; font-size: 24px; color: var(--muted); }
+
+.history { position: relative; }

@@ -7,7 +7,9 @@ import { esc, fx, icon, clamp, round, toast, backButton } from '../util.js';
 import { steamCurve } from '../steam.js';
 import { openHistory } from './history.js';
 import { openEditor } from './editor.js';
-import { openProfiles } from './profiles.js';
+import { openProfiles, selectAfterSave } from './profiles.js';
+import { openWizard } from './wizard.js';
+import { shareCodeFor, importCode, PLUGIN_SOURCE } from '../share.js';
 import { ITEMS, maint, progress, markDone, setPlan, fmtUsed } from '../maint.js';
 import { scales, refreshScales, searchScales, connectScale, disconnectScale, forgetScale } from '../scales.js';
 import { drawDrum, dragSurface, fmt } from './dials.js';
@@ -164,6 +166,8 @@ export function openSheet(kind, opts = {}) {
     draft = { v: Math.round(v * 10) / 10, orig: Math.round(v * 10) / 10 };
   }
   if (kind === 'geminiTest') draft = { results: {}, done: false };
+  if (kind === 'shareShot') draft = { msg: 'Getting a code…', code: null, error: null, manual: false, shot: opts.shot };
+  if (kind === 'newProfile') draft = { code: '', busy: false, error: null, needsVis: false };
   if (kind === 'pickProfile') draft = { q: '' };
   if (kind === 'visLogin') draft = { user: (visCfg.s && visCfg.s.Username) || '', pass: '', checking: false, error: '' };
   drawer().hidden = true;
@@ -431,6 +435,32 @@ function renderSheet() {
         <div class="row"><button class="btn" data-go="settings">Back</button><button class="btn primary" data-tstart>Start transport purge</button></div>`;
   }
 
+  if (kind === 'shareShot') {
+    const c = (draft.shot && draft.shot.workflow && draft.shot.workflow.context) || {};
+    const p = draft.shot && draft.shot.workflow && draft.shot.workflow.profile;
+    html = head('Share this profile', esc([p && p.title, c.coffeeName].filter(Boolean).join(' · ')))
+      + (draft.code
+        ? `<div class="sharecode mono">${draft.code.split('').map((ch) => `<span>${esc(ch)}</span>`).join('')}</div>
+           <div style="text-align:center;font-size:15px;line-height:1.5">Take a picture and send it to a friend.<br><span class="faint">They enter it in Sweetspot (Profiles → New profile → From a code), DYE or Visualizer. It works for about 1–2 hours.</span></div>`
+        : draft.error
+          ? `<div style="color:var(--coral);font-size:15px">${esc(draft.error)}</div>
+             ${draft.manual ? `<div class="card" style="padding:14px 16px;font-size:14px;line-height:1.6">Install it once from Decaid's own screen: <b>Settings → Plugins → Install from GitHub release</b><br>Repository <span class="mono">${PLUGIN_SOURCE.repo}</span> · file <span class="mono">${PLUGIN_SOURCE.assetName}</span><br>Then tap Share again.</div>` : ''}`
+          : `<div style="display:flex;align-items:center;gap:12px;padding:30px 0;justify-content:center;font-size:16px"><span class="spin"></span>${esc(draft.msg)}</div>`)
+      + `<div class="row"><span></span><span style="display:flex;gap:10px">${draft.error ? '<button class="btn" data-share-retry>Try again</button>' : ''}<button class="btn primary" data-x>Done</button></span></div>`;
+  }
+
+  if (kind === 'newProfile') {
+    html = head('New profile', 'Build one step by step, or bring in a profile someone shared with you.')
+      + `<div class="npgrid">
+          <button class="npcard" data-np-scratch><b>From scratch</b><span class="faint">Fill, pause, pour and finish, one step at a time.</span><span class="go-arrow">›</span></button>
+          <div class="npcard"><b>From a code</b><span class="faint">The 4-letter share code from Sweetspot, DYE or Visualizer.</span>
+            <div style="display:flex;gap:10px;margin-top:6px"><input class="input mono" data-np-code maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="ABCD" value="${esc(draft.code)}" style="font-size:28px;letter-spacing:.3em;text-transform:uppercase;height:58px;width:180px;text-align:center">
+              <button class="btn primary" data-np-import ${draft.busy || draft.code.trim().length !== 4 ? 'disabled' : ''} style="height:58px;padding:0 24px">${draft.busy ? '<span class="spin"></span> Importing…' : 'Import'}</button></div>
+            ${draft.error ? `<div style="color:var(--coral);font-size:13px">${esc(draft.error)}</div>` : ''}
+            ${draft.needsVis ? '<button class="btn" data-np-vis style="align-self:flex-start">Open Visualizer settings</button>' : ''}
+          </div></div>`;
+  }
+
   if (kind === 'geminiTest') {
     const rows = [['reach', 'The tablet can reach Google'], ['key', 'Google accepts the key'], ['model', 'A Gemini model answers']];
     const r = draft.results;
@@ -609,6 +639,7 @@ function renderSheet() {
   bindSheet(el);
   if (kind === 'scanCoffee') attachCamera(el);
   if (kind === 'grindDial' || kind === 'doseDrum' || kind === 'yieldDrum') mountDial(el, kind);
+  if (kind === 'shareShot' && !draft.started) runShare();
   if (kind === 'geminiTest' && !draft.started) {
     const d = draft;
     d.started = true;
@@ -647,6 +678,18 @@ function mountDial(el, kind) {
   });
   // settle on the nearest mark when released
   host.addEventListener('pointerup', () => { draft.v = Math.round(draft.v * 10) / 10; renderSheet(); });
+}
+
+// ---------------- share code ----------------
+async function runShare() {
+  const d = draft;
+  d.started = true;
+  try {
+    const r = await shareCodeFor(d.shot, (msg) => { d.msg = msg; if (draft === d) renderSheet(); });
+    d.code = r.code;
+    if (current && current.opts && current.opts.onUploaded) current.opts.onUploaded(r.visualizerId);
+  } catch (e) { d.error = 'Could not get a code: ' + e.message; d.manual = !!e.needsManualInstall; }
+  if (draft === d) renderSheet();
 }
 
 // ---------------- Gemini progress ----------------
@@ -964,6 +1007,30 @@ function bindSheet(el) {
   if (tst) tst.addEventListener('click', async () => {
     try { await api.requestState('airPurge'); toast('Transport purge started. Keep the machine on until it finishes.', 6000); closeAll(); }
     catch (e) { toast('The machine did not start it: ' + e.message, 5000); }
+  });
+  const sr = el.querySelector('[data-share-retry]');
+  if (sr) sr.addEventListener('click', () => { Object.assign(draft, { started: false, error: null, manual: false, msg: 'Getting a code…' }); renderSheet(); });
+  const nps = el.querySelector('[data-np-scratch]');
+  if (nps) nps.addEventListener('click', () => { closeAll(); openWizard(null, null); });
+  const npv = el.querySelector('[data-np-vis]');
+  if (npv) npv.addEventListener('click', () => openSheet('settings', { tab: 'app', sec: 'VISUALIZER' }));
+  const npc = el.querySelector('[data-np-code]');
+  if (npc) npc.addEventListener('input', () => {
+    draft.code = npc.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+    const b = el.querySelector('[data-np-import]'); if (b) b.disabled = draft.busy || draft.code.length !== 4;
+  });
+  const npi = el.querySelector('[data-np-import]');
+  if (npi) npi.addEventListener('click', async () => {
+    const d = draft;
+    d.busy = true; d.error = null; d.needsVis = false; renderSheet();
+    try {
+      const r = await importCode(d.code);
+      await actions.reloadProfiles();
+      selectAfterSave(r.id);
+      closeAll();
+      toast(`Imported “${r.title || 'profile'}”`);
+      set({});
+    } catch (e) { d.busy = false; d.error = e.message; d.needsVis = !!e.needsVisualizer; if (draft === d) renderSheet(); }
   });
   const mst = el.querySelector('[data-mstart]');
   if (mst) mst.addEventListener('click', async () => {

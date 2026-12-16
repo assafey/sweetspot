@@ -461,18 +461,6 @@ export const actions = {
     if (state.selectedBeanId !== id) return; // user picked another coffee meanwhile
     return applyRecipe(b, coffee, last);
   },
-
-  // Shot history → "Brew this again": that coffee with that shot's recipe.
-  async brewAgain(shot) {
-    if (state.shot) return;
-    const c = (shot.workflow && shot.workflow.context) || {};
-    const b = state.beans.find((x) => x.name === c.coffeeName && (!c.coffeeRoaster || x.roaster === c.coffeeRoaster))
-      || state.beans.find((x) => x.name === c.coffeeName);
-    if (!b) { toast('That coffee is no longer in your list'); return; }
-    const coffee = { coffeeName: b.name, coffeeRoaster: b.roaster, beanBatchId: b.batch ? b.batch.id : undefined };
-    set({ view: 'setup', selectedBeanId: b.id, selectedProfileId: null, yieldFromProfile: null, recipe: { kind: 'loading' }, filled: {} });
-    await applyRecipe(b, coffee, shot, true);
-  },
 };
 
 async function applyRecipe(b, coffee, last, again = false) {

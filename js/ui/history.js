@@ -5,16 +5,17 @@
 import { state, prefs, emit, set } from '../store.js';
 import { api } from '../api.js';
 import { actions, shotToSeries, uploadShot, loadVisStatus } from '../controller.js';
-import { esc, fx, icon, toast, backButton, uploadIcon } from '../util.js';
+import { esc, fx, icon, toast, backButton, uploadIcon, gestures } from '../util.js';
+import { openSheet } from './overlays.js';
 import { drawChart } from './chart.js';
 import { evaluate } from '../goals.js';
 
-const H = { items: [], total: 0, loading: false, q: '', sel: null, detail: null, cmp: null, picking: false, confirmDel: false, prevView: 'setup', uploading: null };
+const H = { items: [], total: 0, loading: false, q: '', sel: null, detail: null, cmp: null, picking: false, confirmDel: false, prevView: 'setup', uploading: null, menu: null };
 
 export function openHistory() {
   if (state.shot) return;
   H.prevView = state.view === 'history' ? H.prevView : state.view;
-  H.sel = null; H.detail = null; H.cmp = null; H.picking = false; H.confirmDel = false;
+  H.sel = null; H.detail = null; H.cmp = null; H.picking = false; H.confirmDel = false; H.menu = null;
   set({ view: 'history' });
   loadVisStatus();
   load(true);
@@ -61,7 +62,7 @@ const stars = (e) => (e ? Math.round(e / 2) : 0);
 const visId = (s) => { const x = (s && s.annotations && s.annotations.extras) || {}; return x.visualizerId != null ? String(x.visualizerId) : x.visualizer && x.visualizer.shot_id != null ? String(x.visualizer.shot_id) : null; };
 
 export function historyKey() {
-  return JSON.stringify([H.items.length, H.sel, !!H.detail, H.cmp && H.cmp.id, H.picking, H.confirmDel, H.loading, H.q, state.vis, H.uploading, H.detail && visId(H.detail.raw)]);
+  return JSON.stringify([H.items.length, H.sel, !!H.detail, H.cmp && H.cmp.id, H.picking, H.confirmDel, H.loading, H.q, state.vis, H.uploading, H.detail && visId(H.detail.raw), H.menu, H.items.map((x) => visId(x)).join()]);
 }
 
 export function renderHistory(el) {
@@ -96,7 +97,6 @@ export function renderHistory(el) {
           <button class="btn" data-h="compare">${H.cmp ? 'Stop comparing' : 'Compare'}</button>
           ${!state.vis.connected ? '' : vid ? `<a class="btn" style="color:#5fd0c4;border:1px solid #2f5d58;background:transparent" href="https://visualizer.coffee/shots/${encodeURIComponent(vid)}" target="_blank" rel="noopener">✓ On Visualizer ↗</a>`
             : `<button class="btn" data-h="upload" style="gap:8px;color:#5fd0c4;border:1px solid #2f5d58;background:transparent" ${H.uploading === s.id ? 'disabled' : ''}>${H.uploading === s.id ? '<span class="spin"></span> Uploading…' : uploadIcon + 'Upload to Visualizer'}</button>`}
-          <button class="btn primary" data-h="again">Brew this again</button>
         </span>
       </div>
       <div class="card" style="flex:1;min-height:0;padding:10px 10px 6px;position:relative">
@@ -110,21 +110,34 @@ export function renderHistory(el) {
             ${s.annotations && s.annotations.enjoyment ? ` · <span style="color:var(--amber)">${'★'.repeat(stars(s.annotations.enjoyment))}</span>` : ''}</div>
           ${s.annotations && s.annotations.espressoNotes ? `<div style="margin-top:6px">${esc(s.annotations.espressoNotes)}</div>` : '<div class="faint" style="margin-top:6px">No notes.</div>'}
         </div>
-        ${H.confirmDel ? `<span style="display:flex;gap:8px;align-items:center"><span style="color:var(--red);font-size:13px">Delete this shot for good?</span><button class="btn" data-h="delno">Keep</button><button class="btn" style="background:var(--red);color:#fff" data-h="delyes">Delete</button></span>`
-          : '<button class="btn" data-h="del">Delete</button>'}
       </div>`}
     </section>
+    ${H.menu ? (() => { const x = H.items.find((y) => y.id === H.menu) || {}; const xc = ctxOf(x); return `<div class="pscrim" data-h="scrim"></div><div class="pmenu">
+      <div class="faint" style="font-size:13px;padding:8px 12px">${esc(xc.coffeeName || 'Shot')} · ${when(x.timestamp)}</div>
+      ${state.vis.connected ? '<button data-h="share">⇪ Share profile <span class="faint" style="font-size:12px">· a code for a friend</span></button>' : ''}
+      ${H.confirmDel ? '<div class="row" style="padding:6px 12px;gap:8px"><span style="color:var(--red);font-size:13px">Delete this shot for good?</span><span style="display:flex;gap:6px"><button class="btn" data-h="delno">Keep</button><button class="btn" style="background:var(--red);color:#fff" data-h="delyes">Delete</button></span></div>' : '<button data-h="del" style="color:var(--red)">🗑 Delete</button>'}
+    </div>`; })() : ''}
   </div>`;
 
   const input = el.querySelector('.search');
   let t = null;
   input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { H.q = input.value.trim(); H.sel = null; load(true); }, 400); });
-  el.querySelectorAll('[data-shot]').forEach((b) => b.addEventListener('click', () => pick(b.dataset.shot)));
+  el.querySelectorAll('[data-shot]').forEach((b) => gestures(b, {
+    tap: () => pick(b.dataset.shot),
+    longPress: () => { H.menu = b.dataset.shot; H.confirmDel = false; emit(); },
+  }));
   const on = (k, fn) => { const b = el.querySelector(`[data-h="${k}"]`); if (b) b.addEventListener('click', fn); };
   on('close', () => set({ view: H.prevView === 'history' ? 'setup' : H.prevView }));
   on('more', () => load(false));
   on('compare', () => { if (H.cmp) H.cmp = null; else { H.picking = true; toast('Tap the shot to compare with'); } emit(); });
-  on('again', () => actions.brewAgain(s));
+  on('scrim', () => { H.menu = null; H.confirmDel = false; emit(); });
+  on('share', async () => {
+    const id = H.menu; H.menu = null; emit();
+    let shot = H.detail && H.detail.raw && H.detail.raw.id === id ? H.detail.raw : null;
+    try { if (!shot) shot = await api.getShot(id); } catch (e) { toast(e.message); return; }
+    const mark = (vid) => { for (const x of [shot, H.items.find((y) => y.id === id)]) if (x) x.annotations = { ...(x.annotations || {}), extras: { ...((x.annotations || {}).extras || {}), visualizerId: vid } }; emit(); };
+    openSheet('shareShot', { shot, onUploaded: mark });
+  });
   on('upload', async () => {
     const id = s.id;
     H.uploading = id; emit();
@@ -141,12 +154,14 @@ export function renderHistory(el) {
   on('del', () => { H.confirmDel = true; emit(); });
   on('delno', () => { H.confirmDel = false; emit(); });
   on('delyes', async () => {
+    const id = H.menu;
     try {
-      await api.deleteShot(s.id);
-      H.items = H.items.filter((x) => x.id !== s.id); H.total -= 1;
-      H.sel = null; H.detail = null; H.confirmDel = false;
+      await api.deleteShot(id);
+      H.items = H.items.filter((x) => x.id !== id); H.total -= 1;
+      H.menu = null; H.confirmDel = false;
+      if (H.sel === id) { H.sel = null; H.detail = null; }
       toast('Shot deleted');
-      if (H.items[0]) pick(H.items[0].id); else emit();
+      if (!H.sel && H.items[0]) pick(H.items[0].id); else emit();
     } catch (e) { toast('Could not delete: ' + e.message); }
   });
   const ch = el.querySelector('[data-h="chart"]');
