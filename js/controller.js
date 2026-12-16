@@ -325,7 +325,9 @@ function goalScore(shot) {
 
 export function metrics(samples, ctx = {}) {
   if (!samples || !samples.length) return null;
-  const last = samples[samples.length - 1];
+  // the shot's time ends when the pour stops, not when the machine leaves the shot
+  const poured = samples.filter((x) => x.substate !== 'pouringDone');
+  const last = poured.length ? poured[poured.length - 1] : samples[samples.length - 1];
   const weights = samples.filter((x) => x.weight != null);
   const yieldG = weights.length ? Math.max(...weights.map((x) => x.weight)) : null;
   const peak = Math.max(...samples.map((x) => x.pressure || 0));

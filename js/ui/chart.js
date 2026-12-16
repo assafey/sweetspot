@@ -2,10 +2,13 @@
 // Left axis 0–10: pressure (bar), water flow (ml/s), cup flow (g/s). Right axis: temperature.
 
 export const LINES = [
-  { key: 'pressure', label: 'Pressure', color: '#3ddc97', get: (s) => s.pressure },
-  { key: 'waterFlow', label: 'Water flow', color: '#4c9bff', get: (s) => s.flow },
+  // machine readings stop at the end of the pour: after the stop the DE1 stays
+  // in 'pouringDone' for a moment and its flow figure there is not water going
+  // through the puck. The cup (scale) keeps going so the last drips count.
+  { key: 'pressure', label: 'Pressure', color: '#3ddc97', get: (s) => (s.substate === 'pouringDone' ? null : s.pressure) },
+  { key: 'waterFlow', label: 'Water flow', color: '#4c9bff', get: (s) => (s.substate === 'pouringDone' ? null : s.flow) },
   { key: 'cupFlow', label: 'Cup flow', color: '#f5a524', get: (s) => s.cupFlow },
-  { key: 'temp', label: 'Temperature', color: '#ff7a7a', get: (s) => s.temp, right: true },
+  { key: 'temp', label: 'Temperature', color: '#ff7a7a', get: (s) => (s.substate === 'pouringDone' ? null : s.temp), right: true },
 ];
 
 const PAD = { l: 34, r: 40, t: 12, b: 26 };
