@@ -19,10 +19,10 @@ Sweetspot is a **skin** for [Decaid](https://github.com/decentespresso/decaid), 
    - Never put either in code, the Decaid store or a commit. Never type a password on the user's behalf.
    - `scripts/check.sh` scans for keys.
 2. **No build step and no dependencies.** The app is plain HTML, CSS and ES modules, and stays that way. No npm, no bundler, no frameworks.
-3. **`main` is production.** Every push to `main` that touches app files makes a release that tablets install automatically (see *Releases*). Don't push anything you haven't checked.
+3. **`main` is production. Work on a branch and open a pull request.** CI tests every pull request and squash-merges it when the **CI gate** is green; the merge makes a release that tablets install automatically (see *Releases*). Only the owner pushes to `main` directly.
 4. **Mocks first for visual changes.** Show the owner PNG mocks and wait for a yes before building UI (DESIGN.md §7, `/mock`). Bug fixes and wording tweaks don't need mocks.
 5. **Follow [DESIGN.md](DESIGN.md).** These rules came from the owner's reviews: one Back button design, one-word hold menus without icons, coral only for destructive items, Visualizer UI only when connected, the keyboard never zooms the app, and so on.
-6. **Test on the demo machine before every push.** Run `./scripts/check.sh` and `python3 scripts/smoke.py`, then look at the screenshots (see *Testing*).
+6. **Every test passes before a pull request.** Run `./scripts/test.sh` (lint, checks, build, unit and integration tests, coverage) and look at the screenshots (see *Testing*). Line coverage may never drop.
 
 ## Run it
 
@@ -49,6 +49,7 @@ URL switches:
 Everything you build must work in the demo first. **When you add an API call, add it to `demo.js` too**, with realistic behaviour. Otherwise the demo throws and the smoke test fails.
 
 ```bash
+./scripts/test.sh                                 # everything CI runs, in order (~15 min); --fast skips integration
 ./scripts/check.sh                                # syntax, imports/exports, JSON, secrets, CSS variables (seconds)
 ./scripts/serve.sh & python3 scripts/smoke.py     # full walk-through in Chrome (~1.5 min), fails on any JS error
 python3 scripts/smoke.py --only profiles,wizard   # just some steps: load coffee brew taste history profiles wizard settings keyboard
@@ -56,6 +57,15 @@ python3 scripts/smoke.py --only profiles,wizard   # just some steps: load coffee
 
 - `smoke.py` saves a screenshot of every screen to `/tmp/sweetspot-smoke/`. **Open them and look.** Many bugs are layout bugs that only show in a picture, like overlapping text or buttons pushed off-screen.
 - Setup, once: `pip install playwright && python3 -m playwright install chromium`, or pass `--chrome /path/to/chrome`.
+
+### The test suite (CI runs all of it on every pull request)
+
+- **Lint**: `npx eslint .` (`eslint.config.js`, ESLint's recommended rules; `npm install` once).
+- **Build**: `./scripts/build.sh` builds both release zips and checks them (manifest, every file `index.html` and the modules load, plugin id and version).
+- **Unit tests** (`tests/unit/*.test.mjs`, `node --test`): pure modules (profile model, goals, steam, maintenance…), the real Decaid client against a fake `fetch`/WebSocket, Gemini, updates and our Decaid plugin. `tests/unit/setup.mjs` stands in for the browser.
+- **Integration tests** (`tests/integration/`, pytest + Playwright in Chrome): the whole app on the demo machine, a **crawler** that taps every control of every screen and sheet (`test_crawl.py`), behaviour tests per feature, and the real client against a fake Decaid (`fake_decaid.py`). External services (Gemini, GitHub, Visualizer) are faked in `conftest.py`. Any page error fails the test. Screenshots go to `/tmp/sweetspot-tests/`.
+- **Coverage ratchet**: `scripts/coverage.mjs` turns V8 coverage from both runs into line coverage of `js/**` and the plugin. It must stay at or above `coverage-baseline.json` (0.02 points of slack). When it rises, run `node scripts/coverage.mjs --update` and commit the baseline in the same change. A drop means more tests, never a lower baseline.
+- New feature → new tests. Bug fix → a test that fails without the fix. Never skip or weaken a test to get green.
 
 Ways to drive the demo yourself in Playwright (see `scripts/smoke.py`):
 - **Start a shot** the way the group head would:
@@ -93,7 +103,8 @@ js/ui/*.js           one file per screen: header, setup (coffee + brew setup), b
                      profiles, wizard (step editor), editor (raw steps), steamlive, overlays (menu,
                      sheets and the Settings page), keybar, chart/pchart/dials (drawing)
 sweetspot-visualizer-plugin/   our Decaid plugin (gets Visualizer share codes)
-scripts/             check.sh, smoke.py, serve.sh, release-status.sh, package.sh
+scripts/             test.sh, check.sh, build.sh, coverage.mjs, smoke.py, serve.sh, release-status.sh, package.sh
+tests/               unit/ (node --test) and integration/ (pytest + Playwright)
 .claude/             slash commands and the project skill for Claude Code
 ```
 
@@ -137,29 +148,33 @@ Where data lives:
 
 ## Releases
 
-- `.github/workflows/release.yml` runs on every push to `main`, except docs-only changes (`**.md`, `docs/**`, `.claude/**`, `scripts/**`). It:
-  1. Runs `scripts/check.sh`.
-  2. Stamps the version as `<major.minor from manifest.json>.<run number>`.
-  3. Publishes `vX.Y.N` with `sweetspot.zip` (the skin) and `sweetspot-visualizer-plugin.zip`.
+- `.github/workflows/ci.yml` runs on every pull request and every push to `main`:
+  1. **Lint, checks and build** and **Unit, integration and coverage** jobs.
+  2. **CI gate**: passes only when both passed. It is the required check of the `main` ruleset (`.github/rulesets/main.json`: pull requests only, squash, no force push; the repo admin may bypass).
+  3. **merge when green** (pull requests): squash-merges the tested commit, unless the PR is a draft, from a fork, or labelled `no-auto-merge`. Then it starts CI on `main`.
+  4. **Release** (`main` only, after the gate): version `<major.minor from manifest.json>.<last tag + 1>`, builds with `scripts/build.sh` and publishes `vX.Y.N` with `sweetspot.zip` and `sweetspot-visualizer-plugin.zip`. If no app file (`manifest.json index.html css js sweetspot-visualizer-plugin`) changed since the last tag, nothing is released.
+- If any step fails, nothing is merged or released.
 - The tablet checks GitHub every 3 h and installs the update while idle on the Coffee screen, if **Update automatically** is on. Otherwise it waits for Settings → App → Updates → Install.
-- `./scripts/release-status.sh` shows the latest release, its files and the last workflow runs. **After a push, confirm the new tag exists.**
+- `./scripts/release-status.sh` shows the latest release, its files and the last workflow runs. **After the merge, confirm the new tag exists.**
 
 Commit like this. Write a short subject in the imperative, then a body that explains what and why:
 
 ```bash
+git checkout -b claude/<short-name>
 git add -A && git commit -m "Short imperative subject" -m "What changed and why, in plain words."
-git push origin main && sleep 60 && ./scripts/release-status.sh
+git push -u origin HEAD && gh pr create --fill && gh pr checks --watch
 ```
 
 ## Definition of done
 
-- [ ] `./scripts/check.sh` passes.
+- [ ] `./scripts/test.sh` passes: lint, checks, build, unit and integration tests, coverage not lower (baseline raised if it went up).
+- [ ] New behaviour has tests; a bug fix has a test that fails without it.
 - [ ] `python3 scripts/smoke.py` passes and you looked at the screenshots of the screens you touched.
 - [ ] New API calls are in `api.js` **and** `demo.js`.
 - [ ] Anything the screen shows is in its `key()`.
 - [ ] UI follows DESIGN.md, and mocks were approved for visual changes.
 - [ ] No secrets. Visualizer UI hidden when it isn't connected.
-- [ ] The release tag exists after the push, and you told the owner the version and what to try on the machine.
+- [ ] The PR merged by itself, and the release tag exists, and you told the owner the version and what to try on the machine.
 
 ## Talking to the owner
 

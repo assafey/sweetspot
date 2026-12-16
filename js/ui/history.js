@@ -4,7 +4,7 @@
 
 import { state, prefs, emit, set } from '../store.js';
 import { api } from '../api.js';
-import { actions, shotToSeries, uploadShot, loadVisStatus } from '../controller.js';
+import { shotToSeries, uploadShot, loadVisStatus } from '../controller.js';
 import { esc, fx, icon, toast, backButton, uploadIcon, gestures, menuSpot } from '../util.js';
 import { openSheet } from './overlays.js';
 import { drawChart } from './chart.js';

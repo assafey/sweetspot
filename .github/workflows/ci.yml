@@ -1,0 +1,159 @@
+# CI for Sweetspot. One workflow:
+#   pull request → tests and checks → "CI gate" → merge when green (squash) → main
+#   main         → tests and checks → "CI gate" → release (tablets install it)
+# Nothing is released unless every step passes. Docs-only changes still run the
+# checks (the gate is a required check) but make no release.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  # never cancel a run on main: it may be releasing
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    name: Lint, checks and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund
+      - name: Checks (syntax, imports, JSON, secrets, CSS variables)
+        run: ./scripts/check.sh
+      - name: Lint (ESLint)
+        run: npx eslint .
+      - name: Build the release zips
+        run: ./scripts/build.sh
+
+  tests:
+    name: Unit, integration and coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Install test tools
+        run: |
+          pip install pytest playwright
+          python -m playwright install --with-deps chromium
+      - name: Unit tests
+        run: NODE_V8_COVERAGE=.coverage/v8 node --import ./tests/unit/setup.mjs --test --test-force-exit tests/unit/*.test.mjs
+      - name: Integration tests (demo machine, fake Decaid)
+        run: python -m pytest -q tests/integration
+      - name: Line coverage must not drop
+        run: node scripts/coverage.mjs --check
+      - name: Keep screenshots and coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tests-${{ github.run_id }}
+          path: |
+            /tmp/sweetspot-tests
+            coverage
+          retention-days: 7
+          if-no-files-found: ignore
+
+  ci-gate:
+    # the one required check of the main branch ruleset
+    name: CI gate
+    needs: [checks, tests]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: Every job passed
+        run: |
+          [ "${{ needs.checks.result }}" = "success" ] && [ "${{ needs.tests.result }}" = "success" ] \
+            || { echo "checks: ${{ needs.checks.result }}, tests: ${{ needs.tests.result }}"; exit 1; }
+
+  merge:
+    name: merge when green
+    needs: [ci-gate]
+    if: >-
+      !cancelled()
+      && needs.ci-gate.result == 'success'
+      && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Squash-merge the pull request
+        run: |
+          set -eu
+          pr="${{ github.event.pull_request.number }}"
+          if [ "${{ github.event.pull_request.head.repo.full_name }}" != "$GITHUB_REPOSITORY" ]; then
+            echo "pull request from a fork: the owner merges it"; exit 0; fi
+          if [ "${{ github.event.pull_request.draft }}" = "true" ]; then echo "draft: not merging"; exit 0; fi
+          if gh pr view "$pr" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name' | grep -qx no-auto-merge; then
+            echo "labelled no-auto-merge: not merging"; exit 0; fi
+          # merge only the commit that was tested
+          head="$(gh pr view "$pr" --repo "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid)"
+          if [ "$head" != "${{ github.event.pull_request.head.sha }}" ]; then
+            echo "the branch moved on since this run started: the newer run decides"; exit 0; fi
+          gh pr merge "$pr" --repo "$GITHUB_REPOSITORY" --squash --delete-branch --match-head-commit "$head"
+          # a merge made with the built-in token does not start workflows: start the run on main,
+          # which tests the merged code again and releases it
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "${{ github.event.repository.default_branch }}"
+
+  release:
+    name: Release
+    needs: [ci-gate]
+    if: >-
+      !cancelled()
+      && needs.ci-gate.result == 'success'
+      && github.event_name != 'pull_request'
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Next version and whether the app changed
+        id: v
+        run: |
+          set -eu
+          base=$(jq -r '.version' manifest.json | cut -d. -f1,2)
+          last=$(git tag --list 'v*' --sort=-v:refname | head -1)
+          n=0
+          case "$last" in "v$base".*) n=$(( ${last##*.} + 1 ));; esac
+          echo "version=$base.$n" >> "$GITHUB_OUTPUT"
+          # docs, tests, scripts and agent files don't change what the tablet runs
+          if [ -n "$last" ] && [ -z "$(git diff --name-only "$last" HEAD -- manifest.json index.html css js sweetspot-visualizer-plugin)" ]; then
+            echo "app files unchanged since $last: no release"; echo "skip=true" >> "$GITHUB_OUTPUT"
+          else echo "skip=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Build
+        if: steps.v.outputs.skip == 'false'
+        run: VERSION=${{ steps.v.outputs.version }} ./scripts/build.sh
+      - name: Publish
+        if: steps.v.outputs.skip == 'false'
+        run: |
+          gh release create "v${{ steps.v.outputs.version }}" dist/sweetspot.zip dist/sweetspot-visualizer-plugin.zip \
+            --title "Sweetspot v${{ steps.v.outputs.version }}" \
+            --notes "$(git log -1 --pretty=%B)" \
+            --target "$GITHUB_SHA"

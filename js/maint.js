@@ -2,7 +2,7 @@
 // shots or by litres of water the machine used. The counts live on the machine
 // (Decaid store) so they survive skin updates and other tablets.
 
-import { state, emit } from './store.js';
+import { emit } from './store.js';
 import { api } from './api.js';
 
 export const ITEMS = [

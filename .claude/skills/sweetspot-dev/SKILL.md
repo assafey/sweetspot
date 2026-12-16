@@ -5,7 +5,7 @@ description: How to change, test and release the Sweetspot Decent DE1 skin. Use 
 
 # Working on Sweetspot
 
-Sweetspot is a skin for Decaid, the app that runs a Decent DE1. It is plain HTML, CSS and JS modules with no build step. Every push to `main` installs itself on the owner's machine.
+Sweetspot is a skin for Decaid, the app that runs a Decent DE1. It is plain HTML, CSS and JS modules with no build step. A merge to `main` installs itself on the owner's machine. Agents open pull requests; CI tests and merges them.
 The full guide is `AGENTS.md`, and the look and feel rules are in `DESIGN.md`. This skill is the short version of the loop.
 
 ## The loop
@@ -23,7 +23,7 @@ The full guide is `AGENTS.md`, and the look and feel rules are in `DESIGN.md`. T
    - `(./scripts/serve.sh >/tmp/srv.log 2>&1 &) ; sleep 1; python3 scripts/smoke.py [--only steps]`
    - Then **open the screenshots** in `/tmp/sweetspot-smoke/`.
    - For a new flow, write a small Playwright script: start a shot with `api.requestState('espresso')` while `state.view = 'brew'`, and long press by holding the mouse 900 ms.
-5. **Ship**: `/ship "<subject>"` → push → `./scripts/release-status.sh` shows the new tag with both zips.
+5. **Ship**: `./scripts/test.sh`, then `/ship "<subject>"` → pull request → CI merges when green → `./scripts/release-status.sh` shows the new tag with both zips.
 6. **Report** to the owner in a few lines: the version, what changed, what to try on the machine, and what was only tested in the demo.
 
 ## Things that bite

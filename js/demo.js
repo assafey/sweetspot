@@ -165,7 +165,9 @@ export function createDemo() {
       const qp = new URLSearchParams(q);
       const bean = qp.get('beanId') && beans.find((b) => b.id === qp.get('beanId'));
       const name = bean ? bean.name : qp.get('coffeeName');
-      const items = shots.filter((x) => !name || (x.workflow.context || {}).coffeeName === name).map(({ measurements, ...x }) => x);
+      const search = (qp.get('search') || '').toLowerCase();
+      const text = (x) => `${(x.workflow.context || {}).coffeeName || ''} ${(x.workflow.profile || {}).title || ''} ${(x.annotations || {}).espressoNotes || ''}`.toLowerCase();
+      const items = shots.filter((x) => (!name || (x.workflow.context || {}).coffeeName === name) && (!search || text(x).includes(search))).map(({ measurements, ...x }) => x);
       return ok({ items: items.slice(0, +qp.get('limit') || 20), total: items.length });
     },
     getShot: (id) => {

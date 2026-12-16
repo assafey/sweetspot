@@ -1,0 +1,96 @@
+"""Shot history: browse, compare, upload, share (plugin install, code, errors), delete."""
+
+
+def open_history(app):
+    app.mod('ui/history.js', 'm.openHistory()')
+    app.wait(900)
+
+
+def test_history_compare_and_search(app):
+    app.open()
+    open_history(app)
+    assert app.page.locator('.hitem').count() >= 1
+    assert app.page.locator('[data-h=upload]').count() == 0, 'no Visualizer UI when it is not connected'
+    app.click('[data-h=compare]', 200)
+    app.page.locator('.hitem').last.click(); app.wait(500)
+    app.click('[data-h=compare]', 300)            # stop comparing
+    app.page.fill('.search', 'nothing-matches')
+    app.wait(900)
+    assert app.page.locator('.hitem').count() == 0
+    app.click('[data-h=close]', 300)
+    assert app.view() == 'setup'
+
+
+def test_upload_then_share_installs_the_plugin_and_shows_a_code(app):
+    app.open()
+    app.connect_visualizer()
+    open_history(app)
+    app.click('[data-h=upload]', 1200)
+    assert 'On Visualizer' in app.js("document.querySelector('.hdetail').textContent")
+    app.hold(app.page.locator('.hitem').first)
+    assert app.js("[...document.querySelectorAll('.pmenu button')].map((b) => b.textContent)") == ['Share', 'Delete']
+    app.click('[data-h=share]', 2500)
+    code = app.js("[...document.querySelectorAll('.sharecode span')].map((s) => s.textContent).join('')")
+    assert len(code) == 4 and code.isalpha()
+    app.snap('share-code')
+    app.click('#sheet [data-x]', 200)
+
+
+def test_share_uploads_first_when_needed(app):
+    app.open()
+    app.connect_visualizer()
+    open_history(app)
+    app.hold(app.page.locator('.hitem').last)
+    app.click('[data-h=share]', 3000)
+    assert app.page.locator('.sharecode span').count() == 4
+    app.click('#sheet [data-x]', 300)
+    assert app.page.locator('.hitem .vis').count() >= 1
+
+
+def test_share_when_decaid_refuses_the_plugin_install(app):
+    app.open()
+    app.connect_visualizer()
+    app.js("import('/js/api.js').then((a) => { a.api.installPluginRelease = async () => { const e = new Error('Protected mode is on'); e.status = 401; throw e; }; })")
+    open_history(app)
+    app.hold(app.page.locator('.hitem').first)
+    app.click('[data-h=share]', 2500)
+    app.wait_text('Install it once from Decaid')
+    app.js("import('/js/api.js').then((a) => { a.api.installPluginRelease = async () => ({}); })")
+    app.click('[data-share-retry]', 2500)
+    assert app.page.locator('.sharecode span').count() == 4
+
+
+def test_share_when_visualizer_has_no_code(app):
+    app.open()
+    app.connect_visualizer()
+    app.js("import('/js/api.js').then((a) => { const call = a.api.pluginCall; a.api.pluginCall = async (id, ep, b) => ep === 'share' ? { error: 'Visualizer answered HTTP 404' } : call(id, ep, b); })")
+    open_history(app)
+    app.hold(app.page.locator('.hitem').first)
+    app.click('[data-h=share]', 3000)
+    app.wait_text('Visualizer answered HTTP 404')
+
+
+def test_upload_failure_is_reported(app):
+    app.open()
+    app.connect_visualizer()
+    app.js("import('/js/api.js').then((a) => { a.api.pluginCall = async () => { throw new Error('Visualizer upload failed'); }; })")
+    open_history(app)
+    app.click('[data-h=upload]', 800)
+    assert 'Could not upload' in app.toast()
+
+
+def test_delete_from_the_hold_menu(app):
+    app.open()
+    open_history(app)
+    n = app.page.locator('.hitem').count()
+    app.hold(app.page.locator('.hitem').first)
+    assert app.js("[...document.querySelectorAll('.pmenu button')].map((b) => b.textContent)") == ['Delete']
+    app.click('[data-h=del]', 200)
+    app.click('[data-h=delyes]', 900)
+    assert app.page.locator('.hitem').count() == n - 1
+    if n > 1:
+        app.hold(app.page.locator('.hitem').first)
+        app.click('[data-h=scrim]', 200)
+        assert app.page.locator('.pmenu').count() == 0
+    else:
+        app.wait_text('No shots yet')
