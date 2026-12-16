@@ -315,3 +315,65 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 .clast { border-top: 1px solid var(--surface-3); padding-top: 12px; display: flex; flex-direction: column; gap: 6px; }
 .steps span.done { color: var(--text); }
 .sortseg button { height: 40px; padding: 0 14px; font-size: 14px; }
+/* ---------- profiles screen ---------- */
+.profiles { height: 100%; display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 22px; position: relative; }
+.plist { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.pitems { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 4px; }
+.pitem { display: flex; align-items: center; gap: 10px; text-align: left; padding: 10px 14px; border-radius: 14px; background: var(--surface); border: 1.5px solid transparent; }
+.pitem.on { border-color: var(--cream); background: var(--surface-2); }
+.pitem .t { display: block; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pitem .d { display: block; font-size: 12px; color: var(--muted); }
+.tag { font-size: 11px; padding: 3px 8px; border-radius: 99px; background: var(--surface-2); color: var(--muted); flex-shrink: 0; }
+.tag.yours { background: rgba(61,220,151,.13); color: var(--green); }
+.qstar { color: var(--amber); font-size: 14px; }
+.ppreview { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; overflow: auto; }
+.pcards { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.pcard2 { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 14px; background: var(--surface); border-top: 3px solid; font-size: 13px; }
+.pcard2 span { color: var(--muted); }
+.pscrim { position: absolute; inset: -20px; background: rgba(0,0,0,.45); z-index: 5; }
+.pmenu { position: absolute; left: 280px; top: 140px; z-index: 6; width: 300px; background: #24201D; border-radius: 18px; padding: 8px; display: flex; flex-direction: column; box-shadow: 0 12px 40px rgba(0,0,0,.6); }
+.pmenu > button { height: 48px; border-radius: 12px; text-align: left; padding: 0 12px; font-size: 16px; }
+.pmenu > button:active { background: var(--surface-3); }
+.pquick { position: absolute; left: 50%; top: 90px; transform: translateX(-50%); z-index: 6; width: 680px; padding: 22px; display: flex; flex-direction: column; gap: 12px; background: #1C1917; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+.qgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.qgrid button { height: 56px; border-radius: 14px; padding: 0 14px; display: flex; align-items: center; justify-content: space-between; background: var(--surface-2); font-size: 15px; }
+/* ---------- step-by-step editor ---------- */
+.wizard { height: 100%; display: grid; grid-template-columns: 540px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 14px 24px; }
+.wtop { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.wsteps { display: flex; align-items: center; gap: 5px; }
+.wsteps button { height: 38px; padding: 0 12px; border-radius: 99px; display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; color: var(--faint); border: 1px dashed var(--line-2); }
+.wsteps button i { width: 8px; height: 8px; border-radius: 50%; }
+.wsteps button.done { color: var(--text); background: var(--surface); border-color: transparent; }
+.wsteps button.on { background: var(--cream); color: var(--ink); font-weight: 600; border-color: transparent; }
+.wsteps button.off { text-decoration: line-through; }
+.wsteps button small { font-size: 11px; text-decoration: none; }
+.wsep { width: 12px; height: 1px; background: var(--line-2); }
+.wleft { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow: auto; }
+.wright { display: flex; flex-direction: column; min-height: 0; }
+.wbody { display: flex; flex-direction: column; gap: 12px; overflow: auto; min-height: 0; padding-right: 4px; }
+.wdot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+.wq { font-size: 16px; font-weight: 600; }
+.wl { font-size: 15px; }
+.wrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-radius: 14px; background: var(--surface); }
+.wseg { width: 100%; } .wseg button { flex: 1; height: 42px; font-size: 14px; }
+.wconds { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+.wcond { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--surface-2); border: 1.5px solid transparent; }
+.wcond.on { border-color: var(--cream); background: #2E2825; }
+.wchk { width: 22px; height: 22px; border-radius: 6px; border: 2px solid var(--faint); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; color: var(--ink); flex-shrink: 0; }
+.wcond.on .wchk { background: var(--cream); border-color: var(--cream); }
+.wcards, .wshapes { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; }
+.wcard { text-align: left; display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 14px; background: var(--surface-2); border: 1.5px solid transparent; font-size: 14px; }
+.wcard .faint { font-size: 12px; line-height: 1.3; }
+.wcard.on { border-color: var(--cream); background: #2E2825; }
+.wtip { font-size: 13px; color: var(--muted); line-height: 1.45; padding: 10px 12px; border-radius: 12px; background: rgba(61,220,151,.07); }
+.wparts { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+.wpart { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 14px; background: var(--surface); font-size: 12px; }
+.wpart .mono { font-size: 19px; } .wpart small { font-size: 11px; color: var(--muted); }
+.wratios { display: flex; gap: 6px; flex-wrap: wrap; }
+.wratios button { flex: 1; height: 40px; border-radius: 10px; background: var(--surface-2); font-family: var(--mono); font-size: 13px; }
+.wratios button.on { background: var(--cream); color: var(--ink); }
+.wsum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.wsum button { display: flex; justify-content: space-between; padding: 12px; border-radius: 14px; background: var(--surface); border-top: 3px solid; font-size: 14px; }
+.whl { background: rgba(255,255,255,.08); border-radius: 6px; padding: 1px 4px; }
+.faint2 { color: var(--muted); }
+.toggle.sm { transform: scale(.8); vertical-align: middle; }

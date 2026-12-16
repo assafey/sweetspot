@@ -139,7 +139,7 @@ function bind(el) {
   const s = E.p.steps[E.sel];
   on('close', () => {
     if (E.dirty && !E.leaveArmed) { E.leaveArmed = true; toast('Unsaved changes. Tap Close again to leave without saving.', 4000); setTimeout(() => { E.leaveArmed = false; }, 4000); return; }
-    E.leaveArmed = false; set({ view: E.prevView === 'editor' ? 'setup' : E.prevView });
+    E.leaveArmed = false; set({ view: E.prevView === 'editor' || E.prevView === 'pedit' ? 'profiles' : E.prevView });
   });
   on('pick', (e) => { if (E.dirty) toast('Unsaved changes were discarded'); load(e.target.value === '__new' ? null : state.profiles.find((r) => r.id === e.target.value)); if (!E.rec) E.dirty = true; emit(); });
   const title = el.querySelector('[data-e="title"]');

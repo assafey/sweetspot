@@ -11,6 +11,8 @@ import { tasteKey, renderTaste } from './ui/taste.js';
 import { historyKey, renderHistory } from './ui/history.js';
 import { editorKey, renderEditor } from './ui/editor.js';
 import { steamKey, renderSteam, patchSteam } from './ui/steamlive.js';
+import { profilesKey, renderProfiles } from './ui/profiles.js';
+import { wizardKey, renderWizard } from './ui/wizard.js';
 
 const VIEWS = {
   setup: { key: setupKey, render: renderSetup, patch: patchSetup },
@@ -19,6 +21,8 @@ const VIEWS = {
   history: { key: historyKey, render: renderHistory, patch: () => {} },
   editor: { key: editorKey, render: renderEditor, patch: () => {} },
   steam: { key: steamKey, render: renderSteam, patch: patchSteam },
+  profiles: { key: profilesKey, render: renderProfiles, patch: () => {} },
+  pedit: { key: wizardKey, render: renderWizard, patch: () => {} },
 };
 
 const header = document.getElementById('header');
