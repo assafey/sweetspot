@@ -1,13 +1,14 @@
 ---
-description: Check, commit, push to main (= release to the machine) and confirm the release
+description: Test, commit, open a pull request (CI merges it when green and releases) and confirm the release
 argument-hint: "<commit subject>"
 ---
-Pushing to `main` releases to the owner's espresso machine. Only ship work that passed the checks.
+`main` is production: a merge releases to the owner's espresso machine. Agents never push to `main`; they open a pull request and CI merges it when every check passes.
 
-1. `./scripts/check.sh`. It must pass.
-2. If app files changed since the last smoke run: `/smoke` (at least the steps you touched) and look at the screenshots.
-3. `git status`. Make sure no secrets and no stray files (screenshots, `/tmp` copies) are staged.
-4. Commit: subject "$ARGUMENTS" (imperative, short), and a body that explains what changed and why in plain words.
-   `git add -A && git commit -m "<subject>" -m "<body>"`
-5. `git push origin main`, wait about 60 s, then `./scripts/release-status.sh`. Confirm a new tag with both `sweetspot.zip` and `sweetspot-visualizer-plugin.zip`, unless the change was docs-only, which doesn't release.
-6. Tell the owner: the version, what changed, and what to try on the machine. Say what was only tested in the demo.
+1. `./scripts/test.sh` (or at least `./scripts/test.sh --fast` plus the integration tests you touched). It must pass. If coverage went up: `node scripts/coverage.mjs --update` and commit `coverage-baseline.json`.
+2. For UI work: `/smoke` and look at the screenshots.
+3. `git status`. No secrets, no stray files (screenshots, `/tmp` copies).
+4. Branch and commit: `git checkout -b claude/<short-name>`, then `git add -A && git commit -m "$ARGUMENTS" -m "<what and why, plain words>"`.
+5. `git push -u origin HEAD` and open a pull request to `main` (`gh pr create --fill`). CI runs lint, checks, build, unit + integration tests and the coverage ratchet; "CI gate" green → it squash-merges by itself (label `no-auto-merge` holds it back).
+6. Watch it: `gh pr checks --watch`. A failure: read the log (`gh run view --log-failed`), fix, push again.
+7. After the merge, CI runs again on `main` and releases. `./scripts/release-status.sh` shows the new tag with both zips (docs/tests-only changes make no release).
+8. Tell the owner: the version, what changed, what to try on the machine, and what was only tested in the demo.

@@ -1,31 +1,9 @@
-// Value drums (vertical) for grind, dose and target yield. (drawGrind, the old horizontal dial, is unused.)
+// Value drums (vertical) for grind, dose and target yield.
 // The scale slides under a fixed pointer; each mark is 0.1.
 
 import { fx } from '../util.js';
 
 const ink = '#EDE8E2';
-
-// ---------- horizontal grind dial ----------
-// Higher numbers sit to the LEFT, as on the EG-1; labels wrap 0–9.
-export function drawGrind(host, v) {
-  const W = host.clientWidth || 900, H = host.clientHeight || 150, C = W / 2, PPU = 120;
-  const half = C / PPU + 0.2;
-  const xOf = (t) => C - (t - v) * PPU;
-  const fade = (x) => Math.max(0, Math.cos(((x - C) / C) * 1.35));
-  let html = '';
-  for (let i = Math.ceil((v - half) * 10); i <= Math.floor((v + half) * 10); i++) {
-    const t = i / 10, x = xOf(t), o = fade(x);
-    const major = i % 10 === 0, mid = i % 5 === 0;
-    const h = major ? 46 : mid ? 32 : 20;
-    html += `<i style="position:absolute;left:${x.toFixed(1)}px;bottom:18px;width:${major ? 3 : 2}px;height:${h}px;margin-left:-1px;background:${ink};opacity:${o.toFixed(2)}"></i>`;
-    if (major) {
-      const n = ((Math.round(t) % 10) + 10) % 10;
-      html += `<b class="mono" style="position:absolute;left:${x.toFixed(1)}px;top:${H - 124}px;transform:translateX(-50%) scaleX(${Math.max(0.35, o).toFixed(2)});font-size:40px;font-weight:500;color:${ink};opacity:${o.toFixed(2)}">${n}</b>`;
-    }
-  }
-  html += `<i style="position:absolute;left:0;right:0;bottom:16px;height:1px;background:#4A423D"></i>`;
-  host.innerHTML = html;
-}
 
 // ---------- vertical drum ----------
 // opts: { ppu, marker: { value, text, color }, tag: (n) => string }

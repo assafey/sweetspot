@@ -165,7 +165,7 @@ export async function readText(text, onStep = () => {}) {
 What they said: ${JSON.stringify(text)}` }] }],
     generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0.1 },
   };
-  const { res, model } = await ask(key, body, onStep);
+  const { res } = await ask(key, body, onStep);
   if (!res.ok) await fail(res);
   const data = await res.json();
   const out = (((data.candidates || [])[0] || {}).content || {}).parts?.map((p) => p.text || '').join('') || '';
@@ -192,7 +192,7 @@ Answer with ONLY a JSON object (no markdown) with these keys: ${FIELDS}.
     tools: [{ url_context: {} }],
     generationConfig: { temperature: 0.1 },
   };
-  const { res, model } = await ask(key, body, onStep);
+  const { res } = await ask(key, body, onStep);
   if (!res.ok) await fail(res);
   const data = await res.json();
   const text = (((data.candidates || [])[0] || {}).content || {}).parts?.map((p) => p.text || '').join('') || '';

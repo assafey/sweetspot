@@ -7,6 +7,7 @@
  * A code works for one to two hours; asking again for the same shot keeps
  * the code alive and may return the same code.
  */
+/* exported createPlugin -- Decaid calls it */
 function createPlugin(host) {
   "use strict";
 

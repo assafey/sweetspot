@@ -4,7 +4,7 @@
 import { state, emit, set } from '../store.js';
 import { api } from '../api.js';
 import { actions } from '../controller.js';
-import { esc, fx, icon, toast, backButton } from '../util.js';
+import { esc, fx, toast, backButton } from '../util.js';
 
 const E = { rec: null, p: null, sel: 0, dirty: false, saving: false, prevView: 'setup', confirmDel: false };
 

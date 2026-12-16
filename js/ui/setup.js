@@ -95,8 +95,6 @@ export function renderSetup(el) {
   if (!state.selectedBeanId) return renderPicker(el);
   const ctx = (state.workflow && state.workflow.context) || {};
   const chosen = state.profiles.find((p) => p.id === state.selectedProfileId);
-  const q = query.trim().toLowerCase();
-  const beans = state.beans.filter((b) => !q || `${b.name} ${b.roaster}`.toLowerCase().includes(q));
   const dose = ctx.targetDoseWeight, yld = ctx.targetYield;
   const quick = state.quickProfiles.map((id) => state.profiles.find((p) => p.id === id)).filter(Boolean);
 

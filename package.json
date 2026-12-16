@@ -1,0 +1,19 @@
+{
+  "name": "sweetspot",
+  "private": true,
+  "type": "module",
+  "description": "Sweetspot skin for Decaid (Decent DE1). The app itself has no build step and no dependencies; this file only runs the tests and checks.",
+  "scripts": {
+    "test": "./scripts/test.sh",
+    "test:unit": "node --import ./tests/unit/setup.mjs --test --test-force-exit tests/unit/*.test.mjs",
+    "test:integration": "python3 -m pytest -q tests/integration",
+    "lint": "eslint .",
+    "coverage": "node scripts/coverage.mjs",
+    "check": "./scripts/check.sh",
+    "build": "./scripts/build.sh",
+    "test:fast": "./scripts/test.sh --fast"
+  },
+  "devDependencies": {
+    "eslint": "10.1.0"
+  }
+}

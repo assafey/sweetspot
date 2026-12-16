@@ -1,12 +1,11 @@
 // Side menu, sheets (Flush, Hot water, Steam, coffee, pickers, share code, new profile…) and the Settings page.
 
 import { state, prefs, savePrefs, set } from '../store.js';
-import { actions, useDemo } from '../controller.js';
+import { actions } from '../controller.js';
 import { api } from '../api.js';
 import { esc, fx, icon, clamp, round, toast, backButton } from '../util.js';
 import { steamCurve } from '../steam.js';
 import { openHistory } from './history.js';
-import { openEditor } from './editor.js';
 import { openProfiles, selectAfterSave } from './profiles.js';
 import { openWizard } from './wizard.js';
 import { shareCodeFor, importCode, PLUGIN_SOURCE } from '../share.js';
@@ -896,6 +895,8 @@ function bindSheet(el) {
   if (readLinkBtn) readLinkBtn.addEventListener('click', async () => {
     const url = (draft.link || '').trim();
     if (!url) { link.focus(); return; }
+    // say it plainly here, before Gemini (a bad link used to show a raw "Invalid URL" error)
+    if (!/^https?:\/\/\S+\.\S+/.test(url)) { draft.linkError = 'That does not look like a web link. Paste the full address, starting with https://'; renderSheet(); return; }
     if (!geminiKey.get()) { openSheet('geminiKey', { then: 'addCoffee' }); return; }
     runAi('link', { url, form: { ...draft } });
   });

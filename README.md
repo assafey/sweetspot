@@ -23,7 +23,7 @@ Every shot is one loop: **pick the coffee → set up → brew → taste → adju
 1. In Decaid open the skin selector (Settings → Web Interface → Active Skin, or Launcher → Skins → cogwheel) and choose **Install skin → GitHub Release**.
 2. Enter repository `assafey/sweetspot` and file `sweetspot.zip`.
 
-After that it updates itself. Every push to `main` publishes a release, and Sweetspot installs it while the machine is idle (Settings → App → Updates).
+After that it updates itself. Every change merged into `main` (after all tests pass) publishes a release, and Sweetspot installs it while the machine is idle (Settings → App → Updates).
 
 To share profile codes, Sweetspot uses its own small Decaid plugin, **sweetspot-visualizer-plugin**. Sweetspot installs it the first time you tap Share. If Decaid refuses, install it once from Decaid: Settings → Plugins → Install from GitHub release, repository `assafey/sweetspot`, file `sweetspot-visualizer-plugin.zip`.
 
