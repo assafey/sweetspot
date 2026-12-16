@@ -4,7 +4,7 @@ import { state, subscribe, emit } from './store.js';
 import { boot, useDemo } from './controller.js';
 import { gatewayAddress, api } from './api.js';
 import { mountHeader, updateHeader } from './ui/header.js';
-import { initOverlays, closeAll } from './ui/overlays.js';
+import { initOverlays, closeAll, settingsKey, renderSettingsPage } from './ui/overlays.js';
 import { setupKey, renderSetup, patchSetup } from './ui/setup.js';
 import { brewKey, renderBrew, patchBrew } from './ui/brew.js';
 import { tasteKey, renderTaste } from './ui/taste.js';
@@ -23,6 +23,7 @@ const VIEWS = {
   steam: { key: steamKey, render: renderSteam, patch: patchSteam },
   profiles: { key: profilesKey, render: renderProfiles, patch: () => {} },
   pedit: { key: wizardKey, render: renderWizard, patch: () => {} },
+  settings: { key: settingsKey, render: renderSettingsPage, patch: () => {} },
 };
 
 const header = document.getElementById('header');

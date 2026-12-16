@@ -377,3 +377,15 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 .whl { background: rgba(255,255,255,.08); border-radius: 6px; padding: 1px 4px; }
 .faint2 { color: var(--muted); }
 .toggle.sm { transform: scale(.8); vertical-align: middle; }
+
+/* settings page */
+.spage { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 18px; padding: 20px 24px 20px; }
+.spage .stop { position: relative; display: flex; align-items: center; min-height: 60px; }
+.spage h1 { margin: 0; font-size: 32px; font-weight: 700; }
+.steps.icons.two { grid-template-columns: repeat(2, 1fr); }
+.spage .sbody { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 20px; min-height: 0; }
+.snav { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.snav button { height: 54px; padding: 0 18px; border-radius: 14px; text-align: left; font-size: 16px; color: var(--muted); background: transparent; }
+.snav button.on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: inset 3px 0 0 var(--cream); }
+.scontent { overflow: auto; min-height: 0; background: var(--surface); border-radius: 20px; padding: 6px 24px 18px; }
+.scontent > .srow:first-child, .scontent > .mrow:first-child { border-top: 0; }

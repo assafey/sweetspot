@@ -1,6 +1,6 @@
 // Side menu and settings sheets (Flush, Hot water, Steam, add coffee, profiles, settings).
 
-import { state, prefs, savePrefs } from '../store.js';
+import { state, prefs, savePrefs, set } from '../store.js';
 import { actions, useDemo } from '../controller.js';
 import { gatewayAddress, api } from '../api.js';
 import { esc, fx, icon, clamp, round, toast } from '../util.js';
@@ -24,6 +24,7 @@ export function closeAll() {
   sheet().hidden = true;
   drawer().hidden = true;
   sheet().classList.remove('wide');
+  if (state.view === 'settings' && pageEl) { current = { kind: 'settings', opts: {} }; draft = {}; }
 }
 
 export function initOverlays() {
@@ -40,8 +41,6 @@ export function openDrawer() {
       <div class="mono faint" style="font-size:12px">${state.connection === 'demo' ? 'demo machine' : esc(gatewayAddress)}</div></div>
       <button class="close" data-x aria-label="Close menu">${icon.close}</button></div>
     <div class="dgroup"><span class="h">BREWING</span>
-      <button class="ditem" data-sheet="pickProfile">Profiles<span class="faint">›</span></button>
-      <button class="ditem" data-sheet="addCoffee">Add a coffee<span class="faint">›</span></button>
       <button class="ditem" data-editor>Profiles<span class="faint">›</span></button>
       <button class="ditem" data-history>Shot history<span class="faint">›</span></button>
     </div>
@@ -66,6 +65,38 @@ export function openDrawer() {
 let draft = {};
 let current = null;
 let settingsTab = 'machine';
+// Settings is a page (view 'settings'): Machine / App, each split into section tabs.
+let pageEl = null, settingsPrev = 'setup';
+const settingsSec = { machine: 'MAINTENANCE', app: 'BREWING' };
+const SEC_NAMES = {
+  MAINTENANCE: 'Maintenance', CALIBRATION: 'Calibration', SLEEP: 'Sleep and wake', 'TABLET BATTERY': 'Tablet battery',
+  SCALE: 'Scale', 'WATER TANK': 'Water tank', BREWING: 'Brewing', 'COFFEE READING': 'Coffee reading', VISUALIZER: 'Visualizer', UPDATES: 'Updates',
+};
+function refreshSettings() {
+  if (state.view === 'settings' && pageEl && sheet().hidden) { current = { kind: 'settings', opts: {} }; renderSheet(); }
+}
+function openSettings(opts = {}) {
+  if (state.shot) return;
+  if (opts.tab) settingsTab = opts.tab;
+  if (opts.sec) settingsSec[settingsTab] = opts.sec;
+  closeAll();
+  current = { kind: 'settings', opts: {} }; draft = {};
+  if (settingsTab === 'machine') loadMachineCfg(); else loadVis();
+  if (state.view === 'settings') renderSheet();
+  else { settingsPrev = state.view; set({ view: 'settings' }); }
+}
+function closeSettings() {
+  pageEl = null;
+  set({ view: ['settings', 'profiles', 'pedit', 'editor'].includes(settingsPrev) ? 'setup' : settingsPrev });
+}
+export const settingsKey = () => 'settings';
+export function renderSettingsPage(el) {
+  pageEl = el;
+  const saved = current;
+  current = { kind: 'settings', opts: {} };
+  renderSheet();
+  if (!sheet().hidden && saved) current = saved;
+}
 const machineCfg = { p: null, loading: false, error: '' };
 async function loadMachineCfg() {
   machineCfg.loading = true; machineCfg.error = '';
@@ -74,7 +105,7 @@ async function loadMachineCfg() {
   try { machineCfg.cal = await api.getCalibration(); } catch { machineCfg.cal = null; }
   await refreshScales();
   machineCfg.loading = false;
-  if (current && current.kind === 'settings' && !sheet().hidden) renderSheet();
+  refreshSettings();
 }
 // change something on the machine, then re-read what Decaid saved
 async function machineDo(fn) {
@@ -92,7 +123,7 @@ async function loadVis() {
     else { visCfg.loaded = !!(p.loaded || p.autoLoad); visCfg.s = await api.pluginSettings(VIS); }
   } catch (e) { visCfg.error = e.message; }
   visCfg.loading = false;
-  if (current && current.kind === 'settings' && !sheet().hidden) renderSheet();
+  refreshSettings();
 }
 async function visDo(fn) {
   try { await fn(); } catch (e) { visCfg.error = e.message; }
@@ -102,6 +133,7 @@ const findSched = (id) => machineCfg.p.schedules.find((x) => x.id === id);
 const addMin = (t, d) => { const [h, m] = t.split(':').map(Number); const v = (h * 60 + m + d + 1440) % 1440; return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`; };
 
 export function openSheet(kind, opts = {}) {
+  if (kind === 'settings') { openSettings(opts); return; }
   const wf = state.workflow || {};
   current = { kind, opts };
   if (kind === 'flush') draft = { flow: (wf.rinseData && wf.rinseData.flow) || 6, duration: (wf.rinseData && wf.rinseData.duration) || 10 };
@@ -129,7 +161,6 @@ export function openSheet(kind, opts = {}) {
   }
   if (kind === 'geminiTest') draft = { results: {}, done: false };
   if (kind === 'pickProfile') draft = { q: '' };
-  if (kind === 'settings') { draft = {}; if (opts && opts.tab) settingsTab = opts.tab; if (settingsTab === 'machine') loadMachineCfg(); else loadVis(); }
   if (kind === 'visLogin') draft = { user: (visCfg.s && visCfg.s.Username) || '', pass: '', checking: false, error: '' };
   drawer().hidden = true;
   scrim().hidden = false;
@@ -170,9 +201,9 @@ const RANGES = {
 };
 
 function renderSheet() {
-  const el = sheet();
   const { kind, opts } = current;
-  el.classList.toggle('wide', ['steam', 'addCoffee', 'editCoffee', 'scanCoffee', 'grindDial', 'settings'].includes(kind));
+  const el = kind === 'settings' && pageEl ? pageEl : sheet();
+  if (el === sheet()) el.classList.toggle('wide', ['steam', 'addCoffee', 'editCoffee', 'scanCoffee', 'grindDial'].includes(kind));
   let html = '';
 
   if (kind === 'flush') {
@@ -435,9 +466,9 @@ function renderSheet() {
     const row = (h, d, control) => `<div class="srow"><div><div class="h">${h}</div><div class="d">${d}</div></div>${control}</div>`;
     const num = (key, v, unit) => `<span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-pref="${key}" data-dir="-1" aria-label="Decrease">−</button><span class="mono" style="min-width:84px;text-align:center">${v}${unit}</span><button class="sbtn sm" data-pref="${key}" data-dir="1" aria-label="Increase">+</button></span>`;
     const tog = (key) => `<button class="toggle ${prefs[key] ? 'on' : ''}" data-tog="${key}" aria-label="${key}"></button>`;
-    const group = (t) => `<div class="sgroup">${t}</div>`;
+    const group = (t) => `\u0001${t}\u0002`;
+    const sub = (t) => `<div class="sgroup">${t}</div>`;
     const tab = settingsTab;
-    const tabs = `<div class="tabs">${[['machine', 'Machine'], ['app', 'App']].map(([k, n]) => `<button class="tab ${tab === k ? 'on' : ''}" data-tab="${k}">${n}</button>`).join('')}</div>`;
     let body = '';
     if (tab === 'machine') {
       const m = machineCfg;
@@ -482,7 +513,7 @@ function renderSheet() {
           + group('SLEEP')
           + row('Sleep when idle', on ? `Goes to sleep after ${p.sleepTimeoutMinutes} min with no use${awake}` : 'Off · the machine stays warm until you tap Sleep', `<button class="toggle ${on ? 'on' : ''}" data-msleep aria-label="Sleep when idle"></button>`)
           + (on ? row('Idle time before sleep', 'Any touch on this screen or use of the machine restarts it', `<span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-mto="-1" aria-label="Shorter">−</button><span class="mono" style="min-width:84px;text-align:center">${p.sleepTimeoutMinutes} min</span><button class="sbtn sm" data-mto="1" aria-label="Longer">+</button></span>`) : '')
-          + group('WAKE UP AND KEEP WARM')
+          + sub('WAKE UP AND KEEP WARM')
           + `<div class="faint" style="font-size:12px;margin:-4px 0 4px">The machine wakes at this time on the marked days and won't auto-sleep for the hours you set, so it's hot when you get to it.</div>`
           + (p.schedules.length ? p.schedules.map(sched).join('') : '<div class="faint" style="font-size:13px;padding:8px 0">No schedules yet.</div>')
           + `<div><button class="btn" data-sadd>+ Add a schedule</button></div>`
@@ -541,12 +572,34 @@ function renderSheet() {
           ? `<button class="btn primary" data-install>Install v${esc(update.latest)}</button>`
           : `<button class="btn" data-check ${update.checking ? 'disabled' : ''}>${update.checking ? 'Checking…' : 'Check now'}</button>`);
     }
-    html = head('Settings', tab === 'machine' ? 'Saved on the machine (Decaid), used by any screen or skin.' : 'Sweetspot’s own settings, stored on this tablet.')
-      + tabs + `<div>${body}</div>`
-      + `<div class="row"><span class="faint" style="font-size:12px">${tab === 'app' ? 'github.com/' + REPO : ''}</span><button class="btn primary" data-x>Done</button></div>`;
+    // split the body into its sections, one tab each
+    const secs = [];
+    const lead = body.split('\u0001');
+    const intro = lead.shift();
+    for (const part of lead) { const [t, h] = part.split('\u0002'); secs.push([t, h]); }
+    if (!secs.find(([t]) => t === settingsSec[tab]) && secs.length) settingsSec[tab] = secs[0][0];
+    const cur = secs.find(([t]) => t === settingsSec[tab]);
+    const MODE_ICON = {
+      machine: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="7" rx="1.5"/><path d="M6 10v10h12V10M10 13h4M12 13v2"/><path d="M9.5 18h5"/></svg>',
+      app: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="13" rx="2"/><path d="M7 9.5h5M7 13h10"/></svg>',
+    };
+    html = `<div class="spage">
+      <div class="stop">
+        <div><h1>Settings</h1><div class="faint" style="font-size:14px;margin-top:2px">${tab === 'machine' ? 'Machine · saved on the machine (Decaid), used by any screen or skin' : 'App · Sweetspot’s own settings, stored on this tablet'}</div></div>
+        <nav class="steps icons two" aria-label="Machine or app settings">${[['machine', 'Machine'], ['app', 'App']].map(([k, n]) => `<span class="${tab === k ? 'on' : ''}" data-tab="${k}" title="${n}" aria-label="${n} settings">${MODE_ICON[k]}</span>`).join('')}</nav>
+        <button class="btn primary" data-x style="margin-left:auto;padding:0 30px">Done</button>
+      </div>
+      <div class="sbody">
+        <nav class="snav">${secs.map(([t]) => `<button class="${cur && cur[0] === t ? 'on' : ''}" data-sec="${esc(t)}">${SEC_NAMES[t] || t}</button>`).join('')}
+          ${tab === 'app' ? `<span class="faint" style="font-size:12px;margin-top:auto;padding:0 16px">github.com/${REPO}</span>` : ''}</nav>
+        <div class="scontent">${intro}${cur ? cur[1] : ''}</div>
+      </div>
+    </div>`;
   }
 
+  const sc = el.querySelector('.scontent'), keep = sc && kind === 'settings' ? sc.scrollTop : 0;
   el.innerHTML = html;
+  if (keep) el.querySelector('.scontent').scrollTop = keep;
   bindSheet(el);
   if (kind === 'scanCoffee') attachCamera(el);
   if (kind === 'grindDial' || kind === 'doseDrum' || kind === 'yieldDrum') mountDial(el, kind);
@@ -741,7 +794,8 @@ function versionLine() {
 
 function bindSheet(el) {
   const { kind, opts } = current;
-  el.querySelectorAll('[data-x]').forEach((b) => b.addEventListener('click', closeAll));
+  el.querySelectorAll('[data-x]').forEach((b) => b.addEventListener('click', kind === 'settings' ? closeSettings : closeAll));
+  el.querySelectorAll('[data-sec]').forEach((b) => b.addEventListener('click', () => { settingsSec[settingsTab] = b.dataset.sec; renderSheet(); const c = el.querySelector('.scontent'); if (c) c.scrollTop = 0; }))
   el.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => {
     const [lo, hi, st] = RANGES[kind][b.dataset.step];
     draft[b.dataset.step] = round(clamp(draft[b.dataset.step] + +b.dataset.dir * st, lo, hi), st);

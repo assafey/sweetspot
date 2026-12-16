@@ -77,7 +77,7 @@ function renderPicker(el) {
     renderPicker(el);
   }));
   const mb = el.querySelector('[data-act="maint"]');
-  if (mb) mb.addEventListener('click', () => openSheet('settings', { tab: 'machine' }));
+  if (mb) mb.addEventListener('click', () => openSheet('settings', { tab: 'machine', sec: 'MAINTENANCE' }));
   el.querySelectorAll('[data-act="add-coffee"],[data-act="add-coffee2"]').forEach((b) => b.addEventListener('click', () => openSheet('addCoffee')));
 }
 
