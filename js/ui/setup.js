@@ -68,6 +68,7 @@ function recipeBanner() {
   if (!r) return '';
   if (r.kind === 'loading') return '<div class="recipe"><span class="spin"></span> Loading the last recipe for this coffee…</div>';
   if (r.kind === 'new') return '<div class="recipe new"><b>New coffee.</b> Choose a profile and set grind, dose and target yield. Next time they load by themselves.</div>';
+  if (r.again) return `<div class="recipe"><b>Brewing again</b> the shot from ${new Date(r.date).toLocaleDateString()} · ${esc(r.profileTitle)}</div>`;
   return `<div class="recipe"><b>From your last shot</b> of this coffee, ${ago(r.date)} · ${esc(r.profileTitle)}${r.nextGrind ? ' · <span style="color:var(--amber)">grind from the dial-in hint</span>' : ''}</div>`;
 }
 

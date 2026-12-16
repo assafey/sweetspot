@@ -252,3 +252,15 @@ button.bigval:active { background: var(--surface-2); }
 .duechip { font-size: 11px; color: var(--ink); background: var(--amber); padding: 1px 7px; border-radius: 99px; margin-left: 6px; }
 .duebar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 14px; border-radius: 12px; background: rgba(245,165,36,.08); color: var(--amber); font-size: 14px; }
 .duebar button { color: var(--text); text-decoration: underline; font-size: 13px; }
+.history { height: 100%; display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 22px; }
+.hlist { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.hitems { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; }
+.hitem { text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 14px; background: var(--surface); border: 1px solid transparent; }
+.hitem.on { border-color: var(--cream); }
+.hitem.cmp { border-style: dashed; border-color: var(--muted); }
+.hitem .t { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hitem .meta { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hst { font-size: 12px; color: var(--amber); display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
+.hst .vis { font-size: 10px; font-weight: 700; color: var(--ink); background: var(--green); border-radius: 4px; padding: 0 4px; }
+.hdetail { display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; }
+a.btn { display: inline-flex; align-items: center; text-decoration: none; }

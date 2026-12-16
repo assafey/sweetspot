@@ -8,11 +8,13 @@ import { initOverlays, closeAll } from './ui/overlays.js';
 import { setupKey, renderSetup, patchSetup } from './ui/setup.js';
 import { brewKey, renderBrew, patchBrew } from './ui/brew.js';
 import { tasteKey, renderTaste } from './ui/taste.js';
+import { historyKey, renderHistory } from './ui/history.js';
 
 const VIEWS = {
   setup: { key: setupKey, render: renderSetup, patch: patchSetup },
   brew: { key: brewKey, render: renderBrew, patch: patchBrew },
   taste: { key: tasteKey, render: renderTaste, patch: () => {} },
+  history: { key: historyKey, render: renderHistory, patch: () => {} },
 };
 
 const header = document.getElementById('header');

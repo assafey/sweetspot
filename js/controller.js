@@ -134,7 +134,7 @@ async function loadPreviousShot(skipId) {
   } catch { /* no history yet */ }
 }
 
-function shotToSeries(shot) {
+export function shotToSeries(shot) {
   const ms = (shot && shot.measurements) || [];
   if (!ms.length) return null;
   const t0 = new Date(ms[0].machine.timestamp).getTime();
@@ -364,6 +364,25 @@ export const actions = {
     let last = state.lastByBean[id];
     try { last = await lastShotOf(b) || null; state.lastByBean = { ...state.lastByBean, [id]: last }; } catch { /* use what we had */ }
     if (state.selectedBeanId !== id) return; // user picked another coffee meanwhile
+    return applyRecipe(b, coffee, last);
+  },
+
+  // Shot history → "Brew this again": that coffee with that shot's recipe.
+  async brewAgain(shot) {
+    if (state.shot) return;
+    const c = (shot.workflow && shot.workflow.context) || {};
+    const b = state.beans.find((x) => x.name === c.coffeeName && (!c.coffeeRoaster || x.roaster === c.coffeeRoaster))
+      || state.beans.find((x) => x.name === c.coffeeName);
+    if (!b) { toast('That coffee is no longer in your list'); return; }
+    const coffee = { coffeeName: b.name, coffeeRoaster: b.roaster, beanBatchId: b.batch ? b.batch.id : undefined };
+    set({ view: 'setup', selectedBeanId: b.id, selectedProfileId: null, yieldFromProfile: null, recipe: { kind: 'loading' }, filled: {} });
+    await applyRecipe(b, coffee, shot, true);
+  },
+};
+
+async function applyRecipe(b, coffee, last, again = false) {
+  const id = b.id;
+  {
     const wf = last && last.workflow, lc = (wf && wf.context) || {};
     if (!wf || !wf.profile) {
       // new coffee: assume nothing
@@ -373,17 +392,20 @@ export const actions = {
       return;
     }
     const match = state.profiles.find((p) => p.profile && p.profile.title === wf.profile.title);
-    const grind = state.nextGrind[id] != null ? state.nextGrind[id] : lc.grinderSetting;
+    const grind = !again && state.nextGrind[id] != null ? state.nextGrind[id] : lc.grinderSetting;
     const context = { ...ctxOf(), ...coffee, grinderSetting: grind != null ? String(grind) : '', targetDoseWeight: lc.targetDoseWeight || 0, targetYield: lc.targetYield || 0 };
     state.selectedProfileId = match ? match.id : 'last-shot';
     state.yieldFromProfile = +wf.profile.target_weight || null;
-    state.recipe = { kind: 'last', date: last.timestamp, profileTitle: wf.profile.title, nextGrind: state.nextGrind[id] != null };
+    state.recipe = { kind: 'last', again, date: last.timestamp, profileTitle: wf.profile.title, nextGrind: !again && state.nextGrind[id] != null };
     state.filled = { grind: true, dose: true, yield: true };
     state.workflow = { ...(state.workflow || {}), profile: wf.profile, context };
     emit();
     try { state.workflow = await api.updateWorkflow({ profile: wf.profile, context }); emit(); }
     catch (e) { toast('Could not load the last recipe: ' + e.message); }
-  },
+  }
+}
+
+const actions2 = {
 
   clearBean() { set({ selectedBeanId: null, selectedProfileId: null, yieldFromProfile: null, recipe: null, filled: {} }); },
 
@@ -520,6 +542,7 @@ export const actions = {
     actions.nextShot();
   },
 };
+Object.assign(actions, actions2);
 
 // Coffee form → Decaid bean / batch. `clear` sends nulls so an edit can empty a field.
 const list = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);

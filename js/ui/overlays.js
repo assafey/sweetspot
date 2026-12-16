@@ -5,6 +5,7 @@ import { actions, useDemo } from '../controller.js';
 import { gatewayAddress, api } from '../api.js';
 import { esc, fx, icon, clamp, round, toast } from '../util.js';
 import { steamCurve } from '../steam.js';
+import { openHistory } from './history.js';
 import { ITEMS, maint, progress, markDone, setPlan, fmtUsed } from '../maint.js';
 import { scales, refreshScales, searchScales, connectScale, disconnectScale, forgetScale } from '../scales.js';
 import { drawGrind, drawDrum, dragSurface, fmt } from './dials.js';
@@ -40,7 +41,7 @@ export function openDrawer() {
       <button class="ditem" data-sheet="pickProfile">Profiles<span class="faint">›</span></button>
       <button class="ditem" data-sheet="addCoffee">Add a coffee<span class="faint">›</span></button>
       <button class="ditem" disabled style="opacity:.5">Profile editor<span class="faint" style="font-size:12px">next version</span></button>
-      <button class="ditem" disabled style="opacity:.5">Shot history<span class="faint" style="font-size:12px">next version</span></button>
+      <button class="ditem" data-history>Shot history<span class="faint">›</span></button>
     </div>
     ${state.connection === 'demo' ? '<div class="dgroup"><span class="h">DEMO</span><button class="ditem" data-demo-ghc>Press group head “start”<span class="faint">›</span></button></div>' : ''}
     <div class="dgroup"><span class="h">SETTINGS</span>
@@ -51,6 +52,7 @@ export function openDrawer() {
   scrim().hidden = false;
   d.querySelector('[data-x]').addEventListener('click', closeAll);
   d.querySelector('[data-sleep]').addEventListener('click', () => { closeAll(); actions.sleep(); });
+  d.querySelector('[data-history]').addEventListener('click', () => { closeAll(); openHistory(); });
   const ghc = d.querySelector('[data-demo-ghc]');
   if (ghc) ghc.addEventListener('click', () => { closeAll(); api.simulateShot && api.simulateShot(); });
   d.querySelectorAll('[data-sheet]').forEach((b) => b.addEventListener('click', () => { drawer().hidden = true; openSheet(b.dataset.sheet); }));
