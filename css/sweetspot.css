@@ -285,3 +285,4 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 .seg { display: inline-flex; background: #151211; border-radius: 10px; padding: 3px; gap: 2px; flex-wrap: wrap; }
 .seg button { height: 34px; padding: 0 12px; border-radius: 8px; color: var(--muted); font-size: 13px; }
 .seg button.on { background: var(--surface-3); color: var(--text); }
+.rate button.auto.on, .rate button.auto.lit { opacity: .55; outline: 1px dashed var(--amber); outline-offset: -3px; }

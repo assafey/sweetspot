@@ -1,7 +1,7 @@
 // App logic: talks to Decaid, records shots, and exposes actions to the views.
 
 import { api, connect, startDemo } from './api.js';
-import { loadGoals } from './goals.js';
+import { loadGoals, evaluate } from './goals.js';
 import { closeAll } from './ui/overlays.js';
 import { state, prefs, set, emit } from './store.js';
 import { tankMl } from './tank.js';
@@ -273,7 +273,7 @@ function finishShot() {
     const ng = { ...state.nextGrind }; delete ng[state.selectedBeanId]; state.nextGrind = ng;
     api.storeSet('nextGrind', ng).catch(() => {});
   }
-  state.taste = { rating: 0, balance: 0, body: 2, notes: '' };
+  state.taste = { rating: 0, balance: 0, body: 2, notes: '', ...goalScore(finished) };
   state.view = 'taste'; // the flow always goes Brew → Taste
   // Decaid stores the shot itself; find its id so tasting notes can be attached.
   setTimeout(async () => {
@@ -285,6 +285,18 @@ function finishShot() {
       emit();
     } catch { /* keep going without an id */ }
   }, 1500);
+}
+
+// A starting rating from the goals: 5 when every measured goal is met, one
+// less for each one missed. Only pre-selected on the Taste screen; nothing is
+// saved until the user taps Save.
+function goalScore(shot) {
+  try {
+    const rows = evaluate(shot.metrics, shot.profileData).filter((r) => r.status !== 'na');
+    if (!rows.length) return {};
+    const missed = rows.filter((r) => r.status !== 'ok').length;
+    return { rating: Math.max(1, 5 - missed), auto: true, met: rows.length - missed, measured: rows.length };
+  } catch { return {}; }
 }
 
 export function metrics(samples, ctx = {}) {

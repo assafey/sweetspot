@@ -7,7 +7,7 @@ import { drawChart } from './chart.js';
 import { dialIn } from '../goals.js';
 
 export function tasteKey() {
-  return JSON.stringify([state.lastShot && state.lastShot.samples.length, state.lastShot && state.lastShot.id, state.taste && state.taste.rating]);
+  return JSON.stringify([state.lastShot && state.lastShot.samples.length, state.lastShot && state.lastShot.id, state.taste && state.taste.rating, state.taste && state.taste.auto]);
 }
 
 const delta = (a, b, d = 1, unit = '') => (a == null || b == null ? null : `${a - b >= 0 ? '+' : '−'}${Math.abs(a - b).toFixed(d)}${unit}`);
@@ -44,8 +44,8 @@ export function renderTaste(el) {
       <div class="card" style="display:flex;flex-direction:column;gap:16px">
         <div><h1 style="margin:0;font-size:20px;font-weight:600">How did it taste?</h1>
           <div class="faint" style="font-size:13px;margin-top:4px">${esc([ctx.coffeeName, shot.profile, ctx.grinderSetting && 'grind ' + ctx.grinderSetting].filter(Boolean).join(' · '))}</div></div>
-        <div style="display:flex;flex-direction:column;gap:8px"><span class="label">Overall</span>
-          <div class="rate">${[1, 2, 3, 4, 5].map((n) => `<button data-rate="${n}" class="${n === t.rating ? 'on' : n < t.rating ? 'lit' : ''}" aria-label="Rate ${n} of 5">${n}</button>`).join('')}</div></div>
+        <div style="display:flex;flex-direction:column;gap:8px"><span class="row"><span class="label">Overall</span>${t.auto ? `<span style="font-size:12px;color:var(--amber)">suggested from goals · ${t.met} of ${t.measured} met · tap to change</span>` : ''}</span>
+          <div class="rate">${[1, 2, 3, 4, 5].map((n) => `<button data-rate="${n}" class="${n === t.rating ? 'on' : n < t.rating ? 'lit' : ''}${t.auto ? ' auto' : ''}" aria-label="Rate ${n} of 5">${n}</button>`).join('')}</div></div>
         <label style="display:flex;flex-direction:column;gap:6px"><span class="label">Balance</span>
           <input type="range" min="-2" max="2" step="1" value="${t.balance}" data-in="balance">
           <span class="scale-labels"><span>Sour</span><span>Balanced</span><span>Bitter</span></span></label>
@@ -63,7 +63,7 @@ export function renderTaste(el) {
     </aside>
   </div>`;
 
-  el.querySelectorAll('[data-rate]').forEach((b) => b.addEventListener('click', () => { t.rating = +b.dataset.rate; emit(); }));
+  el.querySelectorAll('[data-rate]').forEach((b) => b.addEventListener('click', () => { t.rating = +b.dataset.rate; t.auto = false; emit(); }));
   // sliders update the hint in place, so dragging isn't interrupted by a re-render
   el.querySelectorAll('input[type=range]').forEach((r) => r.addEventListener('input', () => {
     t[r.dataset.in] = +r.value;
