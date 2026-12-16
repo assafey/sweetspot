@@ -468,7 +468,7 @@ const actions2 = {
   },
 
   // exact values from the grind dial / dose and yield drums
-  setGrind(v) { patchContext({ grinderSetting: round(Math.max(0, v), 0.1).toFixed(1) }); },
+  setGrind(v) { patchContext({ grinderSetting: round(clamp(v, -10, 100), 0.1).toFixed(1) }); }, // can go below 0
   setDose(v) { patchContext({ targetDoseWeight: round(clamp(v, 0, 40), 0.1) }); },
   setYield(v) { patchContext({ targetYield: round(clamp(v, 0, 150), 0.1) }); },
 

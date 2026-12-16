@@ -564,7 +564,7 @@ function mountDial(el, kind) {
     onDelta: (px) => {
       // drag right / down → higher numbers come under the pointer, like turning the dial
       const ppu = kind === 'grindDial' ? 120 : drumOpts.ppu;
-      draft.v = Math.max(0, from + px / ppu);
+      draft.v = Math.max(kind === 'grindDial' ? -10 : 0, from + px / ppu);
       const tenth = Math.round(draft.v * 10);
       if (tenth !== lastTenth) { lastTenth = tenth; if (navigator.vibrate) navigator.vibrate(4); }
       draw();
@@ -752,7 +752,7 @@ function bindSheet(el) {
   if (aiB) aiB.addEventListener('click', () => { const j = draft; j.status = 'cancelled'; aiBack(j); });
   const aiR = el.querySelector('[data-ai-retry]');
   if (aiR) aiR.addEventListener('click', () => { const j = draft; runAi(j.kind, j.kind === 'bag' ? { photos: j.photos } : j.kind === 'link' ? { url: j.url, form: j.form } : { text: j.text, form: j.form }); });
-  el.querySelectorAll('[data-nudge-d]').forEach((b) => b.addEventListener('click', () => { draft.v = Math.max(0, Math.round((draft.v + +b.dataset.nudgeD) * 10) / 10); renderSheet(); }));
+  el.querySelectorAll('[data-nudge-d]').forEach((b) => b.addEventListener('click', () => { draft.v = Math.max(current.kind === 'grindDial' ? -10 : 0, Math.round((draft.v + +b.dataset.nudgeD) * 10) / 10); renderSheet(); }));
   el.querySelectorAll('[data-set-v]').forEach((b) => b.addEventListener('click', () => { draft.v = +b.dataset.setV; renderSheet(); }));
   const dreset = el.querySelector('[data-dial-reset]');
   if (dreset) dreset.addEventListener('click', () => { draft.v = draft.orig; renderSheet(); });
