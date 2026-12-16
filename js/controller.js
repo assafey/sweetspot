@@ -8,6 +8,7 @@ import { tankMl } from './tank.js';
 import { toast, debounce, daysSince, round, clamp } from './util.js';
 import { startUpdater } from './updater.js';
 import { startScaleWatch } from './scales.js';
+import { onSteamSnapshot } from './ui/steamlive.js';
 import { loadMaint, countShot, countWater, markDone } from './maint.js';
 
 const KIND_TO_STATE = { flush: 'flush', water: 'hotWater', steam: 'steam' };
@@ -167,6 +168,7 @@ function onMachine(s) {
   m.profileFrame = s.profileFrame ?? 0;
   state.running = STATE_TO_KIND[m.state] || null;
   countWater(m);
+  onSteamSnapshot(m);
   // a finished cleaning / descale cycle resets its reminder
   // (only if it ran at least a minute, so a cancelled start doesn't count)
   if (m.state !== prevMachineState) {

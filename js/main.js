@@ -10,6 +10,7 @@ import { brewKey, renderBrew, patchBrew } from './ui/brew.js';
 import { tasteKey, renderTaste } from './ui/taste.js';
 import { historyKey, renderHistory } from './ui/history.js';
 import { editorKey, renderEditor } from './ui/editor.js';
+import { steamKey, renderSteam, patchSteam } from './ui/steamlive.js';
 
 const VIEWS = {
   setup: { key: setupKey, render: renderSetup, patch: patchSetup },
@@ -17,6 +18,7 @@ const VIEWS = {
   taste: { key: tasteKey, render: renderTaste, patch: () => {} },
   history: { key: historyKey, render: renderHistory, patch: () => {} },
   editor: { key: editorKey, render: renderEditor, patch: () => {} },
+  steam: { key: steamKey, render: renderSteam, patch: patchSteam },
 };
 
 const header = document.getElementById('header');
