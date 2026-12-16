@@ -47,7 +47,7 @@ input, textarea { user-select: text; }
 .hbtn.icon { width: 48px; padding: 0; justify-content: center; }
 .hbtn.running { background: var(--amber); color: var(--ink); }
 .hbtn.pressed { transform: scale(.97); }
-.steps { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: var(--surface); border-radius: 999px; padding: 5px; }
+.steps { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--surface); border-radius: 999px; padding: 5px; }
 .steps span { text-align: center; padding: 10px 11px; border-radius: 999px; color: var(--muted); font-size: 14px; font-weight: 500; white-space: nowrap; }
 .steps span.on { background: var(--cream); color: var(--ink); font-weight: 600; }
 .chips { margin-left: auto; display: flex; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; }
@@ -313,3 +313,4 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 .chosen .age { font-size: 12px; padding: 4px 10px; border-radius: 99px; background: var(--surface-2); color: var(--text-2); }
 .cgrid { display: grid; grid-template-columns: auto 1fr; gap: 7px 16px; font-size: 14px; }
 .clast { border-top: 1px solid var(--surface-3); padding-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.steps span.done { color: var(--text); }

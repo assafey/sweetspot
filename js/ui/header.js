@@ -6,13 +6,14 @@ import { actions } from '../controller.js';
 import { toast, gestures, icon, fx } from '../util.js';
 import { openDrawer, openSheet } from './overlays.js';
 
-// steps shown as icons: coffee bean, cup, star
+// steps shown as icons: coffee bean, sliders (brew setup), cup (brew), stars (taste)
 const STEP_ICON = {
-  setup: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="12" rx="6.5" ry="9" transform="rotate(35 12 12)"/><path d="M8.5 18.5c2-3 1-6 3-8.5s4-3 4.5-5"/></svg>',
+  pick: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="12" rx="6.5" ry="9" transform="rotate(35 12 12)"/><path d="M8.5 18.5c2-3 1-6 3-8.5s4-3 4.5-5"/></svg>',
+  setup: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>',
   brew: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M12 3v3"/></svg>',
-  taste: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>',
+  taste: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><g transform="translate(6.5 1.5) scale(.46)"><path d="M12 2l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 16.9 6.1 20l1.2-6.5L2.5 8.9 9.1 8z"/></g><g transform="translate(1 11) scale(.46)"><path d="M12 2l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 16.9 6.1 20l1.2-6.5L2.5 8.9 9.1 8z"/></g><g transform="translate(12 11) scale(.46)"><path d="M12 2l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 16.9 6.1 20l1.2-6.5L2.5 8.9 9.1 8z"/></g></svg>',
 };
-const STEPS = [['setup', 'Coffee'], ['brew', 'Brew'], ['taste', 'Taste']];
+const STEPS = [['pick', 'Coffee'], ['setup', 'Brew setup'], ['brew', 'Brew'], ['taste', 'Taste']];
 const RUN_LABEL = { flush: 'Stop flush', water: 'Stop water', steam: 'Stop steam' };
 const NAME = { flush: 'Flush', water: 'Hot water', steam: 'Steam' };
 
@@ -75,7 +76,14 @@ export function updateHeader(el) {
     b.classList.toggle('locked', brewing);
   }
   // steps are a progress indicator only; you move with the buttons on each screen
-  el.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === state.view));
+  // the Coffee screen is two steps: choosing the coffee, then its brew setup
+  const step = state.view === 'setup' ? (state.selectedBeanId ? 'setup' : 'pick') : state.view;
+  const order = STEPS.map((x) => x[0]), at = order.indexOf(step);
+  el.querySelectorAll('[data-view]').forEach((b) => {
+    const k = order.indexOf(b.dataset.view);
+    b.classList.toggle('on', k === at);
+    b.classList.toggle('done', at >= 0 && k < at);
+  });
   el.querySelector('.steps').setAttribute('aria-label', `Step ${STEPS.findIndex(([k]) => k === state.view) + 1} of 3`);
 
   const chip = (k, value, cls) => {
