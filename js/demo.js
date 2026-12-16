@@ -40,7 +40,8 @@ export function createDemo() {
   const listeners = { machine: new Set(), scale: new Set(), water: new Set(), app: new Set() };
   const devs = [{ id: 'sc1', name: 'Felicita Arc', type: 'scale', state: 'connected' }, { id: 'sc2', name: 'Decent Scale', type: 'scale', state: 'disconnected' }];
   const vis = { loaded: false, pw: '', s: { AutoUpload: true, LengthThreshold: 5, BackSync: false } };
-  const dset = { chargingMode: 'longevity' };
+  const cal = { flow: 1.0 };
+  const dset = { chargingMode: 'longevity', weightFlowMultiplier: 1.0 };
   const presence = { userPresenceEnabled: true, sleepTimeoutMinutes: 30, keepAwakeUntil: null, schedules: [{ id: 'w1', time: '07:00', daysOfWeek: [1, 2, 3, 4, 5], enabled: true, keepAwakeFor: 120 }] };
   const store = new Map([['quickProfiles', PROFILES.slice(0, 5).map((p) => p.id)]]);
   const beans = [
@@ -173,6 +174,8 @@ export function createDemo() {
     forgetDevice: (id) => { const i = devs.findIndex((x) => x.id === id); if (i >= 0) devs.splice(i, 1); return ok({}); },
     scaleInfo: () => ok({ batteryLevel: 64 }),
     setBrightness: () => ok({}),
+    getCalibration: () => ok({ flowMultiplier: cal.flow }),
+    setCalibration: (v) => { cal.flow = v; return ok({}); },
     listPlugins: () => ok([{ id: 'visualizer.reaplugin', name: 'Visualizer upload', loaded: vis.loaded, autoLoad: vis.loaded }]),
     pluginSettings: () => ok({ ...vis.s, Password: { isSet: !!vis.pw } }),
     setPluginSettings: (id, p) => { if ('Password' in p) { vis.pw = p.Password; delete p.Password; } Object.assign(vis.s, p); return ok(vis.s); },

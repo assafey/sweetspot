@@ -8,6 +8,7 @@ import { tankMl } from './tank.js';
 import { toast, debounce, daysSince, round, clamp } from './util.js';
 import { startUpdater } from './updater.js';
 import { startScaleWatch } from './scales.js';
+import { loadMaint, countShot, countWater, markDone } from './maint.js';
 
 const KIND_TO_STATE = { flush: 'flush', water: 'hotWater', steam: 'steam' };
 const STATE_TO_KIND = { flush: 'flush', hotWater: 'water', steam: 'steam', steamRinse: 'steam' };
@@ -115,6 +116,7 @@ async function loadProfiles() {
 
 async function loadQuickProfiles() {
   await loadGoals();
+  await loadMaint();
   const ids = await api.storeGet('quickProfiles').catch(() => null);
   state.quickProfiles = Array.isArray(ids) ? ids.slice(0, 6) : state.profiles.slice(0, 5).map((p) => p.id);
   emit();
@@ -151,6 +153,7 @@ function shotToSeries(shot) {
 // ---------------- live streams ----------------
 
 let lastState = 'idle';
+let prevMachineState = null, cycleStart = 0;
 function onMachine(s) {
   const m = state.machine;
   m.state = s.state ? s.state.state : m.state;
@@ -163,6 +166,16 @@ function onMachine(s) {
   m.steamTemp = s.steamTemperature ?? m.steamTemp;
   m.profileFrame = s.profileFrame ?? 0;
   state.running = STATE_TO_KIND[m.state] || null;
+  countWater(m);
+  // a finished cleaning / descale cycle resets its reminder
+  // (only if it ran at least a minute, so a cancelled start doesn't count)
+  if (m.state !== prevMachineState) {
+    const ran = cycleStart && Date.now() - cycleStart > 60000;
+    if (prevMachineState === 'cleaning' && ran) markDone('backflush');
+    if (prevMachineState === 'descaling' && ran) markDone('descale');
+    cycleStart = m.state === 'cleaning' || m.state === 'descaling' ? Date.now() : 0;
+  }
+  prevMachineState = m.state;
 
   if (m.state === 'espresso' && lastState !== 'espresso') {
     // Shots may only start on the Brew screen. The group head can't be locked,
@@ -254,6 +267,7 @@ function finishShot() {
   const finished = { id: null, samples: shot.samples, metrics: metrics(shot.samples, ctx), context: { ...ctx }, profile: state.workflow && state.workflow.profile && state.workflow.profile.title, profileData: state.workflow && state.workflow.profile };
   const prev = state.previousShot;
   state.lastShot = { ...finished, previous: prev };
+  countShot();
   // the suggested grind has been used now
   if (state.selectedBeanId && state.nextGrind[state.selectedBeanId] != null) {
     const ng = { ...state.nextGrind }; delete ng[state.selectedBeanId]; state.nextGrind = ng;

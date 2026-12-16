@@ -5,12 +5,13 @@ import { actions, readiness } from '../controller.js';
 import { esc, fx, icon, gestures } from '../util.js';
 import { profilePreview } from './chart.js';
 import { openSheet } from './overlays.js';
+import { dueItems, progress, fmtUsed } from '../maint.js';
 
 let query = '';
 
 export function setupKey() {
   const ctx = (state.workflow && state.workflow.context) || {};
-  return JSON.stringify([state.beans.map((b) => [b.id, b.ageDays]), state.lastByBean, state.recipe, state.filled, state.selectedBeanId, state.selectedProfileId, state.yieldFromProfile, query, ctx.grinderSetting, ctx.targetDoseWeight, ctx.targetYield,
+  return JSON.stringify([dueItems().map((i) => i.key), state.beans.map((b) => [b.id, b.ageDays]), state.lastByBean, state.recipe, state.filled, state.selectedBeanId, state.selectedProfileId, state.yieldFromProfile, query, ctx.grinderSetting, ctx.targetDoseWeight, ctx.targetYield,
     state.workflow && state.workflow.profile && state.workflow.profile.title, state.quickProfiles, state.profiles.length]);
 }
 
@@ -37,6 +38,7 @@ function renderPicker(el) {
           style="flex:1;background:transparent;border:0;outline:none;color:var(--text);font-size:15px"></label>
       <button class="btn primary" style="height:48px" data-act="add-coffee">${icon.plus}Add coffee</button>
     </div>
+    ${dueItems().length ? `<div class="duebar">${icon.bulb}<span>${dueItems().map((i) => `<b>${i.name}</b> is due (${fmtUsed(progress(i.key))})`).join(' · ')}</span><button data-act="maint">Open maintenance</button></div>` : ''}
     <div class="pgrid">
       ${beans.map((b) => `
         <button class="pcard" data-bean="${esc(b.id)}">
@@ -56,6 +58,8 @@ function renderPicker(el) {
     tap: () => actions.selectBean(b.dataset.bean),
     longPress: () => openSheet('beanMenu', { id: b.dataset.bean }),
   }));
+  const mb = el.querySelector('[data-act="maint"]');
+  if (mb) mb.addEventListener('click', () => openSheet('settings', { tab: 'machine' }));
   el.querySelectorAll('[data-act="add-coffee"],[data-act="add-coffee2"]').forEach((b) => b.addEventListener('click', () => openSheet('addCoffee')));
 }
 

@@ -5,6 +5,7 @@ import { actions, useDemo } from '../controller.js';
 import { gatewayAddress, api } from '../api.js';
 import { esc, fx, icon, clamp, round, toast } from '../util.js';
 import { steamCurve } from '../steam.js';
+import { ITEMS, maint, progress, markDone, setPlan, fmtUsed } from '../maint.js';
 import { scales, refreshScales, searchScales, connectScale, disconnectScale, forgetScale } from '../scales.js';
 import { drawGrind, drawDrum, dragSurface, fmt } from './dials.js';
 import { update, updateAvailable, checkForUpdate, installUpdate, REPO } from '../updater.js';
@@ -65,6 +66,7 @@ async function loadMachineCfg() {
   machineCfg.loading = true; machineCfg.error = '';
   try { const p = await api.getPresence(); machineCfg.p = { ...p, schedules: p.schedules || [] }; } catch (e) { machineCfg.error = e.message; }
   try { machineCfg.s = await api.getSettings(); } catch { machineCfg.s = null; }
+  try { machineCfg.cal = await api.getCalibration(); } catch { machineCfg.cal = null; }
   await refreshScales();
   machineCfg.loading = false;
   if (current && current.kind === 'settings' && !sheet().hidden) renderSheet();
@@ -367,6 +369,16 @@ function renderSheet() {
            <span style="display:flex;gap:10px"><button class="btn" data-go="settings">Back</button><button class="btn primary" data-vis-save ${draft.checking ? 'disabled' : ''}>${draft.checking ? '<span class="spin"></span> Checking…' : 'Check and save'}</button></span></div>`;
   }
 
+  if (kind === 'maintStart') {
+    const it = ITEMS.find((x) => x.key === opts.key) || ITEMS[0];
+    html = head(`Start ${it.name.toLowerCase()}?`, it.how)
+      + `<div class="card" style="padding:14px 16px;font-size:14px;line-height:1.5">
+          ${it.key === 'descale' ? '1. Empty the tank and fill it with descaling solution.<br>2. Put a large jug under the group head and the steam wand.<br>3. Tap Start. The machine runs the descale program by itself.<br>4. Afterwards empty, rinse and refill the tank with fresh water and flush.' : '1. Put the blind basket in the portafilter with a little cleaner.<br>2. Lock it into the group head.<br>3. Tap Start. The machine runs its cleaning cycle.<br>4. Afterwards rinse the basket and run a flush.'}
+        </div>
+        <div class="faint" style="font-size:12px">The reminder resets when the cycle finishes. If the machine doesn't start, start it from the group head or Decent's own menu, then tap Done.</div>
+        <div class="row"><button class="btn" data-go="settings">Back</button><button class="btn primary" data-mstart="${it.key}">Start ${it.name.toLowerCase()}</button></div>`;
+  }
+
   if (kind === 'geminiTest') {
     const rows = [['reach', 'The tablet can reach Google'], ['key', 'Google accepts the key'], ['model', 'A Gemini model answers']];
     const r = draft.results;
@@ -431,7 +443,28 @@ function renderSheet() {
             <span style="display:flex;align-items:center;gap:8px;margin-left:auto"><button class="toggle ${x.enabled ? 'on' : ''}" data-sen="${x.id}" aria-label="Schedule on or off"></button><button class="close" data-sdel="${x.id}" aria-label="Delete schedule">${icon.close}</button></span>
           </div>`;
         };
-        body = group('SLEEP')
+        const mrow = (it) => {
+          const p = progress(it.key), pct = Math.min(100, p.pct * 100);
+          return `<div class="mrow ${p.due ? 'due' : ''}">
+            <div style="min-width:0"><div class="h">${it.name}${p.due ? ' <span class="duechip">due</span>' : ''}</div>
+              <div class="d">${fmtUsed(p)}${p.last ? ' · last done ' + new Date(p.last).toLocaleDateString() : ''}</div>
+              <div class="mbar"><i style="width:${pct}%"></i></div></div>
+            <span style="display:flex;align-items:center;gap:6px"><span class="faint" style="font-size:12px">every</span>
+              <button class="sbtn sm" data-mev="${it.key}" data-d="-1" aria-label="Less often">−</button>
+              <span class="mono" style="min-width:44px;text-align:center">${p.every}</span>
+              <button class="sbtn sm" data-mev="${it.key}" data-d="1" aria-label="More often">+</button>
+              <button class="pill" data-munit="${it.key}" style="height:36px;min-width:72px">${p.unit === 'shots' ? 'shots' : 'litres'}</button></span>
+            <span style="display:flex;gap:8px">${it.start ? `<button class="btn" data-mk="${it.key}">Start</button>` : ''}<button class="btn" data-mdone="${it.key}">Done</button></span>
+          </div>`;
+        };
+        const cal = m.cal, sw = m.s && m.s.weightFlowMultiplier;
+        body = group('MAINTENANCE')
+          + `<div class="faint" style="font-size:12px;margin:-4px 0 4px">Counted from every shot and the water the machine pumps. A reminder shows on the Coffee screen when one is due.</div>`
+          + ITEMS.map(mrow).join('')
+          + group('CALIBRATION')
+          + (sw != null ? row('Stop early for drips', `Stops this many seconds of flow before the target, so the drips land on target · now ${fx(sw)} s`, `<span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-sw="-0.1" aria-label="Less">−</button><span class="mono" style="min-width:64px;text-align:center">${fx(sw)} s</span><button class="sbtn sm" data-sw="0.1" aria-label="More">+</button></span>`) : '')
+          + (cal && cal.flowMultiplier != null ? row('Flow calibration', 'If a shot weighs more than the machine says it poured, raise this; if less, lower it. 1.00 is factory.', `<span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-fc="-0.01" aria-label="Lower">−</button><span class="mono" style="min-width:64px;text-align:center">${(+cal.flowMultiplier).toFixed(2)}</span><button class="sbtn sm" data-fc="0.01" aria-label="Higher">+</button></span>`) : '')
+          + group('SLEEP')
           + row('Sleep when idle', on ? `Goes to sleep after ${p.sleepTimeoutMinutes} min with no use${awake}` : 'Off · the machine stays warm until you tap Sleep', `<button class="toggle ${on ? 'on' : ''}" data-msleep aria-label="Sleep when idle"></button>`)
           + (on ? row('Idle time before sleep', 'Any touch on this screen or use of the machine restarts it', `<span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-mto="-1" aria-label="Shorter">−</button><span class="mono" style="min-width:84px;text-align:center">${p.sleepTimeoutMinutes} min</span><button class="sbtn sm" data-mto="1" aria-label="Longer">+</button></span>`) : '')
           + group('WAKE UP AND KEEP WARM')
@@ -835,6 +868,33 @@ function bindSheet(el) {
   el.querySelectorAll('[data-charge]').forEach((b) => b.addEventListener('click', () => {
     machineCfg.s.chargingMode = b.dataset.charge; renderSheet();
     machineDo(() => api.setSettings({ chargingMode: b.dataset.charge }));
+  }));
+  el.querySelectorAll('[data-mk]').forEach((b) => b.addEventListener('click', () => openSheet('maintStart', { key: b.dataset.mk })));
+  el.querySelectorAll('[data-mdone]').forEach((b) => b.addEventListener('click', () => { markDone(b.dataset.mdone); toast('Marked done'); renderSheet(); }));
+  el.querySelectorAll('[data-munit]').forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.munit, d = maint.data[k], unit = d.unit === 'shots' ? 'litres' : 'shots';
+    const it = ITEMS.find((x) => x.key === k);
+    setPlan(k, { unit, every: unit === it.unit ? it.every : unit === 'shots' ? 200 : 50 }); renderSheet();
+  }));
+  el.querySelectorAll('[data-mev]').forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.mev, d = maint.data[k], st = d.unit === 'shots' ? 10 : 5;
+    setPlan(k, { every: clamp(d.every + +b.dataset.d * st, st, 2000) }); renderSheet();
+  }));
+  const mst = el.querySelector('[data-mstart]');
+  if (mst) mst.addEventListener('click', async () => {
+    const it = ITEMS.find((x) => x.key === mst.dataset.mstart);
+    try { await api.requestState(it.start); toast(`${it.name} started`); closeAll(); }
+    catch (e) { toast('The machine did not start it: ' + e.message, 5000); }
+  });
+  el.querySelectorAll('[data-sw]').forEach((b) => b.addEventListener('click', () => {
+    const v = +clamp((machineCfg.s.weightFlowMultiplier || 0) + +b.dataset.sw, 0, 3).toFixed(1);
+    machineCfg.s.weightFlowMultiplier = v; renderSheet();
+    machineDo(() => api.setSettings({ weightFlowMultiplier: v }));
+  }));
+  el.querySelectorAll('[data-fc]').forEach((b) => b.addEventListener('click', () => {
+    const v = +clamp(+machineCfg.cal.flowMultiplier + +b.dataset.fc, 0.5, 1.5).toFixed(2);
+    machineCfg.cal.flowMultiplier = v; renderSheet();
+    machineDo(() => api.setCalibration(v).catch((e) => { throw new Error(e.status === 403 || e.status === 401 ? 'Decaid only allows flow calibration from its own settings screen' : e.message); }));
   }));
   const scs = el.querySelector('[data-sc-search]');
   if (scs) scs.addEventListener('click', async () => { const p = searchScales(); renderSheet(); await p; if (current.kind === 'settings') renderSheet(); });

@@ -96,6 +96,9 @@ const live = {
   disconnectDevice: (id) => request('PUT', '/api/v1/devices/disconnect', { deviceId: id }, 15000),
   forgetDevice: (id) => request('PUT', '/api/v1/devices/forget', { deviceId: id }),
   scaleInfo: () => request('GET', '/api/v1/scale/info'),
+  // DE1 flow calibration (privileged in Decaid: may be refused for skins)
+  getCalibration: () => request('GET', '/api/v1/machine/calibration'),
+  setCalibration: (flowMultiplier) => request('POST', '/api/v1/machine/calibration', { flowMultiplier }),
   // screen
   setBrightness: (v) => request('PUT', '/api/v1/display/brightness', { brightness: v }),
   // Decaid plugins (Visualizer upload is built in: visualizer.reaplugin)

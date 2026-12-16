@@ -243,3 +243,12 @@ button.bigval:active { background: var(--surface-2); }
 #sleep[hidden] { display: none; }
 #sleep .zz { font-size: 28px; color: #4A403A; letter-spacing: .1em; }
 #sleep .hint { font-size: 14px; color: #3A332F; }
+.mrow { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 18px; align-items: center; padding: 12px 0; border-top: 1px solid var(--surface-3); }
+.mrow .h { font-size: 15px; font-weight: 500; }
+.mrow .d { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.mbar { height: 4px; border-radius: 2px; background: var(--surface-3); margin-top: 8px; max-width: 320px; overflow: hidden; }
+.mbar i { display: block; height: 100%; background: var(--green); }
+.mrow.due .mbar i { background: var(--amber); }
+.duechip { font-size: 11px; color: var(--ink); background: var(--amber); padding: 1px 7px; border-radius: 99px; margin-left: 6px; }
+.duebar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 14px; border-radius: 12px; background: rgba(245,165,36,.08); color: var(--amber); font-size: 14px; }
+.duebar button { color: var(--text); text-decoration: underline; font-size: 13px; }
