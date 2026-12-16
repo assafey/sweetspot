@@ -384,6 +384,15 @@ function renderSheet() {
         <div class="row"><button class="btn" data-go="settings">Back</button><button class="btn primary" data-mstart="${it.key}">Start ${it.name.toLowerCase()}</button></div>`;
   }
 
+  if (kind === 'transport') {
+    html = head('Prepare for transport?', 'The machine pushes the water out of its boilers and pipes with air, so nothing freezes, leaks or grows inside while it is moved or stored.')
+      + `<div class="card" style="padding:14px 16px;font-size:14px;line-height:1.5">
+          1. Let the machine cool down if it was just used.<br>2. Take out the water tank and empty the drip tray.<br>3. Put a jug or a towel under the group head and the steam wand. Water will come out.<br>4. Tap Start and keep the machine switched on until it says it is done.<br>5. Then switch it off and pack it.
+        </div>
+        <div class="faint" style="font-size:12px;line-height:1.5">Afterwards the machine is empty. Next time you use it, fill the tank and switch it on: it refills itself and needs to heat up again before the first shot. If the machine doesn't start, use Decent's own transport option.</div>
+        <div class="row"><button class="btn" data-go="settings">Back</button><button class="btn primary" data-tstart>Start transport purge</button></div>`;
+  }
+
   if (kind === 'geminiTest') {
     const rows = [['reach', 'The tablet can reach Google'], ['key', 'Google accepts the key'], ['model', 'A Gemini model answers']];
     const r = draft.results;
@@ -466,6 +475,7 @@ function renderSheet() {
         body = group('MAINTENANCE')
           + `<div class="faint" style="font-size:12px;margin:-4px 0 4px">Counted from every shot and the water the machine pumps. A reminder shows on the Coffee screen when one is due.</div>`
           + ITEMS.map(mrow).join('')
+          + row('Prepare for transport', 'Pushes the water out of the machine with air (air purge), so it can be moved or shipped without water inside', '<button class="btn" data-transport>Start</button>')
           + group('CALIBRATION')
           + (sw != null ? row('Stop early for drips', `Stops this many seconds of flow before the target, so the drips land on target · now ${fx(sw)} s`, `<span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-sw="-0.1" aria-label="Less">−</button><span class="mono" style="min-width:64px;text-align:center">${fx(sw)} s</span><button class="sbtn sm" data-sw="0.1" aria-label="More">+</button></span>`) : '')
           + (cal && cal.flowMultiplier != null ? row('Flow calibration', 'If a shot weighs more than the machine says it poured, raise this; if less, lower it. 1.00 is factory.', `<span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-fc="-0.01" aria-label="Lower">−</button><span class="mono" style="min-width:64px;text-align:center">${(+cal.flowMultiplier).toFixed(2)}</span><button class="sbtn sm" data-fc="0.01" aria-label="Higher">+</button></span>`) : '')
@@ -885,6 +895,13 @@ function bindSheet(el) {
     const k = b.dataset.mev, d = maint.data[k], st = d.unit === 'shots' ? 10 : 5;
     setPlan(k, { every: clamp(d.every + +b.dataset.d * st, st, 2000) }); renderSheet();
   }));
+  const tr = el.querySelector('[data-transport]');
+  if (tr) tr.addEventListener('click', () => openSheet('transport'));
+  const tst = el.querySelector('[data-tstart]');
+  if (tst) tst.addEventListener('click', async () => {
+    try { await api.requestState('airPurge'); toast('Transport purge started. Keep the machine on until it finishes.', 6000); closeAll(); }
+    catch (e) { toast('The machine did not start it: ' + e.message, 5000); }
+  });
   const mst = el.querySelector('[data-mstart]');
   if (mst) mst.addEventListener('click', async () => {
     const it = ITEMS.find((x) => x.key === mst.dataset.mstart);
