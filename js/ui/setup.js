@@ -11,7 +11,7 @@ let query = '';
 
 export function setupKey() {
   const ctx = (state.workflow && state.workflow.context) || {};
-  return JSON.stringify([dueItems().map((i) => i.key), state.beans.map((b) => [b.id, b.ageDays]), state.lastByBean, state.recipe, state.filled, state.selectedBeanId, state.selectedProfileId, state.yieldFromProfile, query, ctx.grinderSetting, ctx.targetDoseWeight, ctx.targetYield,
+  return JSON.stringify([sortBy, dueItems().map((i) => i.key), state.beans.map((b) => [b.id, b.ageDays]), state.lastByBean, state.recipe, state.filled, state.selectedBeanId, state.selectedProfileId, state.yieldFromProfile, query, ctx.grinderSetting, ctx.targetDoseWeight, ctx.targetYield,
     state.workflow && state.workflow.profile && state.workflow.profile.title, state.quickProfiles, state.profiles.length]);
 }
 
@@ -26,9 +26,21 @@ function lastLine(s) {
 }
 
 // Step 1a: only the coffees. Choosing one loads its last recipe.
+// Coffee order on the selection screen: most recently brewed first (then
+// coffees never brewed, freshest roast first), or by name, or by roast date.
+let sortBy = (() => { try { return localStorage.getItem('sweetspot.coffeeSort') || 'recent'; } catch { return 'recent'; } })();
+const lastAt = (b) => { const s = state.lastByBean[b.id]; return s ? new Date(s.timestamp).getTime() : 0; };
+const roastAt = (b) => (b.batch && b.batch.roastDate ? new Date(b.batch.roastDate).getTime() : 0);
+function sorted(list) {
+  const a = list.slice();
+  if (sortBy === 'name') return a.sort((x, y) => x.name.localeCompare(y.name));
+  if (sortBy === 'roast') return a.sort((x, y) => roastAt(y) - roastAt(x));
+  return a.sort((x, y) => lastAt(y) - lastAt(x) || roastAt(y) - roastAt(x));
+}
+
 function renderPicker(el) {
   const q = query.trim().toLowerCase();
-  const beans = state.beans.filter((b) => !q || `${b.name} ${b.roaster}`.toLowerCase().includes(q));
+  const beans = sorted(state.beans.filter((b) => !q || `${b.name} ${b.roaster}`.toLowerCase().includes(q)));
   el.innerHTML = `
   <div class="picker">
     <div class="row" style="gap:16px">
@@ -36,6 +48,7 @@ function renderPicker(el) {
       <label class="row card" style="flex:1;max-width:420px;padding:0 14px;height:48px;border-radius:12px;justify-content:flex-start;gap:10px;color:var(--muted)">
         ${icon.search}<input class="search" placeholder="Search coffees" aria-label="Search coffees" value="${esc(query)}"
           style="flex:1;background:transparent;border:0;outline:none;color:var(--text);font-size:15px"></label>
+      <span class="seg sortseg">${[['recent', 'Recent'], ['name', 'A–Z'], ['roast', 'Freshest']].map(([k, n]) => `<button class="${sortBy === k ? 'on' : ''}" data-sort="${k}">${n}</button>`).join('')}</span>
       <button class="btn primary" style="height:48px" data-act="add-coffee">${icon.plus}Add coffee</button>
     </div>
     ${dueItems().length ? `<div class="duebar">${icon.bulb}<span>${dueItems().map((i) => `<b>${i.name}</b> is due (${fmtUsed(progress(i.key))})`).join(' · ')}</span><button data-act="maint">Open maintenance</button></div>` : ''}
@@ -57,6 +70,11 @@ function renderPicker(el) {
   el.querySelectorAll('[data-bean]').forEach((b) => gestures(b, {
     tap: () => actions.selectBean(b.dataset.bean),
     longPress: () => openSheet('beanMenu', { id: b.dataset.bean }),
+  }));
+  el.querySelectorAll('[data-sort]').forEach((b) => b.addEventListener('click', () => {
+    sortBy = b.dataset.sort;
+    try { localStorage.setItem('sweetspot.coffeeSort', sortBy); } catch { /* keep in memory */ }
+    renderPicker(el);
   }));
   const mb = el.querySelector('[data-act="maint"]');
   if (mb) mb.addEventListener('click', () => openSheet('settings', { tab: 'machine' }));
