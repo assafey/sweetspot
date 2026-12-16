@@ -289,6 +289,28 @@ function finishShot() {
   }, 1500);
 }
 
+// After a save: if Visualizer upload is on, wait for Decaid's Visualizer
+// plugin to mark the shot as uploaded (it stores the Visualizer id on the
+// shot) and say so. Checks every 3 s for up to a minute.
+async function watchVisualizer(id) {
+  let auto = false;
+  try {
+    const list = await api.listPlugins();
+    const p = (Array.isArray(list) ? list : []).find((x) => x.id === 'visualizer.reaplugin');
+    if (!p || !(p.loaded || p.autoLoad)) return;
+    const st = await api.pluginSettings('visualizer.reaplugin');
+    if (!st || !st.Username) return;
+    auto = st.AutoUpload !== false;
+  } catch { return; }
+  if (!auto) return;
+  const visId = (s) => { const x = (s && s.annotations && s.annotations.extras) || {}; return x.visualizerId != null ? x.visualizerId : x.visualizer && x.visualizer.shot_id; };
+  for (let i = 0; i < 20; i++) {
+    await new Promise((r) => setTimeout(r, i ? 3000 : 1500));
+    try { if (visId(await api.getShot(id))) { toast('Uploaded to Visualizer ✓', 3500); return; } } catch { /* keep trying */ }
+  }
+  toast('Not uploaded to Visualizer yet. Check the account in Settings → App.', 5000);
+}
+
 // A starting rating from the goals: 5 when every measured goal is met, one
 // less for each one missed. Only pre-selected on the Taste screen; nothing is
 // saved until the user taps Save.
@@ -551,6 +573,7 @@ const actions2 = {
           },
         });
         toast('Shot saved');
+        watchVisualizer(shot.id);
       } catch (e) { toast('Could not save notes: ' + e.message); }
     } else {
       toast('The machine has not stored this shot yet, so the notes were not saved');

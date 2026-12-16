@@ -165,7 +165,12 @@ export function createDemo() {
       const items = shots.filter((x) => !name || (x.workflow.context || {}).coffeeName === name).map(({ measurements, ...x }) => x);
       return ok({ items: items.slice(0, +qp.get('limit') || 20), total: items.length });
     },
-    getShot: (id) => ok(shots.find((s) => s.id === id)),
+    getShot: (id) => {
+      const s = shots.find((x) => x.id === id);
+      // demo Visualizer: "uploads" a few seconds after the shot when upload is on and signed in
+      if (s && vis.loaded && vis.pw && Date.now() - new Date(s.timestamp) > 3000) s.annotations = { ...s.annotations, extras: { ...((s.annotations || {}).extras || {}), visualizerId: 'demo-' + s.id.slice(-6) } };
+      return ok(s);
+    },
     deleteShot: (id) => { const i = shots.findIndex((s) => s.id === id); if (i >= 0) shots.splice(i, 1); return ok({}); },
     updateShot: (id, patch) => { const s = shots.find((x) => x.id === id); if (s) s.annotations = { ...s.annotations, ...(patch.annotations || {}) }; return ok(s); },
     getSettings: () => ok({ ...dset, chargingState: { mode: dset.chargingMode, batteryPercent: 52, usbChargerOn: false } }),
