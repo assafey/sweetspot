@@ -16,7 +16,8 @@ from playwright.sync_api import sync_playwright
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 COV_DIR = ROOT / '.coverage' / 'v8'
 SHOTS = pathlib.Path(os.environ.get('SHOTS_DIR', '/tmp/sweetspot-tests'))
-HIDE_BANNER = '#banner{display:none!important}'
+# no demo banner, and no fades or slides: every screen settles at once
+HIDE_BANNER = '#banner{display:none!important} *,*::before,*::after{transition:none!important;animation:none!important}'
 
 
 class _Quiet(http.server.SimpleHTTPRequestHandler):
@@ -26,6 +27,20 @@ class _Quiet(http.server.SimpleHTTPRequestHandler):
     def end_headers(self):
         self.send_header('Cache-Control', 'no-store')  # every test sees the current files
         super().end_headers()
+
+
+def pytest_addoption(parser):
+    parser.addoption('--shard', default='', help='k/n: run only the k-th of n slices (scripts/integration.sh runs n side by side)')
+
+
+def pytest_collection_modifyitems(config, items):
+    shard = config.getoption('--shard')
+    if not shard:
+        return
+    k, n = (int(x) for x in shard.split('/'))
+    # spread the slow kinds (crawls, shots) evenly: deal the tests round-robin in a fixed order
+    keep = [it for i, it in enumerate(sorted(items, key=lambda it: it.nodeid)) if i % n == k - 1]
+    items[:] = [it for it in items if it in keep]
 
 
 @pytest.fixture(scope='session')
@@ -92,6 +107,7 @@ class App:
         page.route('https://visualizer.coffee/**', lambda r: r.fulfill(status=404, body=''))
         page.route('https://fonts.googleapis.com/**', lambda r: r.fulfill(status=200, body='', content_type='text/css'))
         page.route('https://fonts.gstatic.com/**', lambda r: r.fulfill(status=404, body=''))
+        page.add_init_script("document.addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.textContent = %r; document.head.appendChild(st); })" % HIDE_BANNER)
         self.cdp = page.context.new_cdp_session(page)
         self.cdp.send('Profiler.enable')
         self.cdp.send('Profiler.startPreciseCoverage', {'callCount': True, 'detailed': True})
@@ -107,13 +123,30 @@ class App:
             COV_DIR.mkdir(parents=True, exist_ok=True)
             (COV_DIR / f'browser-{self.name}-{uuid.uuid4().hex[:8]}.json').write_text(json.dumps({'result': res}))
 
-    def open(self, query='demo', wait=1500, init=None):
-        """Load the app. query: 'demo', 'demo&kb', '' (real client), … init: JS to run before the app."""
+    def open(self, query='demo', wait=None, init=None, fast=True):
+        """Load the app. query: 'demo', 'demo&kb', '' (real client), … init: JS to run before the app.
+        The demo machine runs 10× faster in tests (?fast). Waits until the first screen is drawn."""
         self.take_coverage()
         if init:
             self.page.add_init_script(init)
+        if fast and query.startswith('demo') and 'fast' not in query:
+            query += '&fast'
         self.page.goto(f'{self.base}/?{query}')
-        self.page.wait_for_timeout(wait)
+        if wait is not None:
+            self.page.wait_for_timeout(wait)
+        else:
+            # drawn, and on the demo machine: coffees, profiles, workflow and last shots loaded
+            ready = """(demo) => import('/js/store.js').then(({ state: s }) => {
+                const v = document.getElementById('view');
+                if (!v || !v.children.length) return false;
+                if (!demo) return true;
+                return s.beans.length > 0 && s.profiles.length > 0 && !!s.workflow && Object.keys(s.lastByBean || {}).length > 0;
+            })"""
+            for _ in range(160):
+                if self.page.evaluate(ready, query.startswith('demo')):
+                    break
+                self.page.wait_for_timeout(50)
+            self.frames(2)
         self.page.add_style_tag(content=HIDE_BANNER)
         return self
 
@@ -129,10 +162,10 @@ class App:
         return self.js(f"import('/js/store.js').then(({{state, prefs}}) => {expr})")
 
     def wait_view(self, want, secs=60):
-        for _ in range(secs * 4):
+        for _ in range(secs * 20):
             if self.view() == want:
                 return
-            self.page.wait_for_timeout(250)
+            self.page.wait_for_timeout(50)
         raise AssertionError(f'expected view {want!r}, got {self.view()!r}')
 
     def wait_text(self, text, secs=10):
@@ -140,6 +173,32 @@ class App:
 
     def wait(self, ms):
         self.page.wait_for_timeout(ms)
+
+    def until(self, expr, secs=5):
+        """Poll a state expression (like state()) until it is truthy; returns its last value."""
+        v = None
+        for _ in range(int(secs * 20)):
+            v = self.state(expr)
+            if v:
+                return v
+            self.page.wait_for_timeout(50)
+        return v
+
+    def settle(self, quiet=100, cap=3000):
+        """Wait until the page stops changing: no DOM change for `quiet` ms (at most `cap` ms)."""
+        self.page.evaluate("""([quiet, cap]) => new Promise((done) => {
+            // only new or removed elements count: live numbers (text) change all the time
+            const real = (ms) => ms.some((m) => [...m.addedNodes, ...m.removedNodes].some((n) => n.nodeType === 1));
+            let t; const o = new MutationObserver((ms) => { if (!real(ms)) return; clearTimeout(t); t = setTimeout(end, quiet); });
+            const end = () => { o.disconnect(); clearTimeout(cap_t); done(); };
+            const cap_t = setTimeout(end, cap);
+            o.observe(document.body, { childList: true, subtree: true });
+            t = setTimeout(end, quiet);
+        })""", [quiet, cap])
+
+    def frames(self, n=2):
+        """Wait for n animation frames: long enough for a render after a state change."""
+        self.page.evaluate(f"new Promise((r) => {{ let k = {n}; const f = () => (--k ? requestAnimationFrame(f) : r()); requestAnimationFrame(f); }})")
 
     # -- input
     def click(self, sel, ms=250):
@@ -174,8 +233,9 @@ class App:
 
     def shot_to_taste(self):
         self.start_shot()
-        self.wait_view('taste', 90)
-        self.wait(2200)  # Decaid stores the shot; the app looks up its id
+        self.wait_view('taste', 30)
+        # Decaid stores the shot; the app looks up its id about 1.5 s later
+        self.until("!!(state.lastShot && state.lastShot.id)", 8)
 
     def connect_visualizer(self, auto=False):
         self.js("""async (auto) => { const { api } = await import('/js/api.js');
@@ -188,48 +248,68 @@ class App:
         self.last_action = f'{path}: {call}'
         return self.js(f"import('/js/{path}').then(async (m) => {{ return await {call}; }}).then(() => true)")
 
+    MARK = """([scope, sel, i, skip]) => {
+        document.querySelectorAll('[data-crawl]').forEach((e) => e.removeAttribute('data-crawl'));
+        const all = [...document.querySelectorAll(scope)].flatMap((s) => [...s.querySelectorAll(sel)]);
+        const el = all[i];
+        if (!el) return null;
+        const label = (el.getAttribute('aria-label') || el.textContent || el.name || el.className || el.tagName).trim().slice(0, 40);
+        const visible = el.offsetParent !== null || el.getClientRects().length > 0;
+        if (!visible || el.disabled || skip.some((s) => el.matches(s))) return null;
+        el.setAttribute('data-crawl', '1');
+        // controls of the same kind (same tag, attributes and class) share a handler: tap one of each,
+        // except where a data value says what the control does (data-go=Pour, data-sec=AI, …)
+        const keyAttrs = [...el.attributes].filter((a) => !['data-crawl', 'style', 'aria-label', 'title', 'value', 'placeholder'].includes(a.name))
+          .map((a) => /^data-(act|action|go|sec|tab|view|id|kind|mode|sort|filter|nudge|seg|st|v)$/.test(a.name) ? a.name + '=' + a.value : a.name).sort().join(' ');
+        return { tag: el.tagName, type: el.type || '', label, kind: el.tagName + ' ' + el.className.replace(/\\bon\\b/, '').trim() + ' ' + keyAttrs };
+    }"""
+
     def crawl(self, reset, scope='body', skip=(), limit=200):
-        """Click every control in `scope`, one at a time, calling reset() before each.
+        """Use one control of each kind in `scope`, calling reset() before each.
         Fails the test (via the page-error check) if any control throws. Returns how many were used."""
+        debug = os.environ.get('CRAWL_DEBUG')
         reset()
         n = self.js(f"(sel) => {{ const all = [...document.querySelectorAll('{scope}')].flatMap((s) => [...s.querySelectorAll(sel)]); return all.length; }}", CLICKABLE)
-        used = 0
+        used, seen, dirty = 0, set(), False
         for i in range(min(n, limit)):
-            if i:
+            if dirty:
                 reset()
-            info = self.js("""([scope, sel, i, skip]) => {
-                document.querySelectorAll('[data-crawl]').forEach((e) => e.removeAttribute('data-crawl'));
-                const all = [...document.querySelectorAll(scope)].flatMap((s) => [...s.querySelectorAll(sel)]);
-                const el = all[i];
-                if (!el) return null;
-                const label = (el.getAttribute('aria-label') || el.textContent || el.name || el.className || el.tagName).trim().slice(0, 40);
-                const visible = el.offsetParent !== null || el.getClientRects().length > 0;
-                if (!visible || el.disabled || skip.some((s) => el.matches(s))) return null;
-                el.setAttribute('data-crawl', '1');
-                return { tag: el.tagName, type: el.type || '', label };
-            }""", [scope, CLICKABLE, i, list(skip)])
-            if not info:
+                dirty = False
+            info = self.js(self.MARK, [scope, CLICKABLE, i, list(skip)])
+            if debug: print('INFO', i, info)
+            if not info or info['kind'] in seen or info['type'] == 'file':
                 continue
+            seen.add(info['kind'])
+            dirty = True
             self.last_action = f"crawl {scope} #{i} <{info['tag']}> {info['label']!r}"
-            loc = self.page.locator('[data-crawl]')
-            try:
-                if info['tag'] in ('INPUT', 'TEXTAREA') and info['type'] not in ('checkbox', 'radio', 'range', 'file', 'button', 'submit'):
-                    loc.fill('2026-12-01' if info['type'] == 'date' else '12', timeout=1500)
-                    loc.press('Tab', timeout=1500)
-                elif info['type'] == 'range':
-                    self.js("() => { const e = document.querySelector('[data-crawl]'); e.value = e.max || 1; e.dispatchEvent(new Event('input', {bubbles: true})); e.dispatchEvent(new Event('change', {bubbles: true})); }")
-                elif info['tag'] == 'SELECT':
-                    self.js("() => { const e = document.querySelector('[data-crawl]'); e.selectedIndex = e.options.length - 1; e.dispatchEvent(new Event('change', {bubbles: true})); }")
-                elif info['type'] == 'file':
-                    continue
-                else:
-                    loc.click(timeout=1500)
-            except Exception:
-                continue  # covered by an overlay or moved away: not a bug in itself
-            self.page.wait_for_timeout(80)
+            for attempt in range(3):  # the screen may redraw under us: find the control again
+                if attempt:
+                    self.settle(60)
+                    if not self.js(self.MARK, [scope, CLICKABLE, i, list(skip)]):
+                        break
+                try:
+                    self._use(info)
+                    break
+                except Exception as e:
+                    if debug: print('RETRY', self.last_action, str(e).splitlines()[0])
+            else:
+                continue  # covered by an overlay or gone: not a bug in itself
+            self.settle(60)
             used += 1
             assert not self.errors, 'JavaScript error:\n' + '\n'.join(self.errors)
         return used
+
+    def _use(self, info):
+        loc = self.page.locator('[data-crawl]')
+        if info['tag'] in ('INPUT', 'TEXTAREA') and info['type'] not in ('checkbox', 'radio', 'range', 'button', 'submit'):
+            loc.fill('2026-12-01' if info['type'] == 'date' else '12', timeout=500)
+            loc.press('Tab', timeout=500)
+        elif info['type'] == 'range':
+            self.js("() => { const e = document.querySelector('[data-crawl]'); e.value = e.max || 1; e.dispatchEvent(new Event('input', {bubbles: true})); e.dispatchEvent(new Event('change', {bubbles: true})); }")
+        elif info['tag'] == 'SELECT':
+            self.js("() => { const e = document.querySelector('[data-crawl]'); e.selectedIndex = e.options.length - 1; e.dispatchEvent(new Event('change', {bubbles: true})); }")
+        else:
+            loc.click(timeout=500)
 
     def gemini_key(self, key='AIzaTESTKEY0000000000'):
         self.js(f"localStorage.setItem('sweetspot.geminiKey', '{key}')")

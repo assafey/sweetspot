@@ -75,7 +75,7 @@ def test_skip_the_taste_screen_setting(app):
 def test_never_longer_than_stops_the_shot(app):
     app.open()
     app.js("""(async () => { const s = await import('/js/store.js'); const m = await import('/js/maxtime.js');
-        await m.setMaxTime(s.state.workflow.profile.title, 6); })()""")
+        await m.setMaxTime(s.state.workflow.profile.title, 1); })()""")
     pick_first(app)
     app.start_shot()
     app.wait_view('taste', 40)

@@ -77,7 +77,7 @@ export async function forgetScale(id) {
 
 let lastSwitch = 0, downSince = 0;
 
-async function maybeSwitch() {
+export async function maybeSwitch() {
   if (!prefs.autoSwitchScale || state.connection !== 'live' && state.connection !== 'demo') return;
   if (state.shot || state.machine.state === 'espresso') return; // never mid-shot
   if (Date.now() - lastSwitch < 5 * 60000) return;

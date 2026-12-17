@@ -9,7 +9,7 @@ import * as client from '../../js/api.js';
 import { geminiKey, readBag, readText, readLink, testKey, toForm } from '../../js/gemini.js';
 import * as up from '../../js/updater.js';
 import * as sc from '../../js/scales.js';
-import { state } from '../../js/store.js';
+import { state, prefs } from '../../js/store.js';
 
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const realFetch = globalThis.fetch;
@@ -233,4 +233,58 @@ test('our Decaid plugin: status, share code, errors', async () => {
   ctx.fetch = fakeFetch(() => ({}));
   assert.match(JSON.parse((await call('share', { visualizerId: '0a1b2c3d-1111-2222-3333-444455556666' })).body).error, /did not return a code/);
   assert.ok(logs.length > 0);
+});
+
+test('scales: switches by itself when the scale drops out or its battery is low, never mid-shot', async () => {
+  client.startDemo();
+  const { api } = client;
+  const realNow = Date.now;
+  let now = realNow() + 3600000;
+  Date.now = () => now;
+  try {
+    let devices = [{ id: 'a', name: 'Lunar', type: 'scale', state: 'disconnected' }, { id: 'b', name: 'Bookoo', type: 'scale', state: 'disconnected' }];
+    api.listDevices = async () => devices.map((d) => ({ ...d }));
+    api.connectDevice = async (id) => { devices = devices.map((d) => ({ ...d, state: d.id === id ? 'connected' : 'disconnected' })); };
+    api.disconnectDevice = async () => {};
+    api.setSettings = async () => ({});
+    api.scanDevices = async () => [];
+    let battery = 80;
+    api.scaleInfo = async () => ({ batteryLevel: battery });
+    state.connection = 'demo'; state.shot = null; state.machine = { ...state.machine, state: 'idle' };
+
+    prefs.autoSwitchScale = false;
+    state.scale = { connected: false, weight: 0 };
+    await sc.maybeSwitch();                              // turned off: nothing
+    prefs.autoSwitchScale = true;
+    state.machine.state = 'espresso';
+    await sc.maybeSwitch();                              // never mid-shot
+    state.machine.state = 'idle';
+    await sc.maybeSwitch();                              // first time it is gone: give Decaid 30 s
+    assert.ok(!devices.some((d) => d.state === 'connected'));
+    now += 31000;
+    await sc.maybeSwitch();                              // still gone: connect another
+    assert.ok(devices.some((d) => d.state === 'connected'));
+    assert.match(toastEl.textContent, /Switched to/);
+
+    now += 60000;
+    state.scale = { connected: true, weight: 0 };
+    battery = 5;
+    await sc.maybeSwitch();                              // switched a minute ago: wait 5 minutes
+    now += 6 * 60000;
+    await sc.maybeSwitch();                              // battery low: the other scale
+    assert.match(toastEl.textContent, /battery 5%/);
+
+    now += 6 * 60000;
+    devices = [{ id: 'a', name: 'Lunar', type: 'scale', state: 'connected' }];
+    await sc.maybeSwitch();                              // low and nothing else nearby
+    assert.match(toastEl.textContent, /no other scale found/);
+
+    now += 6 * 60000;
+    battery = 90;
+    toastEl.textContent = '';
+    await sc.maybeSwitch();                              // fine: nothing to do
+    assert.equal(toastEl.textContent, '');
+  } finally {
+    Date.now = realNow;
+  }
 });

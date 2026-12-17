@@ -2,7 +2,7 @@
 
 
 def test_header_buttons_run_and_light_up(app):
-    app.open()
+    app.open(fast=False)  # a flush must still be running when we look
     app.click('[data-id=tare]', 300)
     assert 'tared' in app.toast()
     for kind in ['flush', 'water']:
