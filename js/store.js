@@ -66,6 +66,8 @@ const defaults = {
   milk: { ml: 250, startC: 4, targetC: 60 },
   autoUpdate: true,      // install new Sweetspot releases automatically
   skipTaste: false,      // after a shot, save it without a rating and go straight to the next one
+  autoSaveTaste: true,   // Taste screen: save without rating when nobody touches it for autoSaveSecs
+  autoSaveSecs: 30,
   autoSwitchScale: true, // connect another known scale when this one's battery is low or it drops out
   scaleLowBattery: 15,   // % at which to switch
 };

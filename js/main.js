@@ -8,7 +8,7 @@ import { initKeybar } from './ui/keybar.js';
 import { initOverlays, closeAll, settingsKey, renderSettingsPage } from './ui/overlays.js';
 import { setupKey, renderSetup, patchSetup } from './ui/setup.js';
 import { brewKey, renderBrew, patchBrew } from './ui/brew.js';
-import { tasteKey, renderTaste } from './ui/taste.js';
+import { tasteKey, renderTaste, patchTaste } from './ui/taste.js';
 import { historyKey, renderHistory } from './ui/history.js';
 import { editorKey, renderEditor } from './ui/editor.js';
 import { steamKey, renderSteam, patchSteam } from './ui/steamlive.js';
@@ -18,7 +18,7 @@ import { wizardKey, renderWizard } from './ui/wizard.js';
 const VIEWS = {
   setup: { key: setupKey, render: renderSetup, patch: patchSetup },
   brew: { key: brewKey, render: renderBrew, patch: patchBrew },
-  taste: { key: tasteKey, render: renderTaste, patch: () => {} },
+  taste: { key: tasteKey, render: renderTaste, patch: patchTaste },
   history: { key: historyKey, render: renderHistory, patch: () => {} },
   editor: { key: editorKey, render: renderEditor, patch: () => {} },
   steam: { key: steamKey, render: renderSteam, patch: patchSteam },

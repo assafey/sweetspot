@@ -587,6 +587,8 @@ function renderSheet() {
         + row('Require a connected scale', 'Continue to brew stays locked without one', tog('requireScale'))
         + row('Milk estimate correction', 'Share of steam heat that reaches the milk', num('steamEfficiency', Math.round(prefs.steamEfficiency * 100), '%'))
         + row('Skip the Taste screen', 'After every shot, save it without a rating and go straight to the next one. With Visualizer auto upload on, it still uploads.', tog('skipTaste'))
+        + row('Auto-save the Taste screen', 'Saves the shot without a rating when you tap nothing for a while', tog('autoSaveTaste'))
+        + (prefs.autoSaveTaste ? row('Auto-save after', 'Any tap on the Taste screen starts the count again', num('autoSaveSecs', prefs.autoSaveSecs, ' s')) : '')
         + group('COFFEE READING')
         + row('Gemini API key', geminiKey.get() ? `Set (${esc(geminiKey.masked())}) · used to read coffee bags, links and voice` : 'Not set · needed to read coffee bags, links and voice',
           `<span style="display:flex;gap:8px">${geminiKey.get() ? '<button class="btn" data-go="geminiTest">Test</button>' : ''}<button class="btn" data-go="geminiKey">${geminiKey.get() ? 'Change' : 'Add key'}</button></span>`)
@@ -940,7 +942,7 @@ function bindSheet(el) {
   if (clear) clear.addEventListener('click', () => { actions.setQuickSlot(opts.slot, null); closeAll(); });
   el.querySelectorAll('[data-pref]').forEach((b) => b.addEventListener('click', () => {
     const k = b.dataset.pref, d = +b.dataset.dir;
-    const steps = { minGroupTemp: [1, 60, 95], minTankMl: [50, 0, 1500], tankOffsetMm: [1, -10, 20], steamEfficiency: [0.05, 0.2, 0.9], scaleLowBattery: [5, 5, 50] };
+    const steps = { minGroupTemp: [1, 60, 95], minTankMl: [50, 0, 1500], tankOffsetMm: [1, -10, 20], steamEfficiency: [0.05, 0.2, 0.9], scaleLowBattery: [5, 5, 50], autoSaveSecs: [10, 10, 300] };
     const [st, lo, hi] = steps[k];
     savePrefs({ [k]: +clamp(prefs[k] + d * st, lo, hi).toFixed(2) });
     renderSheet();
