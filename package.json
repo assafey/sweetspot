@@ -6,7 +6,7 @@
   "scripts": {
     "test": "./scripts/test.sh",
     "test:unit": "node --import ./tests/unit/setup.mjs --test --test-force-exit tests/unit/*.test.mjs",
-    "test:integration": "python3 -m pytest -q tests/integration",
+    "test:integration": "./scripts/integration.sh",
     "lint": "eslint .",
     "coverage": "node scripts/coverage.mjs",
     "check": "./scripts/check.sh",

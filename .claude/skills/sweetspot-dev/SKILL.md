@@ -18,7 +18,8 @@ The full guide is `AGENTS.md`, and the look and feel rules are in `DESIGN.md`. T
    - Use `backButton()`, `gestures()`, `menuSpot()`, `.btn`/`.btn.primary`, `.srow`, `.pmenu`, and CSS variables only.
    - A new Decaid call goes in `js/api.js` **and** `js/demo.js`.
    - Never store secrets in the repo, the Decaid store or code.
-4. **Test on the demo machine**:
+4. **Test on the demo machine** and **add tests** (AGENTS.md → *Adding tests*: unit in `tests/unit/`, integration in `tests/integration/` with the `app` fixture):
+   - `./scripts/test.sh` (everything), or `./scripts/test.sh --fast` while you work
    - `./scripts/check.sh`
    - `(./scripts/serve.sh >/tmp/srv.log 2>&1 &) ; sleep 1; python3 scripts/smoke.py [--only steps]`
    - Then **open the screenshots** in `/tmp/sweetspot-smoke/`.
@@ -33,6 +34,8 @@ The full guide is `AGENTS.md`, and the look and feel rules are in `DESIGN.md`. T
 - A colour shows white → you used an undefined CSS variable. There is no `--red`; use `--coral`. `check.sh` catches this.
 - Ratings wipe the Visualizer badge → you didn't merge `annotations.extras` with what's already there.
 - Shot data after `pouringDone` isn't real flow.
+- Shot time and yield start at the first flow, not at the button: the machine first heats the water while Decaid tares the scale (`preparingForShot`).
+- A slow test: wait for the app (`app.settle()`, `app.until()`), never a fixed pause; integration tests must finish within 5 minutes in CI.
 - The keyboard must not zoom the app. Text fields go through the keyboard bar (`?kb` to test on a desktop).
 - Visualizer UI shows only when `state.vis.connected`.
 - `gh` can't change repo settings or create repos from an agent session. Ask the owner.

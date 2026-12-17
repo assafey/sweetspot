@@ -63,6 +63,10 @@ export function createDemo() {
   };
   // ?demo&fast runs the simulated machine 10× faster (shots take ~3 s): the tests use it
   const SPEED = typeof location !== 'undefined' && new URLSearchParams(location.search).has('fast') ? 10 : 1;
+  // Like a real DE1, a shot starts with a few seconds of heating the water
+  // ("preparingForShot"), while Decaid tares the scale. Then the water flows.
+  const PREP = 3;
+
   const shots = [];
   const m = { state: 'idle', substate: 'idle', pressure: 0, flow: 0, group: 78, steamT: 150 };
   let weight = 0, tankMm = 12, run = null; // run: { kind, t0, until }
@@ -76,6 +80,13 @@ export function createDemo() {
   function makeShot(seconds, offsetS = 0) {
     const t0 = Date.now() + offsetS * 1000;
     const measurements = [];
+    // Decaid stores the heating seconds too, before the flow
+    for (let t = -PREP; t < 0; t += 0.2) {
+      measurements.push({
+        machine: { timestamp: new Date(t0 + t * 1000).toISOString(), state: { state: 'espresso', substate: 'preparingForShot' }, pressure: 0, flow: 0, mixTemperature: 88, groupTemperature: 89 },
+        scale: { timestamp: new Date(t0 + t * 1000).toISOString(), weight: 0, weightFlow: 0 },
+      });
+    }
     let w = 0;
     for (let t = 0; t <= seconds; t += 0.2) {
       w += lerp(W, t) * 0.2;
@@ -92,8 +103,11 @@ export function createDemo() {
   setInterval(() => {
     const now = Date.now();
     let mix = m.group - 1.5;
-    if (run && run.kind === 'espresso') {
-      const t = (now - run.t0) / 1000 * SPEED;
+    if (run && run.kind === 'espresso' && (now - run.t0) / 1000 * SPEED < PREP) {
+      m.state = 'espresso'; m.substate = 'preparingForShot'; m.pressure = 0; m.flow = 0;
+      if ((now - run.t0) / 1000 * SPEED > 1) weight = 0; // Decaid tares the scale while the water heats
+    } else if (run && run.kind === 'espresso') {
+      const t = (now - run.t0) / 1000 * SPEED - PREP;
       m.state = 'espresso';
       m.substate = t < 7 ? 'preinfusion' : 'pouring';
       m.pressure = lerp(P, t) + (Math.random() - .5) * .08;
@@ -137,7 +151,7 @@ export function createDemo() {
     machineInfo: () => ok({ model: 'DE1XL', GHC: true, version: 'demo' }),
     requestState: (s) => {
       if (s === 'idle') { run = null; m.state = 'idle'; m.substate = 'idle'; m.pressure = 0; m.flow = 0; return ok({}); }
-      if (s === 'espresso') { weight = 0; run = { kind: 'espresso', t0: Date.now(), samples: [] }; return ok({}); }
+      if (s === 'espresso') { run = { kind: 'espresso', t0: Date.now(), samples: [] }; return ok({}); }
       const secs = s === 'flush' ? workflow.rinseData.duration : s === 'hotWater' ? workflow.hotWaterData.volume / workflow.hotWaterData.flow : workflow.steamSettings.duration || 60;
       run = { kind: s, t0: Date.now(), until: Date.now() + secs * 1000 / SPEED };
       return ok({});
@@ -210,6 +224,8 @@ export function createDemo() {
     onWaterLevels: (fn) => sub(listeners.water, fn, () => ({ currentLevel: tankMm, refillLevel: 8 })),
     onAppEvents: (fn) => sub(listeners.app, fn, () => ({ event: 'workflow.snapshot', data: { workflow } })),
     // demo only: the real machine starts shots from the group head
-    simulateShot: () => { weight = 0; run = { kind: 'espresso', t0: Date.now(), samples: [] }; },
+    simulateShot: () => { run = { kind: 'espresso', t0: Date.now(), samples: [] }; },
+    // demo only: put something on the scale (a cup), for tests
+    putOnScale: (g) => { weight += g; },
   };
 }

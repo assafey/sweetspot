@@ -24,6 +24,12 @@ Sweetspot is a **skin** for [Decaid](https://github.com/decentespresso/decaid), 
 5. **Follow [DESIGN.md](DESIGN.md).** These rules came from the owner's reviews: one Back button design, one-word hold menus without icons, coral only for destructive items, Visualizer UI only when connected, the keyboard never zooms the app, and so on.
 6. **Every test passes before a pull request.** Run `./scripts/test.sh` (lint, checks, build, unit and integration tests, coverage) and look at the screenshots (see *Testing*). Line coverage may never drop.
 
+## Set up once
+
+- Node 22+, Python 3.10+, Google Chrome (or `python3 -m playwright install chromium`).
+- `npm install` (ESLint, the only dev dependency) and `pip install -r tests/requirements.txt` (pytest, Playwright).
+- The app itself has no dependencies and no build step: edit a file, reload the page.
+
 ## Run it
 
 ```bash
@@ -72,13 +78,27 @@ python3 scripts/smoke.py --only profiles,wizard   # just some steps: load coffee
 - **Coverage ratchet**: `scripts/coverage.mjs` turns V8 coverage from both runs into line coverage of `js/**` and the plugin. It must stay at or above `coverage-baseline.json` (0.02 points of slack). When it rises, run `node scripts/coverage.mjs --update` and commit the baseline in the same change. A drop means more tests, never a lower baseline.
 - New feature → new tests. Bug fix → a test that fails without the fix. Never skip or weaken a test to get green.
 
+### Adding tests
+
+| What changed | Test it in | How |
+| --- | --- | --- |
+| Logic without a screen (profile model, goals, dial-in, maintenance, `api.js`, Gemini, updater, plugin) | `tests/unit/<area>.test.mjs` | `node:test` + `assert`. Import the module directly. `helpers.mjs` has `fakeFetch(routes)` and `realProfiles()`; `setup.mjs` fakes `localStorage`, `location`, `navigator`, `requestAnimationFrame`. Use the demo (`client.startDemo()`) for an `api`. Mock time with `Date.now = …` instead of waiting. |
+| Anything on a screen, a flow, a gesture | `tests/integration/test_<area>.py` | A function `test_…(app)`. `app.open()` loads the fast demo and waits for it. Then `app.click(sel)`, `app.hold(sel)` (long press), `app.double(sel)`, `app.start_shot()`, `app.shot_to_taste()`, `app.connect_visualizer(auto)`, `app.state('state.view')`, `app.until('expr')`, `app.settle()`, `app.wait_view('taste')`, `app.toast()`, `app.snap('name')`. External services are faked in `conftest.py` (`gemini_key`, `gemini_fails`, …). |
+| A new screen or sheet | `tests/integration/test_crawl.py` | Add it to the crawler so every control on it gets tapped once. |
+| The real Decaid client (not the demo) | `tests/integration/test_real_client.py` | `FakeDecaid(page).install()` in `fake_decaid.py`; add the REST route or socket message you need. |
+| A new Decaid call | `js/demo.js` too | With realistic behaviour, so every test can use it. |
+
+- Run just your test: `python3 -m pytest -q tests/integration/test_x.py -k name` or `node --import ./tests/unit/setup.mjs --test tests/unit/x.test.mjs`.
+- Prove a bug-fix test: it must fail without the fix (stash only the app files and run it).
+- Then `./scripts/test.sh`. If coverage went up: `node scripts/coverage.mjs --update`, and commit `coverage-baseline.json`.
+
 Ways to drive the demo yourself in Playwright (see `scripts/smoke.py`):
 - **Start a shot** the way the group head would:
   ```js
   const s = await import('/js/store.js'); const a = await import('/js/api.js');
   s.state.view = 'brew'; s.emit(); await a.api.requestState('espresso');
   ```
-  The shot runs about 30 s, then the app goes to Taste.
+  The shot heats for 3 s, pours for about 26 s (a tenth of that with `?demo&fast`), then the app goes to Taste.
 - **Read state**: `import('/js/store.js').then(s => s.state.view)`.
 - **Connect Visualizer in the demo**:
   ```js
@@ -136,7 +156,10 @@ Where data lives:
 ## Decaid: things learned the hard way
 
 - **API**: REST under `/api/v1/...` and WebSockets under `/ws/v1/...`. See `js/api.js`. Decaid's source is at github.com/decentespresso/decaid (handlers in `lib/src/services/webserver/`).
-- **Shot timing ends at substate `pouringDone`.** After that the DE1 still reports flow that isn't real, so machine lines stop there. The cup-weight line continues.
+- **A shot has stages** (substates): `preparingForShot` → `preinfusion` → `pouring` → `pouringDone`.
+  - **`preparingForShot`** (several seconds) heats the water, and **Decaid tares the scale** then. Decaid starts the scale's timer at the first `preinfusion`/`pouring`. So shot time and yield start at the first flow, never at the button press (`recordSample()`, `shotToSeries()`). Counting from the button made the app say 24.5 s and 0.0 g while the scale said 18 s and 32 g. Decaid's stored shots include the heating seconds too.
+  - **Shot timing ends at `pouringDone`.** After that the DE1 still reports flow that isn't real, so machine lines stop there. The cup-weight line continues.
+  - The demo machine has the same stages, with the same tare (`PREP` in `demo.js`).
 - **Shot IDs**: Decaid stores the shot itself, and we look up its ID about 1.5 s after the shot ends (`lastShotId()`).
   - Ratings go into `annotations`. When writing `annotations.extras`, **merge with what's there**: the Visualizer plugin keeps its `visualizerId` there (see `annotate()`).
 - **Profiles**:
