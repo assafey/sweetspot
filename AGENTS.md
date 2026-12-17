@@ -1,7 +1,25 @@
 # AGENTS.md: working on Sweetspot
 
-This is the guide for coding agents and new contributors. Read it before changing anything.
-`CLAUDE.md` points here. The look and feel rules are in **[DESIGN.md](DESIGN.md)**.
+This is **the** guide for coding agents and contributors: every instruction for working on this repo is here. Read it fully before changing anything.
+- `CLAUDE.md` only points here.
+- The look and feel, and how to add new components so they fit in, are in **[DESIGN.md](DESIGN.md)**.
+- People start at `README.md`, which links back here.
+
+## Quick reference
+
+```bash
+npm install && pip install -r tests/requirements.txt   # once
+./scripts/serve.sh                     # then http://localhost:8765/?demo   (?demo&fast, ?demo&kb, ?api=host:8080)
+./scripts/test.sh                      # everything CI runs: checks, lint, build, unit, integration, coverage
+./scripts/test.sh --fast               # the same without integration tests and coverage
+./scripts/check.sh && npx eslint .     # checks and lint, seconds
+./scripts/integration.sh -k profiles   # some integration tests, in parallel slices
+node scripts/coverage.mjs --update     # after coverage went up
+```
+
+- Change something: branch → tests → pull request. CI merges it when green and releases it. Never push to `main`.
+- Visual change: mocks first (DESIGN.md §7), then build it the DESIGN.md §8 way.
+- New code: tests in `tests/unit/` or `tests/integration/` (see *Adding tests*).
 
 ## What this is
 
@@ -21,7 +39,7 @@ Sweetspot is a **skin** for [Decaid](https://github.com/decentespresso/decaid), 
 2. **No build step and no dependencies.** The app is plain HTML, CSS and ES modules, and stays that way. No npm, no bundler, no frameworks.
 3. **`main` is production. Always work on a branch and open a pull request**, for every change, docs included. Nobody pushes to `main`, the owner neither (a ruleset blocks it). CI tests the pull request and squash-merges it when the **CI gate** is green; the merge makes a release that tablets install automatically (see *Releases*).
 4. **Mocks first for visual changes.** Show the owner PNG mocks and wait for a yes before building UI (DESIGN.md §7, `/mock`). Bug fixes and wording tweaks don't need mocks.
-5. **Follow [DESIGN.md](DESIGN.md).** These rules came from the owner's reviews: one Back button design, one-word hold menus without icons, coral only for destructive items, Visualizer UI only when connected, the keyboard never zooms the app, and so on.
+5. **Follow [DESIGN.md](DESIGN.md).** Its rules came from the owner's reviews: one Back button design, one-word hold menus without icons, coral only for destructive items, Visualizer UI only when connected, the keyboard never zooms the app, and so on. New pages, sheets, rows, menus and settings are built as DESIGN.md §8 says.
 6. **Every test passes before a pull request.** Run `./scripts/test.sh` (lint, checks, build, unit and integration tests, coverage) and look at the screenshots (see *Testing*). Line coverage may never drop.
 
 ## Set up once
@@ -192,6 +210,18 @@ git add -A && git commit -m "Short imperative subject" -m "What changed and why,
 git push -u origin HEAD
 gh api repos/assafey/sweetspot/pulls -f title='…' -f head="$(git branch --show-current)" -f base=main -f body='…'   # or gh pr create --fill
 ```
+
+## Tools for agents
+
+Claude Code reads `CLAUDE.md`, which loads this file and DESIGN.md. The same steps work in any agent.
+- Slash commands in `.claude/commands/`:
+  - `/test`: the test suite, or part of it.
+  - `/check`: the fast checks.
+  - `/smoke`: the walk-through with screenshots.
+  - `/mock`: mocks on the real app.
+  - `/ship`: test → commit → pull request → confirm the release.
+  - `/release-status`: the latest release and CI runs.
+- Skill `.claude/skills/sweetspot-dev/`: the short version of this guide.
 
 ## Definition of done
 
