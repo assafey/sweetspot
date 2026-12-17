@@ -122,3 +122,29 @@ def test_brew_setup_controls_set_the_recipe(app):
     app.click('[data-dial-done]', 600)
     app.click('[data-act=continue]', 500)
     assert app.view() in ('brew', 'setup')
+
+
+def test_shot_time_and_yield_start_with_the_flow_not_the_button(app):
+    """A real DE1 first heats the water while Decaid tares the scale, then the water flows.
+    The shot's time and yield start with the flow, like the scale's own timer
+    (it read 18 s while the app said 24.5 s and 0.0 g, with a cup on the scale)."""
+    app.open()
+    pick_first(app)
+    app.js("import('/js/api.js').then(({ api }) => api.putOnScale(152))")  # cup on the scale, not tared
+    app.start_shot()
+    app.until("state.machine.substate === 'preparingForShot'", 5)
+    assert app.state('state.shot.samples.length') == 0, 'nothing is recorded while the water heats'
+    app.until("state.shot && state.shot.samples.length > 0", 5)
+    first = app.state('state.shot.samples[0]')
+    assert first['substate'] in ('preinfusion', 'pouring') and first['t'] < 0.5
+    app.wait_view('taste', 30)
+    m = app.state('state.lastShot.metrics')
+    assert m['yield'] > 25, f"yield {m['yield']} g: the cup was taken off twice"
+    # the stored shot, as history shows it, also starts at the flow
+    app.until("!!(state.lastShot && state.lastShot.id)", 8)
+    stored = app.js("""async () => { const c = await import('/js/controller.js'); const { api } = await import('/js/api.js');
+        const { state } = await import('/js/store.js'); const s = c.shotToSeries(await api.getShot(state.lastShot.id));
+        return { first: s.samples[0].substate, time: s.metrics.time }; }""")
+    assert stored['first'] in ('preinfusion', 'pouring')
+    live = app.state('state.lastShot.metrics.time')
+    assert abs(stored['time'] * 1 - live * 10) < 6, (stored, live)  # the demo runs 10x faster live

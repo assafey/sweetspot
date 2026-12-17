@@ -136,8 +136,15 @@ async function loadPreviousShot(skipId) {
   } catch { /* no history yet */ }
 }
 
+// The shot starts when water starts to flow (preinfusion or pouring), like the
+// scale's timer. Decaid also records the seconds before, while the machine heats
+// the water and tares the scale ("preparingForShot"): those are not shot time.
+const FLOWING = new Set(['preinfusion', 'pouring']);
+
 export function shotToSeries(shot) {
-  const ms = (shot && shot.measurements) || [];
+  const all = (shot && shot.measurements) || [];
+  const start = all.findIndex((x) => FLOWING.has(x.machine.state && x.machine.state.substate));
+  const ms = start > 0 ? all.slice(start) : all;
   if (!ms.length) return null;
   const t0 = new Date(ms[0].machine.timestamp).getTime();
   const samples = ms.map((x) => ({
@@ -247,7 +254,8 @@ async function abortShot() {
 
 function startShot() {
   closeAll(); // the brew screen stays as it is until the shot ends
-  state.shot = { startedAt: Date.now(), samples: [], startWeight: state.scale.weight };
+  // the clock starts with the flow (see recordSample), not with the button
+  state.shot = { startedAt: Date.now(), flowAt: null, baseWeight: 0, samples: [] };
   state.view = 'brew';
 }
 
@@ -257,7 +265,7 @@ function checkMaxTime() {
   if (s.stoppedForTime) return;
   const prof = state.workflow && state.workflow.profile;
   const max = maxTimeFor(prof && prof.title);
-  if (!max || (Date.now() - s.startedAt) / 1000 < max) return;
+  if (!max || !s.flowAt || (Date.now() - s.flowAt) / 1000 < max) return;
   s.stoppedForTime = true;
   api.requestState('idle').catch(() => {});
   toast(`Stopped at ${max} s, the time limit for ${prof.title}`, 6000);
@@ -265,10 +273,18 @@ function checkMaxTime() {
 
 function recordSample() {
   const s = state.shot, m = state.machine;
+  if (!s.flowAt) {
+    // Before the flow the machine heats the water and Decaid tares the scale:
+    // nothing to record yet. The shot (and its weight) starts at the first flow.
+    if (!FLOWING.has(m.substate)) return;
+    s.flowAt = Date.now();
+    // Decaid has tared the scale by now; if it couldn't, count from what is on it
+    s.baseWeight = state.scale.connected && state.scale.weight > 1 ? state.scale.weight : 0;
+  }
   s.samples.push({
-    t: (Date.now() - s.startedAt) / 1000,
+    t: (Date.now() - s.flowAt) / 1000,
     pressure: m.pressure, flow: m.flow, temp: m.mixTemp,
-    weight: state.scale.connected ? state.scale.weight - (s.startWeight > 1 ? s.startWeight : 0) : null,
+    weight: state.scale.connected ? state.scale.weight - s.baseWeight : null,
     cupFlow: state.scale.connected ? state.scale.weightFlow : null,
     substate: m.substate,
   });

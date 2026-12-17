@@ -105,9 +105,9 @@ export function patchBrew(el) {
     const r = readiness();
     const brewing = m.state === 'espresso';
     box.className = 'readybox ' + (brewing ? 'brewing' : r.ok ? '' : 'notready');
-    const t = box.querySelector('.t'), th = brewing ? (m.substate === 'preinfusion' ? 'Preinfusion' : 'Pouring') : r.ok ? icon.check + ' Ready to brew' : 'Not ready yet';
+    const t = box.querySelector('.t'), th = brewing ? (m.substate === 'preinfusion' ? 'Preinfusion' : m.substate === 'pouring' ? 'Pouring' : 'Getting ready') : r.ok ? icon.check + ' Ready to brew' : 'Not ready yet';
     if (t._html !== th) { t.innerHTML = th; t._html = th; }
-    box.querySelector('.s').textContent = brewing ? 'Stops automatically at the target weight.' : r.ok ? 'Start the shot from the group head.' : 'Waiting for: ' + r.reasons.join(', ');
+    box.querySelector('.s').textContent = brewing ? (m.substate === 'preparingForShot' ? 'Heating the water and taring the scale.' : 'Stops automatically at the target weight.') : r.ok ? 'Start the shot from the group head.' : 'Waiting for: ' + r.reasons.join(', ');
   }
 
   // live progress against the goals while the shot runs
