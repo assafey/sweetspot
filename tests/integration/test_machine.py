@@ -126,3 +126,13 @@ def test_firmware_check_other_answers(app):
     app.js("""import('/js/api.js').then((a) => { a.api.checkFirmware = async () => ({ status: 'failed' }); a.api.firmware = async () => { throw new Error('x'); }; })""")
     app.click('[data-fwcheck]', 800)
     assert 'Try again later' in app.js("document.querySelector('.scontent').textContent")
+
+
+def test_tablet_start_that_the_machine_ignores_explains_why(app):
+    app.open()
+    app.js("import('/js/api.js').then((a) => { a.api.requestState = async () => ({}); })")
+    app.js("import('/js/controller.js').then((c) => c.actions.toggle('flush'))")
+    app.until("document.getElementById('toast').textContent.includes('group head')", 5)
+    app.js("import('/js/store.js').then((s) => { s.state.ghc = false; })")
+    app.js("import('/js/controller.js').then((c) => c.actions.toggle('water'))")
+    app.until("document.getElementById('toast').textContent.includes('did not start hot water')", 5)
