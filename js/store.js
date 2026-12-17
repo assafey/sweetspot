@@ -74,6 +74,7 @@ const defaults = {
   steamTempOn: 150,      // °C the steam heater goes back to when it is switched on again
   tempUnit: 'C',         // C | F, how temperatures are shown (the app and Decaid always use °C)
   saver: 'paintings',    // while the machine sleeps: off (screen off) | clock | paintings
+  saverTheme: 'vangogh', // which set of paintings (see THEMES in saver.js)
   saverClock: true,      // show the time over the paintings
 };
 

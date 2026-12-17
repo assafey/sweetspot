@@ -1,7 +1,7 @@
 // Entry point: mounts the header and renders the current step on every state change.
 
 import { state, prefs, subscribe, emit } from './store.js';
-import { startSaver, BRIGHTNESS } from './saver.js';
+import { startSaver, imagesFor, themeToUse, probeThemes, BRIGHTNESS } from './saver.js';
 import { boot, useDemo } from './controller.js';
 import { gatewayAddress, api } from './api.js';
 import { mountHeader, updateHeader } from './ui/header.js';
@@ -64,6 +64,7 @@ initKeybar();
 const sleepEl = document.getElementById('sleep');
 let asleep = false;
 let stopSaver = () => {};
+probeThemes();
 sleepEl.addEventListener('click', () => { api.requestState('idle').catch(() => {}); });
 function renderSleep() {
   const now = state.machine.state === 'sleeping' && state.connection !== 'offline';
@@ -72,7 +73,7 @@ function renderSleep() {
   sleepEl.hidden = !now;
   if (now) {
     closeAll();
-    stopSaver = startSaver(sleepEl, prefs.saver, { clock: prefs.saverClock });
+    stopSaver = startSaver(sleepEl, prefs.saver, { clock: prefs.saverClock, images: imagesFor(themeToUse(prefs.saverTheme)) });
     api.setBrightness(BRIGHTNESS[prefs.saver] ?? 0).catch(() => {});
   } else {
     stopSaver();

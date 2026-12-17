@@ -2,7 +2,24 @@
 // or a big clock. "Off" is the old behaviour (a dark screen and the tablet's
 // screen switched off). Pure DOM: main.js starts and stops it.
 
-export const IMAGES = [1, 2, 3, 4, 5].map((n) => `css/saver/saver-${n}.jpg`);
+// Each theme is a folder css/saver/<key>/ with saver-1.jpg … saver-5.jpg (16:10, under 600 KB each).
+// A theme only shows up in Settings once its images are really there (probeThemes).
+export const THEMES = [{ key: 'vangogh', name: 'Van Gogh' }, { key: 'ukiyoe', name: 'Ukiyo-e' }, { key: 'deco', name: 'Art Deco' }];
+export const imagesFor = (theme) => [1, 2, 3, 4, 5].map((n) => `css/saver/${THEMES.some((t) => t.key === theme) ? theme : THEMES[0].key}/saver-${n}.jpg`);
+export const IMAGES = imagesFor('vangogh');
+
+let found = null; // keys of the themes whose first image loads; null until probed
+export const knownThemes = () => found;
+// the theme to use: the chosen one if it exists, else the first that does
+export const themeToUse = (want) => (found && found.length && !found.includes(want) ? found[0] : want);
+export function probeThemes() {
+  if (typeof Image === 'undefined') return Promise.resolve(found = []);
+  return Promise.all(THEMES.map((t) => new Promise((ok) => {
+    const im = new Image();
+    im.onload = () => ok(t.key); im.onerror = () => ok(null);
+    im.src = imagesFor(t.key)[0];
+  }))).then((keys) => (found = keys.filter(Boolean)));
+}
 export const CHANGE_MS = 60000;
 export const BRIGHTNESS = { off: 0, clock: 10, paintings: 25 };
 

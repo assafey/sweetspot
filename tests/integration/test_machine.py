@@ -136,3 +136,22 @@ def test_tablet_start_that_the_machine_ignores_explains_why(app):
     app.js("import('/js/store.js').then((s) => { s.state.ghc = false; })")
     app.js("import('/js/controller.js').then((c) => c.actions.toggle('water'))")
     app.until("document.getElementById('toast').textContent.includes('did not start hot water')", 5)
+
+
+def test_screen_saver_theme_picker_only_shows_themes_that_exist(app):
+    import pathlib
+    jpg = (pathlib.Path(__file__).resolve().parents[2] / 'css/saver/vangogh/saver-1.jpg').read_bytes()
+    app.open()
+    app.js("import('/js/ui/overlays.js').then((o) => o.openSheet('settings', { tab: 'app', sec: 'DISPLAY' }))"); app.wait(600)
+    assert app.js("document.querySelectorAll('[data-seg=saverTheme]').length") == 0, 'one theme: no picker'
+    app.page.route('**/css/saver/ukiyoe/saver-*.jpg', lambda r: r.fulfill(status=200, body=jpg, content_type='image/jpeg'))
+    app.js("import('/js/saver.js').then((s) => s.probeThemes())"); app.wait(600)
+    app.js("import('/js/ui/overlays.js').then((o) => o.openSheet('settings', { tab: 'app', sec: 'DISPLAY' }))"); app.wait(800)
+    assert app.js("[...document.querySelectorAll('[data-seg=saverTheme]')].map((b) => b.textContent)") == ['Van Gogh', 'Ukiyo-e']
+    app.snap('saver-themes')
+    app.click('[data-seg=saverTheme][data-v=ukiyoe]', 400)
+    app.click('[data-x]', 400)
+    app.menu('[data-sleep]', 1500)
+    assert '/ukiyoe/' in app.js("document.querySelector('#sleep .saverimgs img.on').src")
+    app.click('#sleep', 1500)
+    app.js("import('/js/store.js').then((s) => s.savePrefs({ saverTheme: 'vangogh' }))")
