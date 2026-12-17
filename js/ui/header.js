@@ -59,6 +59,9 @@ export function mountHeader(el) {
   }
 }
 
+// Steam is disabled while the steam heater is switched off (set point 0). It stays tappable to explain why.
+const steamHeaterOff = () => !!(state.workflow && state.workflow.steamSettings && state.workflow.steamSettings.targetTemperature === 0);
+
 export function updateHeader(el) {
   const m = state.machine;
   for (const kind of ['water', 'steam', 'flush']) {
@@ -67,6 +70,7 @@ export function updateHeader(el) {
     const running = state.running === kind;
     b.classList.toggle('running', running);
     b.querySelector('span').textContent = running ? RUN_LABEL[kind] : NAME[kind];
+    if (kind === 'steam') b.classList.toggle('off', steamHeaterOff());
   }
   // during a shot the screen is locked: no menu, no other actions, no settings
   const brewing = !!state.shot || m.state === 'espresso';
