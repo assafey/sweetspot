@@ -69,7 +69,7 @@ export function renderTaste(el) {
       </div>
       <div class="tip" data-live="tip">${tipHtml(h)}</div>
       <div style="margin-top:auto;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px">
-        <button class="btn primary" style="height:56px;font-size:16px;flex-direction:column;gap:1px;line-height:1.15" data-act="save">Save with rating${state.vis.connected && state.vis.auto && !shot.visualizerId ? '<span style="font-size:11.5px;font-weight:500;opacity:.7">+ uploads to Visualizer</span>' : ''}</button>
+        <button class="btn primary" style="height:56px;font-size:16px" data-act="save">Save with rating</button>
         <button class="btn" style="height:56px" data-act="skip" title="Keep the shot, without a rating">Save without rating</button>
       </div>
     </aside>
