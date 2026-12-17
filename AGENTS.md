@@ -141,7 +141,7 @@ js/demo.js           the simulated machine, same interface as api.js
 js/profilemodel.js   DE1 profile steps ⇄ phases model (Fill/Pause/Pour/Finish); plain-words description; chart timeline
 js/goals.js          shot goals (from profile + user overrides) and the dial-in logic
 js/share.js          Visualizer share codes (via our plugin) and import from a code
-js/maint.js maxtime.js scales.js steam.js tank.js updater.js gemini.js saver.js   one feature each (saver.js: the sleep screen; its paintings are css/saver/saver-1..5.jpg, 16:10, under 600 KB each)
+js/maint.js maxtime.js scales.js steam.js tank.js updater.js gemini.js saver.js   one feature each (saver.js: the sleep screen; its paintings are css/saver/<theme>/saver-1..5.jpg with themes vangogh, ukiyoe, deco, 16:10, under 600 KB each; a theme shows in Settings only when its images exist)
 js/ui/*.js           one file per screen: header, setup (coffee + brew setup), brew, taste, history,
                      profiles, wizard (step editor), editor (raw steps), steamlive, overlays (menu,
                      sheets and the Settings page), keybar, chart/pchart/dials (drawing)

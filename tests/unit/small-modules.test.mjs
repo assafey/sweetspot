@@ -262,3 +262,20 @@ test('screen saver: paintings rotate every minute and a broken image is hidden',
   assert.equal(els.b.on, false, 'a missing image fades out instead of showing a broken icon');
   stop();
 });
+
+test('screen saver themes: folders, probing and the fallback', async () => {
+  const { THEMES, imagesFor, themeToUse, probeThemes, knownThemes } = await import('../../js/saver.js');
+  assert.deepEqual(THEMES.map((t) => t.key), ['vangogh', 'ukiyoe', 'deco']);
+  assert.equal(imagesFor('deco')[2], 'css/saver/deco/saver-3.jpg');
+  assert.equal(imagesFor('nonsense')[0], 'css/saver/vangogh/saver-1.jpg', 'an unknown theme falls back to the first');
+  assert.deepEqual(await probeThemes(), [], 'no browser, nothing found');
+  assert.equal(themeToUse('deco'), 'deco', 'before anything is known the choice stands');
+  const real = globalThis.Image;
+  globalThis.Image = class { set src(v) { setTimeout(() => (/vangogh|deco/.test(v) ? this.onload() : this.onerror()), 0); } };
+  try {
+    assert.deepEqual(await probeThemes(), ['vangogh', 'deco']);
+    assert.deepEqual(knownThemes(), ['vangogh', 'deco']);
+    assert.equal(themeToUse('ukiyoe'), 'vangogh', 'a theme without images is replaced by one that has them');
+    assert.equal(themeToUse('deco'), 'deco');
+  } finally { globalThis.Image = real; await probeThemes(); }
+});

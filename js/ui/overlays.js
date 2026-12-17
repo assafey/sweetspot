@@ -12,6 +12,7 @@ import { shareCodeFor, importCode, PLUGIN_SOURCE } from '../share.js';
 import { ITEMS, maint, progress, markDone, setPlan, fmtUsed } from '../maint.js';
 import { scales, refreshScales, searchScales, connectScale, disconnectScale, forgetScale } from '../scales.js';
 import { drawDrum, dragSurface, fmt } from './dials.js';
+import { THEMES, knownThemes, probeThemes } from '../saver.js';
 import { update, updateAvailable, checkForUpdate, installUpdate, REPO } from '../updater.js';
 import { geminiKey, readBag, readLink, readText, toForm, testKey } from '../gemini.js';
 
@@ -87,6 +88,7 @@ function openSettings(opts = {}) {
   closeAll();
   current = { kind: 'settings', opts: {} }; draft = {};
   if (settingsTab === 'machine') loadMachineCfg(); else loadVis();
+  probeThemes().then(() => { if (state.view === 'settings') refreshSettings(); });
   if (state.view === 'settings') renderSheet();
   else { settingsPrev = state.view; set({ view: 'settings' }); }
 }
@@ -616,6 +618,7 @@ function renderSheet() {
         + group('DISPLAY')
         + row('Temperature unit', 'How temperatures are shown in the app. The machine always uses °C.', seg('tempUnit', [['C', '°C'], ['F', '°F']]))
         + row('Screen saver', 'What the tablet shows while the machine sleeps. Off turns the screen off.', seg('saver', [['off', 'Off'], ['clock', 'Clock'], ['paintings', 'Paintings']]))
+        + (prefs.saver === 'paintings' && (knownThemes() || []).length > 1 ? row('Paintings', 'Which set of paintings. They change every minute.', seg('saverTheme', THEMES.filter((t) => knownThemes().includes(t.key)).map((t) => [t.key, t.name]))) : '')
         + (prefs.saver === 'paintings' ? row('Show the time on paintings', 'A small clock in the corner', tog('saverClock')) : '')
         + group('COFFEE READING')
         + row('Gemini API key', geminiKey.get() ? `Set (${esc(geminiKey.masked())}) · used to read coffee bags, links and voice` : 'Not set · needed to read coffee bags, links and voice',
