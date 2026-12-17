@@ -3,7 +3,7 @@
 import { api, connect, startDemo } from './api.js';
 import { loadGoals, evaluate } from './goals.js';
 import { closeAll } from './ui/overlays.js';
-import { state, prefs, set, emit } from './store.js';
+import { state, prefs, set, emit, savePrefs } from './store.js';
 import { tankMl } from './tank.js';
 import { toast, debounce, daysSince, round, clamp, tdeg } from './util.js';
 import { startUpdater } from './updater.js';
@@ -449,7 +449,7 @@ export const actions = {
     const running = state.machine.state === target || (kind === 'steam' && state.machine.state === 'steamRinse');
     try {
       if (running) { await api.requestState('idle'); return; }
-      if (kind === 'steam' && state.workflow && state.workflow.steamSettings && state.workflow.steamSettings.targetTemperature === 0) { toast('The steam heater is off. Double-tap Steam to turn it on.', 4000); return; }
+      if (kind === 'steam' && state.workflow && state.workflow.steamSettings && state.workflow.steamSettings.targetTemperature === 0) { toast('Steam is disabled because the steam heater is off. Turn it on in Settings → Machine → Steam.', 6000); return; }
       const before = state.machine.state;
       await api.requestState(target);
       // If the machine did not change state, it was not allowed to start from here.
@@ -619,6 +619,15 @@ const actions2 = {
   },
   async saveHotWater({ targetTemperature, volume, flow }) {
     await saveWorkflow({ hotWaterData: { ...((state.workflow || {}).hotWaterData || {}), targetTemperature, volume, flow } }, 'Hot water settings saved');
+  },
+  // the steam heater is on when its set point is above 0 (Decaid writes 0 °C to the machine to switch it off)
+  async setSteamHeater(on) {
+    const ss = (state.workflow && state.workflow.steamSettings) || {};
+    if (on) await saveWorkflow({ steamSettings: { ...ss, targetTemperature: prefs.steamTempOn || 150 } }, 'Steam heater on');
+    else {
+      if (ss.targetTemperature) savePrefs({ steamTempOn: ss.targetTemperature });
+      await saveWorkflow({ steamSettings: { ...ss, targetTemperature: 0 } }, 'Steam heater off');
+    }
   },
   async saveSteam({ targetTemperature, duration, flow }) {
     await saveWorkflow({ steamSettings: { targetTemperature, duration, flow } }, 'Steam settings saved');

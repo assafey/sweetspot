@@ -69,10 +69,10 @@ let pageEl = null, settingsPrev = 'setup';
 const settingsSec = { machine: 'MAINTENANCE', app: 'BREWING' };
 const SEC_NAMES = {
   MAINTENANCE: 'Maintenance', CALIBRATION: 'Calibration', SLEEP: 'Sleep and wake', 'TABLET BATTERY': 'Battery',
-  FIRMWARE: 'Firmware', DISPLAY: 'Display', SCALE: 'Scale', 'WATER TANK': 'Water tank', BREWING: 'Brewing', 'COFFEE READING': 'AI', VISUALIZER: 'Visualizer', UPDATES: 'Updates',
+  STEAM: 'Steam', FIRMWARE: 'Firmware', DISPLAY: 'Display', SCALE: 'Scale', 'WATER TANK': 'Water tank', BREWING: 'Brewing', 'COFFEE READING': 'AI', VISUALIZER: 'Visualizer', UPDATES: 'Updates',
 };
 const SEC_DESC = {
-  FIRMWARE: 'Check for a new version', DISPLAY: 'Units, screen saver',
+  STEAM: 'Heater on or off', FIRMWARE: 'Check for a new version', DISPLAY: 'Units, screen saver',
   MAINTENANCE: 'Backflush, descale, filter, transport', CALIBRATION: 'Drip stop, flow, water tank', SLEEP: 'Auto-sleep, wake-up times',
   'TABLET BATTERY': 'Tablet smart charging', SCALE: 'Connect, switch scales', 'WATER TANK': 'Level correction',
   BREWING: 'Continue checks, Taste screen', 'COFFEE READING': 'Gemini, reads coffee bags', VISUALIZER: 'Upload shots', UPDATES: 'Version, auto-update',
@@ -261,9 +261,8 @@ function renderSheet() {
           <div class="faint" style="font-size:12px">Estimate only: assumes ${Math.round(prefs.steamEfficiency * 100)}% of the steam's heat reaches the milk. Measure a few pitchers and correct it in Settings → App.</div>
         </div>
         <div style="display:flex;flex-direction:column;gap:10px">
-          <div class="subcard" style="flex-direction:row;align-items:center;justify-content:space-between;padding:12px 14px"><div><div style="font-size:15px;font-weight:700">Steam heater</div><div class="faint" style="font-size:12px">${draft.targetTemperature ? 'On: steam is ready when you want it' : 'Off: steam stays cold and saves power'}</div></div><button class="toggle ${draft.targetTemperature ? 'on' : ''}" data-heater aria-label="Steam heater"></button></div>
           ${rowStepper('flow', fx(draft.flow), 'Steam flow', 'ml/s of water to the heater')}
-          ${draft.targetTemperature ? rowStepper('targetTemperature', draft.targetTemperature + '°', 'Steam temperature', 'heater set point, 135–160°') : ''}
+          ${draft.targetTemperature ? rowStepper('targetTemperature', draft.targetTemperature + '°', 'Steam temperature', 'heater set point, 135–160°') : '<div class="subcard" style="padding:12px 14px"><div style="font-size:15px;font-weight:500">Steam heater is off</div><div class="faint" style="font-size:12px">Turn it on in Settings → Machine → Steam.</div></div>'}
           ${rowStepper('duration', draft.duration, 'Timer', 'seconds, 0 = manual stop')}
           ${rowStepper('ml', draft.ml, 'Milk in pitcher', 'ml')}
           <div class="grid3" style="grid-template-columns:72px repeat(2,minmax(0,1fr));align-items:center;gap:6px"><span class="label">Starts at</span>
@@ -596,6 +595,11 @@ function renderSheet() {
               + (prefs.autoSwitchScale ? row('Switch at battery', 'Battery level that counts as low', num('scaleLowBattery', prefs.scaleLowBattery, '%')) : '')
               + (scales.error ? `<div style="color:var(--coral);font-size:13px">${esc(scales.error)}</div>` : '');
           })()
+          + group('STEAM')
+          + (() => {
+            const heaterOn = ((state.workflow || {}).steamSettings || {}).targetTemperature !== 0;
+            return row('Steam heater', heaterOn ? 'On · steam is ready when you want it' : 'Off · the heater stays cold and the Steam button is disabled · saved on the machine', `<button class="toggle ${heaterOn ? 'on' : ''}" data-steamheater aria-label="Steam heater"></button>`);
+          })()
           + group('FIRMWARE')
           + row('Machine firmware', fw.text || 'Look for a newer version of the DE1 firmware. Sweetspot can only check: install it from Decaid.', `<button class="btn" data-fwcheck ${fw.busy ? 'disabled' : ''}>${fw.busy ? 'Checking…' : 'Check now'}</button>`)
           + (m.error ? `<div style="color:var(--coral);font-size:13px">${esc(m.error)}</div>` : '');
@@ -879,8 +883,8 @@ function bindSheet(el) {
     if (b.dataset.step === 'flow' || b.dataset.step === 'volume') draft[b.dataset.step] = +draft[b.dataset.step].toFixed(1);
     renderSheet();
   }));
-  const heater = el.querySelector('[data-heater]');
-  if (heater) heater.addEventListener('click', () => { if (draft.targetTemperature) { savePrefs({ steamTempOn: draft.targetTemperature }); draft.targetTemperature = 0; } else draft.targetTemperature = prefs.steamTempOn || 150; renderSheet(); });
+  const heater = el.querySelector('[data-steamheater]');
+  if (heater) heater.addEventListener('click', async () => { await actions.setSteamHeater(!heater.classList.contains('on')); renderSheet(); });
   el.querySelectorAll('[data-set]').forEach((b) => b.addEventListener('click', () => { draft[b.dataset.set] = +b.dataset.v; renderSheet(); }));
   el.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => { const [t, v] = b.dataset.preset.split(',').map(Number); draft.targetTemperature = t; draft.volume = v; renderSheet(); }));
   el.querySelectorAll('[data-milk]').forEach((b) => b.addEventListener('click', () => { const [ml, t] = b.dataset.milk.split(',').map(Number); draft.ml = ml; draft.targetC = t; renderSheet(); }));

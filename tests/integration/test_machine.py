@@ -55,18 +55,26 @@ def test_steam_heater_switch(app):
     app.open()
     app.js("import('/js/ui/overlays.js').then((o) => o.openSheet('steam'))"); app.wait(400)
     assert app.js("!!document.querySelector('[data-step=targetTemperature]')"), 'the temperature shows while the heater is on'
-    app.click('[data-heater]', 300)
-    assert app.js("!document.querySelector('[data-step=targetTemperature]')"), 'no temperature while it is off'
-    app.snap('steam-heater-off')
-    app.click('[data-save]', 700)
+    assert not app.js("!!document.querySelector('[data-heater]')"), 'the switch lives in Settings, not here'
+    app.click('[data-x]', 300)
+    app.js("import('/js/ui/overlays.js').then((o) => o.openSheet('settings', { tab: 'machine', sec: 'STEAM' }))"); app.wait(500)
+    assert not app.js("document.querySelector('[data-id=steam]').classList.contains('off')")
+    app.click('[data-steamheater]', 700)
     assert app.state('state.workflow.steamSettings.targetTemperature') == 0
+    app.snap('steam-heater-off')
+    assert 'disabled' in app.js("document.querySelector('.scontent').textContent")
+    assert app.js("document.querySelector('[data-id=steam]').classList.contains('off')"), 'the Steam button looks disabled'
+    app.click('[data-x]', 400)
     app.click('[data-id=steam]', 600)
-    assert 'heater is off' in app.toast()
+    assert 'Settings → Machine → Steam' in app.toast()
     assert app.state('state.machine.state') != 'steam'
     app.js("import('/js/ui/overlays.js').then((o) => o.openSheet('steam'))"); app.wait(400)
-    app.click('[data-heater]', 300)
-    app.click('[data-save]', 700)
+    assert 'Steam heater is off' in app.js("document.getElementById('sheet').textContent")
+    app.click('[data-x]', 300)
+    app.js("import('/js/ui/overlays.js').then((o) => o.openSheet('settings', { tab: 'machine', sec: 'STEAM' }))"); app.wait(500)
+    app.click('[data-steamheater]', 700)
     assert app.state('state.workflow.steamSettings.targetTemperature') >= 135
+    assert not app.js("document.querySelector('[data-id=steam]').classList.contains('off')")
 
 
 def test_firmware_check_and_units(app):
