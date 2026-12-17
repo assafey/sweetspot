@@ -2,7 +2,7 @@
 
 import { state, prefs } from '../store.js';
 import { actions, readiness } from '../controller.js';
-import { esc, fx, icon, gestures } from '../util.js';
+import { esc, fx, icon, gestures, tdeg } from '../util.js';
 import { profilePreview } from './chart.js';
 import { openSheet } from './overlays.js';
 import { dueItems, progress, fmtUsed } from '../maint.js';
@@ -155,7 +155,7 @@ export function renderSetup(el) {
           <div class="rline" data-live="r-group"><span>Group head</span><span class="bar"><i></i></span><span class="rval"></span></div>
           <div class="rline" data-live="r-tank"><span>Water tank</span><span class="bar"><i></i></span><span class="rval"></span></div>
           <div class="rline" data-live="r-scale"><span>Scale</span><span class="faint" style="font-size:13px"></span><span class="rval"></span></div>
-          <div class="faint" style="font-size:12px">Minimums: group ${prefs.minGroupTemp}° · water ${prefs.minTankMl} ml${prefs.requireScale ? ' · scale connected' : ''}</div>
+          <div class="faint" style="font-size:12px">Minimums: group ${tdeg(prefs.minGroupTemp)} · water ${prefs.minTankMl} ml${prefs.requireScale ? ' · scale connected' : ''}</div>
         </div>
         <button class="go" data-act="continue" data-live="go">
           <span class="t"><span>Continue to brew</span><span class="ic"></span></span>
@@ -232,7 +232,7 @@ export function patchSetup(el) {
     if (mid != null) r.children[1].textContent = mid;
   };
   row('r-group', (g / target) * 100, !g ? '' : g < prefs.minGroupTemp ? 'bad' : g < target - 0.5 ? 'warn' : 'ok',
-    !g ? '–' : g >= target - 0.5 ? `${fx(g)}° ready` : `${fx(g)}° → ${fx(target, 0)}°`);
+    !g ? '–' : g >= target - 0.5 ? `${tdeg(g, 1)} ready` : `${tdeg(g, 1)} → ${tdeg(target)}`);
   const missing = [!state.selectedBeanId && 'coffee', !state.selectedProfileId && 'profile'].filter(Boolean);
   row('r-pick', 0, missing.length ? 'bad' : 'ok', missing.length ? 'choose' : 'chosen',
     missing.length ? `Choose ${missing.join(' and ')}` : 'coffee and profile');
@@ -250,7 +250,7 @@ export function patchSetup(el) {
     const ic = go.querySelector('.ic'), want = r.ok ? 'arrow' : 'lock';
     if (ic.dataset.icon !== want) { ic.innerHTML = icon[want]; ic.dataset.icon = want; } // not 10× a second
     go.querySelector('.s').textContent = r.ok
-      ? (g >= target - 0.5 ? 'Machine is at temperature.' : `Group reaches ${fx(target, 0)}° shortly. Prep the puck meanwhile.`)
+      ? (g >= target - 0.5 ? 'Machine is at temperature.' : `Group reaches ${tdeg(target)} shortly. Prep the puck meanwhile.`)
       : 'Waiting for: ' + r.reasons.join(', ');
   }
 }

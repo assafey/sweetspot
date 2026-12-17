@@ -1,6 +1,7 @@
 // Entry point: mounts the header and renders the current step on every state change.
 
-import { state, subscribe, emit } from './store.js';
+import { state, prefs, subscribe, emit } from './store.js';
+import { startSaver, BRIGHTNESS } from './saver.js';
 import { boot, useDemo } from './controller.js';
 import { gatewayAddress, api } from './api.js';
 import { mountHeader, updateHeader } from './ui/header.js';
@@ -62,13 +63,22 @@ initKeybar();
 // Android turn the screen off. A tap wakes the machine and Decaid restores the brightness.
 const sleepEl = document.getElementById('sleep');
 let asleep = false;
+let stopSaver = () => {};
 sleepEl.addEventListener('click', () => { api.requestState('idle').catch(() => {}); });
 function renderSleep() {
   const now = state.machine.state === 'sleeping' && state.connection !== 'offline';
   if (now === asleep) return;
   asleep = now;
   sleepEl.hidden = !now;
-  if (now) { closeAll(); api.setBrightness(0).catch(() => {}); }
+  if (now) {
+    closeAll();
+    stopSaver = startSaver(sleepEl, prefs.saver, { clock: prefs.saverClock });
+    api.setBrightness(BRIGHTNESS[prefs.saver] ?? 0).catch(() => {});
+  } else {
+    stopSaver();
+    // with a screen saver the tablet stayed on: bring the normal brightness back (100 = the system's own)
+    if (prefs.saver !== 'off') api.setBrightness(100).catch(() => {});
+  }
 }
 
 function render() {

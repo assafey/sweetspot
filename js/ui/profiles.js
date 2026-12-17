@@ -24,6 +24,7 @@ export function openProfiles() {
 }
 export const closeProfiles = () => set({ view: P.prevView && P.prevView !== 'profiles' && P.prevView !== 'pedit' && P.prevView !== 'editor' ? P.prevView : 'setup' });
 
+const pool = () => [...state.profiles, ...state.hiddenProfiles];
 const own = (r) => r && !r.isDefault;
 const isQuick = (r) => state.quickProfiles.includes(r.id);
 const cache = new Map();
@@ -41,7 +42,7 @@ export function openRecord(r) {
 }
 
 export function profilesKey() {
-  return JSON.stringify([P, state.profiles.length, state.profiles.map((r) => r.id + r.profile.title).join(), state.quickProfiles]);
+  return JSON.stringify([P, state.profiles.length, state.profiles.map((r) => r.id + r.profile.title).join(), state.quickProfiles, state.hiddenProfiles.map((r) => r.id)]);
 }
 
 function previewHtml(r) {
@@ -71,12 +72,13 @@ function previewHtml(r) {
 
 export function renderProfiles(el) {
   const q = P.q.trim().toLowerCase();
-  const list = state.profiles
+  const hiddenTab = P.filter === 'hidden';
+  const list = (hiddenTab ? state.hiddenProfiles : state.profiles)
     .filter((r) => !q || (r.profile.title || '').toLowerCase().includes(q))
-    .filter((r) => P.filter === 'all' || (P.filter === 'yours' ? own(r) : P.filter === 'builtin' ? !own(r) : isQuick(r)))
+    .filter((r) => P.filter === 'all' || hiddenTab || (P.filter === 'yours' ? own(r) : P.filter === 'builtin' ? !own(r) : isQuick(r)))
     .sort((a, b) => (a.profile.title || '').localeCompare(b.profile.title || ''));
-  const sel = state.profiles.find((r) => r.id === P.sel);
-  const menuR = state.profiles.find((r) => r.id === P.menu);
+  const sel = pool().find((r) => r.id === P.sel);
+  const menuR = pool().find((r) => r.id === P.menu);
   const quickR = state.profiles.find((r) => r.id === P.quick);
   const oldList = el.querySelector('.pitems'), keepTop = oldList ? oldList.scrollTop : null;
   el.innerHTML = `
@@ -84,23 +86,24 @@ export function renderProfiles(el) {
     <section class="plist">
       <div class="ptop">${backButton('data-p="close"')}<h1>Profiles</h1><button class="btn primary" data-p="new" style="margin-left:auto">+ New profile</button></div>
       <input class="input" data-p="q" placeholder="Search profiles" value="${esc(P.q)}" style="height:44px">
-      <span class="seg">${[['all', 'All'], ['yours', 'Yours'], ['builtin', 'Built-in'], ['quick', `Quick (${state.quickProfiles.length})`]].map(([k, t]) => `<button class="${P.filter === k ? 'on' : ''}" data-f="${k}">${t}</button>`).join('')}</span>
+      <span class="seg">${[['all', 'All'], ['yours', 'Yours'], ['builtin', 'Built-in'], ['quick', `Quick (${state.quickProfiles.length})`], ...(state.hiddenProfiles.length ? [['hidden', `Hidden (${state.hiddenProfiles.length})`]] : [])].map(([k, t]) => `<button class="${P.filter === k ? 'on' : ''}" data-f="${k}">${t}</button>`).join('')}</span>
       <div class="pitems">
         ${list.map((r) => { const m = parsed(r).model; return `
           <button class="pitem ${r.id === P.sel ? 'on' : ''}" data-id="${esc(r.id)}">
             <span style="flex:1;min-width:0"><span class="t">${esc(r.profile.title)}</span><span class="d">${m ? esc(phaseLine(m)) : 'Raw steps'}</span></span>
-            <span class="tag ${own(r) ? 'yours' : ''}">${own(r) ? 'Yours' : 'Built-in'}</span>${isQuick(r) ? '<span class="qstar" title="Quick profile">★</span>' : ''}
+            <span class="tag ${own(r) ? 'yours' : ''}">${hiddenTab ? 'Hidden' : own(r) ? 'Yours' : 'Built-in'}</span>${isQuick(r) ? '<span class="qstar" title="Quick profile">★</span>' : ''}
           </button>`; }).join('')}
         ${!list.length ? '<div class="empty">No profile matches.</div>' : ''}
       </div>
-      <div class="faint" style="font-size:12px">Tap to preview · double-tap to edit · hold for more</div>
+      <div class="faint" style="font-size:12px">${hiddenTab ? 'Hold a hidden profile to show it again' : 'Tap to preview · double-tap to edit · hold for more'}</div>
     </section>
     <section class="ppreview">${previewHtml(sel)}</section>
     ${menuR ? `<div class="pscrim" data-p="scrim"></div><div class="pmenu" style="top:${P.spot.top}px;left:${P.spot.left}px">
-      <button data-m="edit">Edit</button>
+      ${hiddenTab ? '<button data-m="show">Show</button>' : `<button data-m="edit">Edit</button>
       <button data-m="dup">Duplicate</button>
-      ${isQuick(menuR) ? '<button data-m="unquick">Unpin</button>' : '<button data-m="quick">Pin</button>'}
-      ${own(menuR) ? (P.confirmDel === menuR.id ? '<button class="danger" data-m="delyes">Confirm</button>' : '<button class="danger" data-m="del">Delete</button>') : ''}
+      <button data-m="hide">Hide</button>
+      ${isQuick(menuR) ? '<button data-m="unquick">Unpin</button>' : '<button data-m="quick">Pin</button>'}`}
+      ${!hiddenTab && own(menuR) ? (P.confirmDel === menuR.id ? '<button class="danger" data-m="delyes">Confirm</button>' : '<button class="danger" data-m="del">Delete</button>') : ''}
     </div>` : ''}
     ${quickR ? `<div class="pscrim" data-p="scrim"></div><div class="pquick card">
       <div style="font-size:20px;font-weight:700">Quick profiles are full</div>
@@ -133,13 +136,18 @@ function bind(el) {
   on('qcancel', () => { P.quick = null; emit(); });
   const qi = el.querySelector('[data-p="q"]');
   qi.addEventListener('input', () => { P.q = qi.value; emit(); const i = el.querySelector('[data-p="q"]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } });
-  el.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => { P.filter = b.dataset.f; emit(); }));
+  el.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => {
+    P.filter = b.dataset.f;
+    if (P.filter === 'hidden' && !state.hiddenProfiles.some((r) => r.id === P.sel)) P.sel = state.hiddenProfiles[0] && state.hiddenProfiles[0].id;
+    else if (P.filter !== 'hidden' && !state.profiles.some((r) => r.id === P.sel)) P.sel = state.profiles[0] && state.profiles[0].id;
+    emit();
+  }));
   el.querySelectorAll('[data-id]').forEach((b) => gestures(b, {
     tap: () => { P.sel = b.dataset.id; emit(); },
-    doubleTap: () => openRecord(state.profiles.find((r) => r.id === b.dataset.id)),
+    doubleTap: () => { if (P.filter !== 'hidden') openRecord(state.profiles.find((r) => r.id === b.dataset.id)); },
     longPress: () => { P.spot = menuSpot(b, el.querySelector('.profiles')); P.sel = b.dataset.id; P.menu = b.dataset.id; P.confirmDel = null; emit(); },
   }));
-  const mr = state.profiles.find((r) => r.id === P.menu);
+  const mr = pool().find((r) => r.id === P.menu);
   const m = (k, fn) => { const b = el.querySelector(`[data-m="${k}"]`); if (b) b.addEventListener('click', fn); };
   m('edit', () => { P.menu = null; openRecord(mr); });
   m('dup', async () => {
@@ -151,6 +159,21 @@ function bind(el) {
       await actions.reloadProfiles();
       P.sel = rec && rec.id; P.reveal = true; toast(`Made “${prof.title}”`); emit();
     } catch (e) { toast('Could not duplicate: ' + e.message); }
+  });
+  m('hide', async () => {
+    try {
+      if (isQuick(mr)) await actions.setQuickSlot(state.quickProfiles.indexOf(mr.id), null);
+      await api.setProfileVisibility(mr.id, 'hidden'); await actions.reloadProfiles();
+      P.menu = null; if (P.sel === mr.id) P.sel = state.profiles[0] && state.profiles[0].id;
+      toast(`Hid “${mr.profile.title}”. Find it under Hidden.`); emit();
+    } catch (e) { toast('Could not hide: ' + e.message); }
+  });
+  m('show', async () => {
+    try {
+      await api.setProfileVisibility(mr.id, 'visible'); await actions.reloadProfiles();
+      P.menu = null; if (!state.hiddenProfiles.length) P.filter = 'all'; P.sel = mr.id; P.reveal = true;
+      toast(`“${mr.profile.title}” is back in the list`); emit();
+    } catch (e) { toast('Could not show: ' + e.message); }
   });
   m('quick', () => {
     if (state.quickProfiles.length < 6) { actions.setQuickSlot(state.quickProfiles.length, mr.id); P.menu = null; toast('Pinned to quick profiles'); emit(); }

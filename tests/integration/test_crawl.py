@@ -87,7 +87,7 @@ def test_crawl_raw_step_editor(demo):
 
 
 @pytest.mark.parametrize('tab,sec', [('machine', 'MAINTENANCE'), ('machine', 'CALIBRATION'), ('machine', 'SLEEP'), ('machine', 'TABLET BATTERY'),
-                                     ('machine', 'SCALE'), ('app', 'BREWING'), ('app', 'COFFEE READING'), ('app', 'VISUALIZER'), ('app', 'UPDATES')])
+                                     ('machine', 'SCALE'), ('machine', 'FIRMWARE'), ('app', 'BREWING'), ('app', 'DISPLAY'), ('app', 'COFFEE READING'), ('app', 'VISUALIZER'), ('app', 'UPDATES')])
 def test_crawl_settings(demo, tab, sec):
     if sec == 'VISUALIZER':
         demo.connect_visualizer()

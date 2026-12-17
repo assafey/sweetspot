@@ -26,7 +26,7 @@ def test_duplicate_pin_and_delete_own_profile(app):
     app.open()
     app.mod('ui/profiles.js', OPEN); app.wait(400)
     app.hold(row(app, 'Gentle'))
-    assert app.js("[...document.querySelectorAll('.pmenu button')].map((b) => b.textContent)") == ['Edit', 'Duplicate', 'Pin']
+    assert app.js("[...document.querySelectorAll('.pmenu button')].map((b) => b.textContent)") == ['Edit', 'Duplicate', 'Hide', 'Pin']
     app.click('[data-m=dup]', 900)
     assert 'Copy of Gentle and sweet' in titles(app)
     app.hold(row(app, 'Copy of Gentle'))
@@ -147,3 +147,35 @@ def test_raw_step_editor_for_a_profile_that_does_not_fit(app):
     app.click('[data-e=del]', 200)
     app.click('[data-e=saveas]', 1000)
     app.click('[data-e=close]', 400)
+
+
+def test_hide_and_show_a_profile(app):
+    app.open()
+    app.mod('ui/profiles.js', OPEN); app.wait(400)
+    assert 'Hidden' not in app.js("document.querySelector('.seg').textContent"), 'no Hidden tab while nothing is hidden'
+    app.hold(row(app, 'Gentle'))
+    assert 'Hide' in app.js("[...document.querySelectorAll('.pmenu button')].map((b) => b.textContent)")
+    app.click('[data-m=hide]', 700)
+    assert 'Gentle and sweet' not in titles(app)
+    assert 'Hidden (1)' in app.js("document.querySelector('.seg').textContent")
+    assert 'Hid “Gentle' in app.toast()
+    app.click('[data-f=hidden]', 400)
+    assert titles(app) == ['Gentle and sweet']
+    assert 'Gentle' in app.js("document.querySelector('.ppreview').textContent"), 'the preview follows the Hidden tab'
+    app.snap('profiles-hidden')
+    app.hold(row(app, 'Gentle'))
+    assert app.js("[...document.querySelectorAll('.pmenu button')].map((b) => b.textContent)") == ['Show']
+    app.click('[data-m=show]', 700)
+    assert 'Hidden' not in app.js("document.querySelector('.seg').textContent")
+    assert 'Gentle and sweet' in titles(app)
+
+
+def test_hiding_a_pinned_profile_unpins_it(app):
+    app.open()
+    app.mod('ui/profiles.js', OPEN); app.wait(400)
+    quick_id = app.state('state.quickProfiles[0]')
+    title = app.state(f"state.profiles.find((r) => r.id === '{quick_id}').profile.title")
+    app.hold(row(app, title))
+    app.click('[data-m=hide]', 700)
+    assert quick_id not in app.state('state.quickProfiles')
+    assert quick_id in app.state('state.hiddenProfiles.map((r) => r.id)')

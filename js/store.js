@@ -16,7 +16,8 @@ export const state = {
   tank: { mm: null, ml: null },
   workflow: null,             // Decaid workflow object
   beans: [],                  // [{ id, name, roaster, processing, batch, ageDays }]
-  profiles: [],               // [{ id, profile }]
+  profiles: [],               // [{ id, profile }] the visible ones
+  hiddenProfiles: [],         // profiles the user hid (still on the machine)
   quickProfiles: [],          // profile ids, max 6
   selectedBeanId: null,       // chosen for this shot (reset after every shot)
   selectedProfileId: null,    // chosen for this shot (reset after every shot)
@@ -70,6 +71,10 @@ const defaults = {
   autoSaveSecs: 30,
   autoSwitchScale: true, // connect another known scale when this one's battery is low or it drops out
   scaleLowBattery: 15,   // % at which to switch
+  steamTempOn: 150,      // °C the steam heater goes back to when it is switched on again
+  tempUnit: 'C',         // C | F, how temperatures are shown (the app and Decaid always use °C)
+  saver: 'paintings',    // while the machine sleeps: off (screen off) | clock | paintings
+  saverClock: true,      // show the time over the paintings
 };
 
 export const prefs = load();

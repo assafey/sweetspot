@@ -193,3 +193,72 @@ test('drums: marks, labels, tags, markers, minimum', () => {
   assert.doesNotMatch(host.innerHTML, />-1</, 'nothing below the minimum');
   drawDrum({ innerHTML: '' }, 18);
 });
+
+test('temperature unit: °C stays, °F converts, nothing else changes', async () => {
+  const { tv, tdeg, tunit, useF } = await import('../../js/util.js');
+  savePrefs({ tempUnit: 'C' });
+  assert.equal(tdeg(90), '90°'); assert.equal(tunit(), '°C'); assert.equal(useF(), false);
+  savePrefs({ tempUnit: 'F' });
+  assert.equal(tv(100), 212); assert.equal(tdeg(90), '194°'); assert.equal(tdeg(92.5, 1), '198.5°'); assert.equal(tunit(), '°F');
+  savePrefs({ tempUnit: 'C' });
+});
+
+test('chart: step marks come from the profile frame changing', async () => {
+  const { stepMarks } = await import('../../js/ui/chart.js');
+  const steps = [{ name: 'fill' }, { name: 'hold' }, {}];
+  const s = [{ t: 0, frame: 0 }, { t: 1, frame: 0 }, { t: 2, frame: 1 }, { t: 3, frame: 1 }, { t: 4, frame: 2 }];
+  assert.deepEqual(stepMarks(s, steps), [{ t: 2, name: 'hold' }, { t: 4, name: 'Step 3' }]);
+  assert.deepEqual(stepMarks([{ t: 0 }, { t: 1 }], steps), [], 'old shots without frames have no marks');
+  assert.deepEqual(stepMarks(s, null), []);
+});
+
+test('screen saver: modes, images and clean-up', async () => {
+  const { startSaver, IMAGES, BRIGHTNESS } = await import('../../js/saver.js');
+  const mk = () => {
+    const nodes = {};
+    const el = { innerHTML: '', querySelector(sel) { const k = /data-saver="(\w+)"/.exec(sel); const n = k && this.innerHTML.includes(`data-saver="${k[1]}"`) ? (nodes[k[1]] = nodes[k[1]] || { textContent: '', classList: { add() {}, remove() {} }, addEventListener() {} }) : null; return n; } };
+    return el;
+  };
+  assert.equal(IMAGES.length, 5);
+  assert.equal(BRIGHTNESS.off, 0);
+  const off = mk(); startSaver(off, 'off')();
+  assert.match(off.innerHTML, /Sleeping/);
+  const clock = mk(); const stopClock = startSaver(clock, 'clock'); assert.match(clock.innerHTML, /bigclock/); stopClock();
+  const pic = mk(); const stop = startSaver(pic, 'paintings', { clock: false }); assert.match(pic.innerHTML, /saverimgs/); assert.doesNotMatch(pic.innerHTML, /saverclock/); stop();
+  const pic2 = mk(); startSaver(pic2, 'paintings', { clock: true })(); assert.match(pic2.innerHTML, /saverclock/);
+});
+
+test('api: profile visibility and the firmware check', async () => {
+  const { fakeFetch } = await import('./helpers.mjs');
+  const f = fakeFetch((url) => (url.includes('firmware') ? { status: 200, body: { status: 'available' } } : []));
+  const real = globalThis.fetch; globalThis.fetch = f;
+  try {
+    await api.listProfiles('hidden');
+    await api.setProfileVisibility('a b', 'hidden');
+    await api.checkFirmware();
+    await api.firmware();
+  } finally { globalThis.fetch = real; }
+  const urls = f.calls.map((c) => c.init.method + ' ' + c.url.replace(/^.*\/api/, '/api'));
+  assert.ok(urls.includes('GET /api/v1/profiles?visibility=hidden'));
+  assert.ok(urls.includes('PUT /api/v1/profiles/a%20b/visibility'));
+  assert.ok(urls.includes('POST /api/v1/machine/firmware/check'));
+  assert.ok(urls.includes('GET /api/v1/machine/firmware'));
+  assert.deepEqual(JSON.parse(f.calls[1].init.body), { visibility: 'hidden' });
+});
+
+test('screen saver: paintings rotate every minute and a broken image is hidden', async (t) => {
+  const { startSaver, IMAGES, CHANGE_MS } = await import('../../js/saver.js');
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const layer = () => { const o = { src: '', on: false, handlers: {}, addEventListener(e, fn) { o.handlers[e] = fn; }, classList: { add() { o.on = true; }, remove() { o.on = false; } } }; return o; };
+  const els = { a: layer(), b: layer() };
+  const el = { innerHTML: '', querySelector: (sel) => { const k = /data-saver="(\w+)"/.exec(sel)[1]; return els[k] || null; } };
+  const stop = startSaver(el, 'paintings', { clock: false });
+  const first = els.a.src;
+  assert.ok(IMAGES.includes(first));
+  t.mock.timers.tick(CHANGE_MS);
+  assert.ok(IMAGES.includes(els.b.src) && els.b.src !== first, 'the next painting is on the other layer');
+  assert.equal(els.b.on, true); assert.equal(els.a.on, false);
+  els.b.handlers.error();
+  assert.equal(els.b.on, false, 'a missing image fades out instead of showing a broken icon');
+  stop();
+});

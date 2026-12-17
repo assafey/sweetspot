@@ -5,7 +5,7 @@ import { loadGoals, evaluate } from './goals.js';
 import { closeAll } from './ui/overlays.js';
 import { state, prefs, set, emit } from './store.js';
 import { tankMl } from './tank.js';
-import { toast, debounce, daysSince, round, clamp } from './util.js';
+import { toast, debounce, daysSince, round, clamp, tdeg } from './util.js';
 import { startUpdater } from './updater.js';
 import { startScaleWatch } from './scales.js';
 import { onSteamSnapshot } from './ui/steamlive.js';
@@ -113,6 +113,7 @@ export async function loadBeans() {
 
 async function loadProfiles() {
   state.profiles = (await api.listProfiles()) || [];
+  state.hiddenProfiles = (await api.listProfiles('hidden').catch(() => null)) || [];
   emit();
 }
 
@@ -154,9 +155,9 @@ export function shotToSeries(shot) {
     temp: x.machine.mixTemperature,
     weight: x.scale ? x.scale.weight : null,
     cupFlow: x.scale ? x.scale.weightFlow : null,
-    substate: x.machine.state && x.machine.state.substate,
+    substate: x.machine.state && x.machine.state.substate, frame: x.machine.profileFrame,
   }));
-  return { id: shot.id, timestamp: shot.timestamp, samples, metrics: metrics(samples, shot.workflow && shot.workflow.context) };
+  return { id: shot.id, timestamp: shot.timestamp, samples, profileData: shot.workflow && shot.workflow.profile, metrics: metrics(samples, shot.workflow && shot.workflow.context) };
 }
 
 // ---------------- live streams ----------------
@@ -286,7 +287,7 @@ function recordSample() {
     pressure: m.pressure, flow: m.flow, temp: m.mixTemp,
     weight: state.scale.connected ? state.scale.weight - s.baseWeight : null,
     cupFlow: state.scale.connected ? state.scale.weightFlow : null,
-    substate: m.substate,
+    substate: m.substate, frame: m.profileFrame,
   });
 }
 
@@ -448,6 +449,7 @@ export const actions = {
     const running = state.machine.state === target || (kind === 'steam' && state.machine.state === 'steamRinse');
     try {
       if (running) { await api.requestState('idle'); return; }
+      if (kind === 'steam' && state.workflow && state.workflow.steamSettings && state.workflow.steamSettings.targetTemperature === 0) { toast('The steam heater is off. Double-tap Steam to turn it on.', 4000); return; }
       const before = state.machine.state;
       await api.requestState(target);
       // If the machine did not change state, it was not allowed to start from here.
@@ -728,7 +730,7 @@ export function readiness() {
     if (miss.length) reasons.push('set ' + miss.join(', '));
   }
   const g = state.machine.groupTemp, tank = state.tank.ml;
-  if (!(g >= prefs.minGroupTemp)) reasons.push(`group head below ${prefs.minGroupTemp}°`);
+  if (!(g >= prefs.minGroupTemp)) reasons.push(`group head below ${tdeg(prefs.minGroupTemp)}`);
   if (tank != null && tank < prefs.minTankMl) reasons.push(`water below ${prefs.minTankMl} ml`);
   if (prefs.requireScale && !state.scale.connected) reasons.push('scale not connected');
   if (['sleeping', 'booting', 'error', 'needsWater'].includes(state.machine.state)) reasons.push(`machine is ${state.machine.state}`);

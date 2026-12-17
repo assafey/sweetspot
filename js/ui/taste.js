@@ -132,6 +132,7 @@ export function drawTasteChart(el) {
     series: shot.samples,
     ghost: prefs.showGhost && shot.previous ? shot.previous.samples : null,
     lines: prefs.lines,
+    steps: shot.profileData && shot.profileData.steps,
     marker: shot.metrics ? shot.metrics.time : null,
     preinfusionEnd: shot.metrics ? shot.metrics.preinfusion : null,
   });

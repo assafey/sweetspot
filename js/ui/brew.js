@@ -3,7 +3,7 @@
 import { state, prefs, savePrefs, emit } from '../store.js';
 import { api } from '../api.js';
 import { actions, readiness } from '../controller.js';
-import { esc, fx, icon } from '../util.js';
+import { esc, fx, icon, tv, tunit } from '../util.js';
 import { LINES, drawChart } from './chart.js';
 import { GOAL_KEYS, goalsFor, setGoal, expectedPeak, hasOverrides, isOverride, resetGoals } from '../goals.js';
 
@@ -96,7 +96,7 @@ export function patchBrew(el) {
   set('flow', `${fx(m.flow)}<small> ml/s</small>`);
   set('cupflow', state.scale.connected ? `${fx(state.scale.weightFlow)}<small> g/s</small>` : '–');
   set('weight', state.scale.connected ? `${fx(last && last.weight != null ? last.weight : state.scale.weight)}<small>${yieldTarget ? ' /' + fx(yieldTarget) : ' g'}</small>` : '–');
-  set('temp', `${fx(m.mixTemp)}<small> °C</small>`);
+  set('temp', `${fx(tv(m.mixTemp))}<small> ${tunit()}</small>`);
 
   const back = el.querySelector('[data-live="back"]');
   if (back) back.disabled = !!shot, back.style.opacity = shot ? '.4' : ''; // not while a shot is running
@@ -134,6 +134,7 @@ export function patchBrew(el) {
       series: shot ? shot.samples : [],
       ghost: prefs.showGhost && state.previousShot ? state.previousShot.samples : null,
       lines: prefs.lines,
+      steps: state.workflow && state.workflow.profile && state.workflow.profile.steps,
       message: shot ? '' : 'Start the shot from the group head · lines draw live',
     });
   }
