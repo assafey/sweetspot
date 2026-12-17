@@ -1,4 +1,5 @@
 """The shot loop on the demo machine: coffee → brew setup → brew → taste → next."""
+import pytest
 
 
 def test_opens_on_coffee_selection(app):
@@ -48,14 +49,26 @@ def test_taste_upload_when_visualizer_does_not_upload_by_itself(app):
     app.click('[data-act=save]', 600)
 
 
-def test_auto_upload_says_so_on_save(app):
+def wait_toast(app, text, secs=8):
+    for _ in range(secs * 10):
+        if text in (app.toast() or ''):
+            return True
+        app.wait(100)
+    return False
+
+
+@pytest.mark.parametrize('button', ['save', 'skip'])
+def test_auto_upload_uploads_with_either_save_and_shows_no_label(app, button):
     app.open()
     app.connect_visualizer(auto=True)
     pick_first(app)
     app.shot_to_taste()
-    assert 'uploads to Visualizer' in app.js("document.querySelector('[data-act=save]').textContent")
-    app.click('[data-act=save]', 6000)
+    labels = app.js("[...document.querySelectorAll('[data-act=save], [data-act=skip]')].map((b) => b.textContent).join(' | ')")
+    assert labels == 'Save with rating | Save without rating'
+    assert app.page.locator('[data-act=upload]').count() == 0
+    app.click(f'[data-act={button}]')
     assert app.view() == 'setup'
+    assert wait_toast(app, 'Uploaded to Visualizer'), app.toast()
 
 
 def test_skip_the_taste_screen_setting(app):
