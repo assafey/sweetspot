@@ -19,6 +19,30 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Decide what the pull request touches, so only the relevant jobs run (the same idea as mirpabot's
+  # "what changed" job). The cheap checks always run; the browser tests run only when something they
+  # cover changed; a docs-only change costs about a minute.
+  changes:
+    name: what changed
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    outputs:
+      tests: ${{ steps.f.outputs.tests }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - id: f
+        run: |
+          set -eu
+          base="origin/${{ github.base_ref }}"
+          files="$(git diff --name-only "$base"...${{ github.event.pull_request.head.sha }} || echo ALL)"
+          echo "changed files:"; echo "$files"
+          hit() { if [ "$files" = "ALL" ] || echo "$files" | grep -Eq "$1"; then echo true; else echo false; fi; }
+          # what the tablet runs, what tests it, and what runs the tests: all need the full suite.
+          # Everything else (README, AGENTS.md, DESIGN.md, docs/, .claude/) only needs the checks.
+          echo "tests=$(hit '^(manifest\.json|index\.html|css/|js/|sweetspot-visualizer-plugin/|tests/|scripts/|package(-lock)?\.json|eslint\.config\.js|coverage-baseline\.json|\.github/workflows/)')" >> "$GITHUB_OUTPUT"
+
   checks:
     name: Lint, checks and build
     if: github.event_name == 'pull_request'
@@ -27,8 +51,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm install --no-audit --no-fund
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
       - name: Checks (syntax, imports, JSON, secrets, CSS variables)
         run: ./scripts/check.sh
       - name: Lint (ESLint)
@@ -38,7 +62,8 @@ jobs:
 
   tests:
     name: Unit, integration and coverage
-    if: github.event_name == 'pull_request'
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.tests == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -71,15 +96,18 @@ jobs:
   ci-gate:
     # the one required check of the main branch ruleset
     name: CI gate
-    needs: [checks, tests]
+    needs: [changes, checks, tests]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:
       - name: Every job passed
         run: |
-          [ "${{ needs.checks.result }}" = "success" ] && [ "${{ needs.tests.result }}" = "success" ] \
-            || { echo "checks: ${{ needs.checks.result }}, tests: ${{ needs.tests.result }}"; exit 1; }
+          # the tests are skipped on purpose when nothing they cover changed ("what changed")
+          [ "${{ needs.changes.result }}" = "success" ] && [ "${{ needs.checks.result }}" = "success" ] \
+            && { [ "${{ needs.tests.result }}" = "success" ] \
+                 || { [ "${{ needs.tests.result }}" = "skipped" ] && [ "${{ needs.changes.outputs.tests }}" = "false" ]; }; } \
+            || { echo "changes: ${{ needs.changes.result }}, checks: ${{ needs.checks.result }}, tests: ${{ needs.tests.result }}"; exit 1; }
 
   merge:
     name: merge when green
@@ -140,6 +168,7 @@ jobs:
           case "$last" in "v$base".*) n=$(( ${last##*.} + 1 ));; esac
           echo "version=$base.$n" >> "$GITHUB_OUTPUT"
           # docs, tests, scripts and agent files don't change what the tablet runs
+          echo "app files changed since ${last:-the start}:"; git diff --name-only ${last:+"$last"} HEAD -- manifest.json index.html css js sweetspot-visualizer-plugin || true
           if [ -n "$last" ] && [ -z "$(git diff --name-only "$last" HEAD -- manifest.json index.html css js sweetspot-visualizer-plugin)" ]; then
             echo "app files unchanged since $last: no release"; echo "skip=true" >> "$GITHUB_OUTPUT"
           else echo "skip=false" >> "$GITHUB_OUTPUT"; fi
