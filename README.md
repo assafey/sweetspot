@@ -3,7 +3,7 @@
 A modern dial-in skin for the Decent Espresso DE1, built on [Decaid](https://github.com/decentespresso/decaid).
 Every shot is one loop: **pick the coffee → set up → brew → taste → adjust**.
 
-**Working on the code?** Read **[AGENTS.md](AGENTS.md)** first: how it's built, how to test on the demo machine, and how releases work. Look and feel rules are in **[DESIGN.md](DESIGN.md)**.
+**Working on the code?** See *Develop* below, then **[AGENTS.md](AGENTS.md)**, the full guide (also for coding agents): how it's built, how to test, how releases work. **[DESIGN.md](DESIGN.md)** has the look and feel and how to add new components.
 
 ## What it does
 
@@ -80,7 +80,7 @@ The app is plain HTML, CSS and JavaScript modules: no build step, no frameworks,
 ### Change and release
 
 - **Never push to `main`.** Make a branch, commit, push it and open a pull request. CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs every check above on the pull request (the integration tests must finish within 5 minutes). When all pass it merges the pull request by itself and publishes a release (`vX.Y.N`), which the machine installs. A pull request labelled `no-auto-merge` waits for a person.
-- Visual changes start with mocks for the owner (see DESIGN.md).
+- Visual changes start with mocks for the owner, and new pages, sheets, rows, menus and settings are built the way [DESIGN.md](DESIGN.md) §8 describes.
 - `./scripts/release-status.sh` shows the latest release and CI runs.
 
 ## Privacy
