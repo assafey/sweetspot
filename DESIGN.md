@@ -54,6 +54,8 @@ Charts use the same colours everywhere:
 - temperature: red-pink, on the right-hand scale
 - phases: Fill blue, Pause purple, Pour green, Finish amber
 
+- **Temperatures** are stored and sent in °C. Show them with `tdeg()` / `tv()` / `tunit()` from `js/util.js` so Settings → App → Display can switch to °F. Not yet converted: the profile editors, and the steam screen and sheet (they stay °C).
+
 ## 4. Type
 
 - **Geist** for text and **Geist Mono** (`.mono`, tabular numbers) for every number the user reads or sets.
@@ -191,6 +193,7 @@ Example: `.pmenu` in `profiles.js` and `history.js`.
 
 - Items are one word each, white, with no icons, no title and no explanation.
 - Only destructive items are `.danger` (coral).
+- Hiding is not destructive: **Hide** is white, and a hidden profile shows up under the **Hidden** tab (only while something is hidden), where its hold menu is just **Show**.
 - Delete turns into Confirm instead of opening a dialog.
 
 ### A setting

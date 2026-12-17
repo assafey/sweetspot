@@ -1,3 +1,4 @@
+import { fx, tv, esc, backButton } from '../util.js';
 // Shot chart drawn as SVG sized to its container.
 // Left axis 0–10: pressure (bar), water flow (ml/s), cup flow (g/s). Right axis: temperature.
 
@@ -14,7 +15,48 @@ export const LINES = [
 const PAD = { l: 34, r: 40, t: 12, b: 26 };
 const T_MIN = 80, T_MAX = 95;
 
-export function drawChart(host, { series, ghost, lines, minSeconds = 30, marker, preinfusionEnd, message }) {
+// The profile step a sample belongs to (`frame`) gives the step lines and the
+// target temperature. Returns the times where the step changed.
+export function stepMarks(series, steps) {
+  const marks = [];
+  if (!steps || !series) return marks;
+  let prev = null;
+  for (const s of series) {
+    if (s.frame == null) continue;
+    if (prev != null && s.frame !== prev) marks.push({ t: s.t, name: (steps[s.frame] && steps[s.frame].name) || `Step ${s.frame + 1}` });
+    prev = s.frame;
+  }
+  return marks;
+}
+
+const LABEL = { pressure: 'Pressure', waterFlow: 'Flow', cupFlow: 'Cup', temp: 'Temp' };
+let fsClose = null;
+
+// Tap the chart: it fills the screen. Tap it again, or Back, to return.
+function bindFullScreen(host) {
+  if (host._fs) return;
+  host._fs = true;
+  host.classList.add('chartfs-able');
+  const set = (on) => {
+    host.classList.toggle('chartfs', on);
+    if (fsClose) { fsClose.remove(); fsClose = null; }
+    if (on) {
+      const tmp = document.createElement('div');
+      tmp.innerHTML = backButton('data-chartfs');
+      fsClose = tmp.firstElementChild;
+      fsClose.classList.add('chartfs-back');
+      fsClose.addEventListener('click', (e) => { e.stopPropagation(); set(false); });
+      document.body.appendChild(fsClose);
+    }
+    host._html = null; if (host._args) drawChart(host, host._args);
+  };
+  host.addEventListener('click', () => set(!host.classList.contains('chartfs')));
+}
+
+export function drawChart(host, args) {
+  host._args = args;
+  bindFullScreen(host);
+  const { series, ghost, lines, minSeconds = 30, marker, preinfusionEnd, message, steps } = args;
   const w = Math.max(200, host.clientWidth), h = Math.max(120, host.clientHeight);
   const maxT = Math.max(minSeconds, Math.ceil(((series && series.length ? series[series.length - 1].t : 0) + 2) / 5) * 5,
     ghost && ghost.length ? Math.ceil(ghost[ghost.length - 1].t / 5) * 5 : 0);
@@ -34,7 +76,7 @@ export function drawChart(host, { series, ghost, lines, minSeconds = 30, marker,
   out.push(`<path d="${grid}" stroke="#26211e" stroke-width="1" fill="none"/>`);
   out.push(`<g fill="#8d857e" font-size="12" font-family="ui-monospace, monospace">`);
   for (let v = 0; v <= 10; v += 2) out.push(`<text x="${PAD.l - 8}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`);
-  for (const tv of [80, 85, 90, 95]) out.push(`<text x="${w - PAD.r + 6}" y="${YT(tv) + 4}" fill="#c46262">${tv}°</text>`);
+  for (const tc of [80, 85, 90, 95]) out.push(`<text x="${w - PAD.r + 6}" y="${YT(tc) + 4}" fill="#c46262">${fx(tv(tc), 0)}°</text>`);
   for (let t = 0; t <= maxT; t += step) out.push(`<text x="${X(t)}" y="${h - 6}" text-anchor="middle">${t === 0 ? '0s' : t}</text>`);
   out.push('</g>');
 
@@ -51,8 +93,39 @@ export function drawChart(host, { series, ghost, lines, minSeconds = 30, marker,
   if (ghost && ghost.length) {
     for (const line of LINES) if (lines[line.key]) out.push(`<path d="${path(ghost, line)}" stroke="${line.color}" stroke-width="2" stroke-dasharray="6 5" fill="none" opacity=".45" stroke-linejoin="round"/>`);
   }
+  // lines where the profile moves to its next step, with the step's name
+  let lastLabelX = -99;
+  for (const mk of stepMarks(series, steps)) {
+    out.push(`<path d="M${X(mk.t)} ${PAD.t}V${PAD.t + ph}" stroke="#a78bfa" stroke-width="1.5" stroke-dasharray="2 4" opacity=".8"/>`);
+    if (X(mk.t) - lastLabelX > 70) { out.push(`<text x="${X(mk.t) + 4}" y="${PAD.t + 14}" fill="#a78bfa" font-size="12">${esc(String(mk.name).slice(0, 16))}</text>`); lastLabelX = X(mk.t); }
+  }
+  // the temperature the profile asks for, dashed, next to the real one
+  if (steps && lines.temp && series && series.length) {
+    let d = '', pen = false;
+    for (const s of series) {
+      const st = s.frame != null && steps[s.frame], tt = st ? parseFloat(st.temperature) : NaN;
+      if (!(tt > 0)) { pen = false; continue; }
+      d += `${pen ? 'L' : 'M'}${X(s.t).toFixed(1)} ${YT(tt).toFixed(1)}`; pen = true;
+    }
+    if (d) out.push(`<path d="${d}" stroke="#ff7a7a" stroke-width="1.8" stroke-dasharray="6 5" fill="none" opacity=".75"/>`);
+  }
   if (series && series.length) {
     for (const line of LINES) if (lines[line.key]) out.push(`<path d="${path(series, line)}" stroke="${line.color}" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`);
+    // each line is named where it ends
+    const lastT = series[series.length - 1].t;
+    if (lastT > 1) {
+      const ends = [];
+      for (const line of LINES) {
+        if (!lines[line.key]) continue;
+        for (let i = series.length - 1; i >= 0; i--) { const v = line.get(series[i]); if (v != null && !Number.isNaN(v)) { ends.push({ line, y: line.right ? YT(v) : Y(v), x: X(series[i].t) }); break; } }
+      }
+      ends.sort((a, b) => a.y - b.y);
+      for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 14) ends[i].y = ends[i - 1].y + 14;
+      for (const e of ends) {
+        const left = e.x + 70 > w - PAD.r;
+        out.push(`<text x="${left ? e.x - 8 : e.x + 8}" y="${e.y - 6}" fill="${e.line.color}" font-size="12" text-anchor="${left ? 'end' : 'start'}">${LABEL[e.line.key]}</text>`);
+      }
+    }
   }
   const now = marker != null ? marker : (series && series.length ? series[series.length - 1].t : 0);
   out.push(`<path d="M${X(now)} ${PAD.t}V${PAD.t + ph}" stroke="#f2e8dc" stroke-width="1.5" ${marker != null ? 'stroke-dasharray="3 4"' : ''}/>`);

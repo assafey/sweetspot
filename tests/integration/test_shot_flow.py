@@ -182,3 +182,20 @@ def test_taste_auto_save_can_be_turned_off(app):
     app.wait(600)
     assert app.view() == 'taste'
     app.state("(prefs.autoSaveTaste = true)")
+
+
+def test_chart_shows_steps_labels_and_goes_full_screen(app):
+    app.open()
+    app.click('[data-bean]', 1200)
+    app.shot_to_taste()
+    app.settle()
+    assert app.state('state.lastShot.samples.some((x) => x.frame === 1)'), 'samples remember the profile step'
+    svg = app.js("document.querySelector('[data-live=chart]').innerHTML")
+    assert '#a78bfa' in svg, 'a line where the profile moves to the next step'
+    assert '>Pressure<' in svg and '>Temp<' in svg, 'lines are named where they end'
+    app.click('[data-live=chart]', 500)
+    assert app.js("document.querySelector('[data-live=chart]').classList.contains('chartfs')")
+    assert app.js("!!document.querySelector('.chartfs-back')")
+    app.snap('chart-full-screen')
+    app.click('.chartfs-back', 400)
+    assert app.js("!document.querySelector('[data-live=chart]').classList.contains('chartfs')")

@@ -49,3 +49,72 @@ def test_demo_group_head_button_starts_a_shot_on_brew(app):
     app.wait(300)
     app.menu('[data-demo-ghc]', 3000)
     assert app.state('state.shot') is not None or app.view() == 'taste'
+
+
+def test_steam_heater_switch(app):
+    app.open()
+    app.js("import('/js/ui/overlays.js').then((o) => o.openSheet('steam'))"); app.wait(400)
+    assert app.js("!!document.querySelector('[data-step=targetTemperature]')"), 'the temperature shows while the heater is on'
+    app.click('[data-heater]', 300)
+    assert app.js("!document.querySelector('[data-step=targetTemperature]')"), 'no temperature while it is off'
+    app.snap('steam-heater-off')
+    app.click('[data-save]', 700)
+    assert app.state('state.workflow.steamSettings.targetTemperature') == 0
+    app.click('[data-id=steam]', 600)
+    assert 'heater is off' in app.toast()
+    assert app.state('state.machine.state') != 'steam'
+    app.js("import('/js/ui/overlays.js').then((o) => o.openSheet('steam'))"); app.wait(400)
+    app.click('[data-heater]', 300)
+    app.click('[data-save]', 700)
+    assert app.state('state.workflow.steamSettings.targetTemperature') >= 135
+
+
+def test_firmware_check_and_units(app):
+    app.open()
+    app.js("import('/js/ui/overlays.js').then((o) => o.openSheet('settings', { tab: 'machine', sec: 'FIRMWARE' }))"); app.wait(500)
+    app.click('[data-fwcheck]', 800)
+    assert 'Decaid' in app.js("document.querySelector('.scontent').textContent")
+    app.js("import('/js/ui/overlays.js').then((o) => o.openSheet('settings', { tab: 'app', sec: 'DISPLAY' }))"); app.wait(500)
+    c = app.js("document.querySelector('[data-chip=group] .v').textContent")
+    assert c.endswith('°') and float(c[:-1]) < 100
+    app.click('[data-seg=tempUnit][data-v=F]', 500)
+    f = app.js("document.querySelector('[data-chip=group] .v').textContent")
+    assert abs(float(f[:-1]) - (float(c[:-1]) * 1.8 + 32)) < 8, (c, f)
+    app.click('[data-seg=tempUnit][data-v=C]', 300)
+
+
+def test_screen_saver_modes(app):
+    app.open()
+    app.js("import('/js/store.js').then((s) => s.savePrefs({ saver: 'paintings' }))")
+    app.menu('[data-sleep]', 1500)
+    assert app.js("!document.getElementById('sleep').hidden")
+    assert app.js("document.querySelectorAll('#sleep .saverimgs img').length") == 2
+    assert app.js("!!document.querySelector('#sleep .saverclock')")
+    app.click('#sleep', 1500)
+    assert app.js("document.getElementById('sleep').hidden")
+    app.js("import('/js/store.js').then((s) => s.savePrefs({ saver: 'clock' }))")
+    app.menu('[data-sleep]', 1500)
+    assert app.js("!!document.querySelector('#sleep .bigclock')")
+    app.click('#sleep', 1500)
+    app.js("import('/js/store.js').then((s) => s.savePrefs({ saver: 'off' }))")
+    app.menu('[data-sleep]', 1500)
+    assert 'Sleeping' in app.js("document.getElementById('sleep').textContent")
+    app.click('#sleep', 1500)
+    app.js("import('/js/store.js').then((s) => s.savePrefs({ saver: 'paintings' }))")
+
+
+def test_firmware_check_other_answers(app):
+    app.open()
+    app.js("""import('/js/api.js').then((a) => { a.api.checkFirmware = async () => ({ status: 'incomplete' }); a.api.firmware = async () => ({ updateAvailable: false }); })""")
+    app.js("import('/js/ui/overlays.js').then((o) => o.openSheet('settings', { tab: 'machine', sec: 'FIRMWARE' }))"); app.wait(500)
+    app.click('[data-fwcheck]', 800)
+    assert 'No newer firmware' in app.js("document.querySelector('.scontent').textContent")
+    app.js("""import('/js/api.js').then((a) => { a.api.checkFirmware = async () => ({ status: 'none_published' }); })""")
+    app.click('[data-fwcheck]', 800)
+    assert 'No firmware has been published' in app.js("document.querySelector('.scontent').textContent")
+    app.js("""import('/js/api.js').then((a) => { a.api.checkFirmware = async () => { throw new Error('offline'); }; })""")
+    app.click('[data-fwcheck]', 800)
+    assert 'Could not check: offline' in app.js("document.querySelector('.scontent').textContent")
+    app.js("""import('/js/api.js').then((a) => { a.api.checkFirmware = async () => ({ status: 'failed' }); a.api.firmware = async () => { throw new Error('x'); }; })""")
+    app.click('[data-fwcheck]', 800)
+    assert 'Try again later' in app.js("document.querySelector('.scontent').textContent")

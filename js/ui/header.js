@@ -3,7 +3,7 @@
 
 import { state, prefs } from '../store.js';
 import { actions } from '../controller.js';
-import { toast, gestures, icon, fx } from '../util.js';
+import { toast, gestures, icon, fx, tdeg } from '../util.js';
 import { openDrawer, openSheet } from './overlays.js';
 
 // steps shown as icons: coffee bean, sliders (brew setup), cup (brew), stars (taste)
@@ -92,8 +92,8 @@ export function updateHeader(el) {
     c.className = 'chip ' + cls;
   };
   const g = m.groupTemp;
-  chip('group', g ? fx(g) + '°' : '–', !g ? '' : g < prefs.minGroupTemp ? 'bad' : g < (m.targetGroupTemp || 90) - 0.5 ? 'warn' : 'ok');
-  chip('water', m.mixTemp ? fx(m.mixTemp) + '°' : '–', !m.mixTemp ? '' : m.mixTemp >= 85 ? 'ok' : 'warn');
+  chip('group', g ? tdeg(g, 1) : '–', !g ? '' : g < prefs.minGroupTemp ? 'bad' : g < (m.targetGroupTemp || 90) - 0.5 ? 'warn' : 'ok');
+  chip('water', m.mixTemp ? tdeg(m.mixTemp, 1) : '–', !m.mixTemp ? '' : m.mixTemp >= 85 ? 'ok' : 'warn');
   const ml = state.tank.ml;
   chip('tank', ml == null ? '–' : ml + ' ml', ml == null ? '' : ml < prefs.minTankMl ? 'bad' : 'ok');
   chip('scale', state.scale.connected ? fx(state.scale.weight) + ' g' : 'off', state.scale.connected ? 'ok' : 'bad');

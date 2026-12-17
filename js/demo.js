@@ -91,7 +91,7 @@ export function createDemo() {
     for (let t = 0; t <= seconds; t += 0.2) {
       w += lerp(W, t) * 0.2;
       measurements.push({
-        machine: { timestamp: new Date(t0 + t * 1000).toISOString(), state: { state: 'espresso', substate: t < 7 ? 'preinfusion' : 'pouring' }, pressure: lerp(P, t), flow: lerp(F, t), mixTemperature: lerp(T, t), groupTemperature: lerp(T, t) + .3 },
+        machine: { timestamp: new Date(t0 + t * 1000).toISOString(), state: { state: 'espresso', substate: t < 7 ? 'preinfusion' : 'pouring' }, profileFrame: t < 7 ? 0 : 1, pressure: lerp(P, t), flow: lerp(F, t), mixTemperature: lerp(T, t), groupTemperature: lerp(T, t) + .3 },
         scale: { timestamp: new Date(t0 + t * 1000).toISOString(), weight: w, weightFlow: lerp(W, t) },
       });
     }
@@ -136,7 +136,7 @@ export function createDemo() {
       timestamp: new Date().toISOString(), state: { state: m.state, substate: m.substate },
       flow: m.flow, pressure: m.pressure, targetFlow: 0, targetPressure: 0,
       mixTemperature: mix, groupTemperature: m.group, targetMixTemperature: 90, targetGroupTemperature: 90,
-      profileFrame: 0, steamTemperature: m.steamT,
+      profileFrame: m.substate === 'pouring' && m.state === 'espresso' ? 1 : 0, steamTemperature: m.steamT,
     });
     emit(listeners.scale, { timestamp: new Date().toISOString(), weight: weight + (Math.random() - .5) * .02, batteryLevel: 80 });
   }, 100);
@@ -173,8 +173,11 @@ export function createDemo() {
     updateBatch: (id, p) => { const b = Object.values(batches).flat().find((x) => x.id === id); Object.assign(b, p); return ok(b); },
     deleteBean: (id) => { const i = beans.findIndex((x) => x.id === id); if (i >= 0) beans.splice(i, 1); delete batches[id]; return ok({}); },
     createBatch: (id, b) => { const nb = { id: 'batch-' + uuid(), beanId: id, ...b }; (batches[id] = batches[id] || []).push(nb); return ok(nb); },
-    listProfiles: () => ok(PROFILES.map((r) => ({ isDefault: !String(r.id).startsWith('pp'), ...r }))),
-    createProfile: (b) => { const r = { id: 'pp' + uuid(), profile: b.profile, parentId: b.parentId, isDefault: false }; PROFILES.push(r); return ok(r); },
+    listProfiles: (v = 'visible') => ok(PROFILES.filter((r) => r.visibility === v || (v === 'visible' && !r.visibility)).map((r) => ({ isDefault: !String(r.id).startsWith('pp'), ...r }))),
+    setProfileVisibility: (id, visibility) => { const r = PROFILES.find((x) => x.id === id); if (r) r.visibility = visibility; return ok({}); },
+    firmware: () => ok({ updateAvailable: true }),
+    checkFirmware: () => ok({ status: 'available' }),
+    createProfile: (b) => { const r = { id: 'pp' + uuid(), profile: b.profile, parentId: b.parentId, isDefault: false, visibility: 'visible' }; PROFILES.push(r); return ok(r); },
     updateProfile: (id, b) => { const r = PROFILES.find((x) => x.id === id); r.profile = b.profile; return ok(r); },
     deleteProfile: (id) => { const i = PROFILES.findIndex((x) => x.id === id); if (i >= 0) PROFILES.splice(i, 1); return ok({}); },
     listShots: (q = '') => {

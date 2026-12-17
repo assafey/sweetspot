@@ -78,7 +78,8 @@ const live = {
   createProfile: (body) => request('POST', '/api/v1/profiles', body),
   updateProfile: (id, body) => request('PUT', `/api/v1/profiles/${encodeURIComponent(id)}`, body),
   deleteProfile: (id) => request('DELETE', `/api/v1/profiles/${encodeURIComponent(id)}`),
-  listProfiles: () => request('GET', '/api/v1/profiles?visibility=visible'),
+  listProfiles: (visibility = 'visible') => request('GET', `/api/v1/profiles?visibility=${visibility}`),
+  setProfileVisibility: (id, visibility) => request('PUT', `/api/v1/profiles/${encodeURIComponent(id)}/visibility`, { visibility }),
   // shots
   listShots: (q = 'limit=5') => request('GET', `/api/v1/shots?${q}`),
   getShot: (id) => request('GET', `/api/v1/shots/${encodeURIComponent(id)}`),
@@ -102,6 +103,9 @@ const live = {
   // DE1 flow calibration (privileged in Decaid: may be refused for skins)
   getCalibration: () => request('GET', '/api/v1/machine/calibration'),
   setCalibration: (flowMultiplier) => request('POST', '/api/v1/machine/calibration', { flowMultiplier }),
+  // DE1 firmware: Decaid only lets a skin look for a newer version, not install it
+  firmware: () => request('GET', '/api/v1/machine/firmware'),
+  checkFirmware: () => request('POST', '/api/v1/machine/firmware/check', { machineFamily: 'de1', channel: 'stable' }, 20000),
   // screen
   setBrightness: (v) => request('PUT', '/api/v1/display/brightness', { brightness: v }),
   // Decaid plugins (Visualizer upload is built in: visualizer.reaplugin)

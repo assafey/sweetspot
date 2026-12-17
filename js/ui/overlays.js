@@ -3,7 +3,7 @@
 import { state, prefs, savePrefs, set } from '../store.js';
 import { actions } from '../controller.js';
 import { api } from '../api.js';
-import { esc, fx, icon, clamp, round, toast, backButton } from '../util.js';
+import { esc, fx, icon, clamp, round, toast, backButton, tdeg, tunit, tv } from '../util.js';
 import { steamCurve } from '../steam.js';
 import { openHistory } from './history.js';
 import { openProfiles, selectAfterSave } from './profiles.js';
@@ -69,9 +69,10 @@ let pageEl = null, settingsPrev = 'setup';
 const settingsSec = { machine: 'MAINTENANCE', app: 'BREWING' };
 const SEC_NAMES = {
   MAINTENANCE: 'Maintenance', CALIBRATION: 'Calibration', SLEEP: 'Sleep and wake', 'TABLET BATTERY': 'Battery',
-  SCALE: 'Scale', 'WATER TANK': 'Water tank', BREWING: 'Brewing', 'COFFEE READING': 'AI', VISUALIZER: 'Visualizer', UPDATES: 'Updates',
+  FIRMWARE: 'Firmware', DISPLAY: 'Display', SCALE: 'Scale', 'WATER TANK': 'Water tank', BREWING: 'Brewing', 'COFFEE READING': 'AI', VISUALIZER: 'Visualizer', UPDATES: 'Updates',
 };
 const SEC_DESC = {
+  FIRMWARE: 'Check for a new version', DISPLAY: 'Units, screen saver',
   MAINTENANCE: 'Backflush, descale, filter, transport', CALIBRATION: 'Drip stop, flow, water tank', SLEEP: 'Auto-sleep, wake-up times',
   'TABLET BATTERY': 'Tablet smart charging', SCALE: 'Connect, switch scales', 'WATER TANK': 'Level correction',
   BREWING: 'Continue checks, Taste screen', 'COFFEE READING': 'Gemini, reads coffee bags', VISUALIZER: 'Upload shots', UPDATES: 'Version, auto-update',
@@ -102,6 +103,21 @@ export function renderSettingsPage(el) {
   if (!sheet().hidden && saved) current = saved;
 }
 const machineCfg = { p: null, loading: false, error: '' };
+const fw = { busy: false, text: '' };
+async function checkFirmware() {
+  fw.busy = true; fw.text = ''; refreshSettings();
+  try {
+    const r = await api.checkFirmware();
+    const st = r && r.status;
+    if (st === 'available') fw.text = 'A newer firmware is available. Install it from Decaid on the tablet.';
+    else if (st === 'none_published') fw.text = 'No firmware has been published yet.';
+    else {
+      const f = await api.firmware().catch(() => null);
+      fw.text = f && f.updateAvailable === true ? 'A newer firmware is available. Install it from Decaid on the tablet.' : f && f.updateAvailable === false ? 'No newer firmware found.' : 'Could not check right now. Try again later.';
+    }
+  } catch (e) { fw.text = 'Could not check: ' + e.message; }
+  fw.busy = false; refreshSettings();
+}
 async function loadMachineCfg() {
   machineCfg.loading = true; machineCfg.error = '';
   try { const p = await api.getPresence(); machineCfg.p = { ...p, schedules: p.schedules || [] }; } catch (e) { machineCfg.error = e.message; }
@@ -143,7 +159,7 @@ export function openSheet(kind, opts = {}) {
   current = { kind, opts };
   if (kind === 'flush') draft = { flow: (wf.rinseData && wf.rinseData.flow) || 6, duration: (wf.rinseData && wf.rinseData.duration) || 10 };
   if (kind === 'water') draft = { targetTemperature: (wf.hotWaterData && wf.hotWaterData.targetTemperature) || 85, volume: (wf.hotWaterData && wf.hotWaterData.volume) || 120, flow: (wf.hotWaterData && wf.hotWaterData.flow) || 4 };
-  if (kind === 'steam') draft = { flow: (wf.steamSettings && wf.steamSettings.flow) || 1.5, targetTemperature: (wf.steamSettings && wf.steamSettings.targetTemperature) || 150, duration: (wf.steamSettings && wf.steamSettings.duration) || 40, ...prefs.milk };
+  if (kind === 'steam') draft = { flow: (wf.steamSettings && wf.steamSettings.flow) || 1.5, targetTemperature: wf.steamSettings && wf.steamSettings.targetTemperature != null ? wf.steamSettings.targetTemperature : 150, duration: (wf.steamSettings && wf.steamSettings.duration) || 40, ...prefs.milk };
   if (kind === 'addCoffee') draft = opts.prefill ? { ...EMPTY_COFFEE, ...opts.prefill } : { ...EMPTY_COFFEE, roastDate: new Date().toISOString().slice(0, 10) };
   if (kind === 'editCoffee' || kind === 'beanMenu' || kind === 'deleteCoffee') {
     const b = state.beans.find((x) => x.id === opts.id) || {};
@@ -223,13 +239,13 @@ function renderSheet() {
   if (kind === 'water') {
     const presets = [['Cup warm', 40, 10], ['Americano', 85, 120], ['Long black', 88, 90], ['Tea', 80, 250]];
     html = head('Hot water settings', 'Double-tap Hot water to open this. A single tap pours with these settings, right where you are.')
-      + `<div class="grid3">${stepper('targetTemperature', draft.targetTemperature + '°', 'Temperature', '°C', true)}${stepper('volume', draft.volume, 'Volume', 'ml', true)}${stepper('flow', fx(draft.flow), 'Flow rate', 'ml/s', true)}</div>
-      <div class="grid4">${presets.map(([n, t, v]) => `<button class="preset ${draft.targetTemperature === t && draft.volume === v ? 'on' : ''}" data-preset="${t},${v}">${n}<small>${t}° · ${v} ml</small></button>`).join('')}</div>`
+      + `<div class="grid3">${stepper('targetTemperature', tdeg(draft.targetTemperature), 'Temperature', tunit(), true)}${stepper('volume', draft.volume, 'Volume', 'ml', true)}${stepper('flow', fx(draft.flow), 'Flow rate', 'ml/s', true)}</div>
+      <div class="grid4">${presets.map(([n, t, v]) => `<button class="preset ${draft.targetTemperature === t && draft.volume === v ? 'on' : ''}" data-preset="${t},${v}">${n}<small>${tdeg(t)} · ${v} ml</small></button>`).join('')}</div>`
       + foot(`Pours in ≈${Math.max(1, Math.round(draft.volume / draft.flow))} s${state.tank.ml != null ? ` · tank ${state.tank.ml} → ${Math.max(0, state.tank.ml - draft.volume)} ml` : ''}`);
   }
 
   if (kind === 'steam') {
-    const sim = steamCurve({ ...draft, efficiency: prefs.steamEfficiency });
+    const sim = steamCurve({ ...draft, targetTemperature: draft.targetTemperature || prefs.steamTempOn || 150, efficiency: prefs.steamEfficiency });
     const over = draft.duration > 0 && sim.endTemp > draft.targetC + 4;
     const presets = [['Latte', 250, 60], ['Flat white', 150, 60], ['Cappuccino', 180, 65]];
     html = head('Steam settings', 'Double-tap Steam to open this. A single tap just steams with these settings.')
@@ -245,8 +261,9 @@ function renderSheet() {
           <div class="faint" style="font-size:12px">Estimate only: assumes ${Math.round(prefs.steamEfficiency * 100)}% of the steam's heat reaches the milk. Measure a few pitchers and correct it in Settings → App.</div>
         </div>
         <div style="display:flex;flex-direction:column;gap:10px">
+          <div class="subcard" style="flex-direction:row;align-items:center;justify-content:space-between;padding:12px 14px"><div><div style="font-size:15px;font-weight:700">Steam heater</div><div class="faint" style="font-size:12px">${draft.targetTemperature ? 'On: steam is ready when you want it' : 'Off: steam stays cold and saves power'}</div></div><button class="toggle ${draft.targetTemperature ? 'on' : ''}" data-heater aria-label="Steam heater"></button></div>
           ${rowStepper('flow', fx(draft.flow), 'Steam flow', 'ml/s of water to the heater')}
-          ${rowStepper('targetTemperature', draft.targetTemperature + '°', 'Steam temperature', 'heater set point, 135–160°')}
+          ${draft.targetTemperature ? rowStepper('targetTemperature', draft.targetTemperature + '°', 'Steam temperature', 'heater set point, 135–160°') : ''}
           ${rowStepper('duration', draft.duration, 'Timer', 'seconds, 0 = manual stop')}
           ${rowStepper('ml', draft.ml, 'Milk in pitcher', 'ml')}
           <div class="grid3" style="grid-template-columns:72px repeat(2,minmax(0,1fr));align-items:center;gap:6px"><span class="label">Starts at</span>
@@ -503,6 +520,7 @@ function renderSheet() {
     const num = (key, v, unit) => `<span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-pref="${key}" data-dir="-1" aria-label="Decrease">−</button><span class="mono" style="min-width:84px;text-align:center">${v}${unit}</span><button class="sbtn sm" data-pref="${key}" data-dir="1" aria-label="Increase">+</button></span>`;
     const tog = (key) => `<button class="toggle ${prefs[key] ? 'on' : ''}" data-tog="${key}" aria-label="${key}"></button>`;
     const group = (t) => `\u0001${t}\u0002`;
+    const seg = (key, opts) => `<span class="seg">${opts.map(([v, n]) => `<button class="${prefs[key] === v ? 'on' : ''}" data-seg="${key}" data-v="${v}">${n}</button>`).join('')}</span>`;
     const sub = (t) => `<div class="sgroup">${t}</div>`;
     const tab = settingsTab;
     let body = '';
@@ -578,17 +596,23 @@ function renderSheet() {
               + (prefs.autoSwitchScale ? row('Switch at battery', 'Battery level that counts as low', num('scaleLowBattery', prefs.scaleLowBattery, '%')) : '')
               + (scales.error ? `<div style="color:var(--coral);font-size:13px">${esc(scales.error)}</div>` : '');
           })()
+          + group('FIRMWARE')
+          + row('Machine firmware', fw.text || 'Look for a newer version of the DE1 firmware. Sweetspot can only check: install it from Decaid.', `<button class="btn" data-fwcheck ${fw.busy ? 'disabled' : ''}>${fw.busy ? 'Checking…' : 'Check now'}</button>`)
           + (m.error ? `<div style="color:var(--coral);font-size:13px">${esc(m.error)}</div>` : '');
       }
     } else {
       body = group('BREWING')
-        + row('Minimum group temperature', 'Continue to brew stays locked below this', num('minGroupTemp', prefs.minGroupTemp, '°'))
+        + row('Minimum group temperature', 'Continue to brew stays locked below this', num('minGroupTemp', fx(tv(prefs.minGroupTemp), 0), '°'))
         + row('Minimum water in tank', 'Continue to brew stays locked below this', num('minTankMl', prefs.minTankMl, ' ml'))
         + row('Require a connected scale', 'Continue to brew stays locked without one', tog('requireScale'))
         + row('Milk estimate correction', 'Share of steam heat that reaches the milk', num('steamEfficiency', Math.round(prefs.steamEfficiency * 100), '%'))
         + row('Skip the Taste screen', 'After every shot, save it without a rating and go straight to the next one. With Visualizer auto upload on, it still uploads.', tog('skipTaste'))
         + row('Auto-save the Taste screen', 'Saves the shot without a rating when you tap nothing for a while', tog('autoSaveTaste'))
         + (prefs.autoSaveTaste ? row('Auto-save after', 'Any tap on the Taste screen starts the count again', num('autoSaveSecs', prefs.autoSaveSecs, ' s')) : '')
+        + group('DISPLAY')
+        + row('Temperature unit', 'How temperatures are shown in the app. The machine always uses °C.', seg('tempUnit', [['C', '°C'], ['F', '°F']]))
+        + row('Screen saver', 'What the tablet shows while the machine sleeps. Off turns the screen off.', seg('saver', [['off', 'Off'], ['clock', 'Clock'], ['paintings', 'Paintings']]))
+        + (prefs.saver === 'paintings' ? row('Show the time on paintings', 'A small clock in the corner', tog('saverClock')) : '')
         + group('COFFEE READING')
         + row('Gemini API key', geminiKey.get() ? `Set (${esc(geminiKey.masked())}) · used to read coffee bags, links and voice` : 'Not set · needed to read coffee bags, links and voice',
           `<span style="display:flex;gap:8px">${geminiKey.get() ? '<button class="btn" data-go="geminiTest">Test</button>' : ''}<button class="btn" data-go="geminiKey">${geminiKey.get() ? 'Change' : 'Add key'}</button></span>`)
@@ -855,6 +879,8 @@ function bindSheet(el) {
     if (b.dataset.step === 'flow' || b.dataset.step === 'volume') draft[b.dataset.step] = +draft[b.dataset.step].toFixed(1);
     renderSheet();
   }));
+  const heater = el.querySelector('[data-heater]');
+  if (heater) heater.addEventListener('click', () => { if (draft.targetTemperature) { savePrefs({ steamTempOn: draft.targetTemperature }); draft.targetTemperature = 0; } else draft.targetTemperature = prefs.steamTempOn || 150; renderSheet(); });
   el.querySelectorAll('[data-set]').forEach((b) => b.addEventListener('click', () => { draft[b.dataset.set] = +b.dataset.v; renderSheet(); }));
   el.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => { const [t, v] = b.dataset.preset.split(',').map(Number); draft.targetTemperature = t; draft.volume = v; renderSheet(); }));
   el.querySelectorAll('[data-milk]').forEach((b) => b.addEventListener('click', () => { const [ml, t] = b.dataset.milk.split(',').map(Number); draft.ml = ml; draft.targetC = t; renderSheet(); }));
@@ -947,6 +973,9 @@ function bindSheet(el) {
     savePrefs({ [k]: +clamp(prefs[k] + d * st, lo, hi).toFixed(2) });
     renderSheet();
   }));
+  el.querySelectorAll('[data-seg]').forEach((b) => b.addEventListener('click', () => { savePrefs({ [b.dataset.seg]: b.dataset.v }); renderSheet(); }));
+  const fwb = el.querySelector('[data-fwcheck]');
+  if (fwb) fwb.addEventListener('click', checkFirmware);
   el.querySelectorAll('[data-tog]').forEach((b) => b.addEventListener('click', () => { savePrefs({ [b.dataset.tog]: !prefs[b.dataset.tog] }); renderSheet(); }));
   el.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { settingsTab = b.dataset.tab; if (settingsTab === 'machine') loadMachineCfg(); else loadVis(); renderSheet(); }));
   const mre = el.querySelector('[data-mreload]');

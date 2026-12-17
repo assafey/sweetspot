@@ -105,7 +105,7 @@ export function renderSteam(el) {
       <div class="card" style="padding:10px 18px">
         <div class="row" style="padding-bottom:4px"><span class="label">SETUP</span><span class="faint" style="font-size:11px">${steaming() ? 'view only while steaming' : 'for the next steam'}</span></div>
         ${row('flow', 'Steam flow', fx(ss.flow, 2), 'ml/s', 'more = faster, wetter', steaming())}
-        ${row('targetTemperature', 'Steam temperature', fx(ss.targetTemperature, 0), '°', '', steaming())}
+        ${row('targetTemperature', 'Steam temperature', ss.targetTemperature ? fx(ss.targetTemperature, 0) : 'off', ss.targetTemperature ? '°' : '', ss.targetTemperature ? '' : 'turn on in Steam settings', steaming())}
         ${row('duration', 'Stop after', ss.duration ? mmss(ss.duration) : 'off', '', 'or tap Stop', steaming())}
         ${row('ml', 'Milk', mk.ml, 'ml', `from ${mk.startC}°`, steaming())}
         ${row('targetC', 'Target', mk.targetC, '°', '', steaming())}
@@ -123,7 +123,7 @@ export function renderSteam(el) {
     }
     const s = wfSteam();
     if (k === 'flow') s.flow = Math.min(3, Math.max(0.4, +(s.flow + d * 0.1).toFixed(2)));
-    if (k === 'targetTemperature') s.targetTemperature = Math.min(170, Math.max(120, s.targetTemperature + d * 5));
+    if (k === 'targetTemperature') { if (!s.targetTemperature) return; s.targetTemperature = Math.min(170, Math.max(120, s.targetTemperature + d * 5)); }
     if (k === 'duration') s.duration = Math.min(180, Math.max(0, (s.duration || 0) + d * 5));
     state.workflow = { ...(state.workflow || {}), steamSettings: s };
     emit(); pushSteam(s);

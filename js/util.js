@@ -1,7 +1,14 @@
 // Small helpers shared by the views.
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+import { prefs } from './store.js';
+
 export const fx = (n, d = 1) => (n == null || Number.isNaN(+n) ? '–' : (Math.abs(+n) < 0.5 * 10 ** -d ? 0 : +n).toFixed(d));
+// Temperatures are always °C inside the app; these show them in the user's unit.
+export const useF = () => prefs.tempUnit === 'F';
+export const tv = (c) => (useF() ? c * 1.8 + 32 : c);
+export const tdeg = (c, d = 0) => fx(tv(c), d) + '°';
+export const tunit = () => (useF() ? '°F' : '°C');
 export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 export const round = (v, step) => Math.round(v / step) * step;
 
