@@ -9,7 +9,7 @@ Sweetspot is a **skin** for [Decaid](https://github.com/decentespresso/decaid), 
 - The skin is a web page shown on the machine's 1280×800 Android tablet.
 - It talks to Decaid at `http://localhost:8080`.
 - The shot loop is **Coffee → Brew setup → Brew → Taste**. There are also Profiles (a step-by-step editor), Shot history and Settings.
-- It is used daily on a real DE1XL. Every push to `main` ships to that machine within hours.
+- It is used daily on a real DE1XL. Every pull request merged into `main` ships to that machine within hours.
 
 ## Hard rules
 
@@ -19,7 +19,7 @@ Sweetspot is a **skin** for [Decaid](https://github.com/decentespresso/decaid), 
    - Never put either in code, the Decaid store or a commit. Never type a password on the user's behalf.
    - `scripts/check.sh` scans for keys.
 2. **No build step and no dependencies.** The app is plain HTML, CSS and ES modules, and stays that way. No npm, no bundler, no frameworks.
-3. **`main` is production. Work on a branch and open a pull request.** CI tests every pull request and squash-merges it when the **CI gate** is green; the merge makes a release that tablets install automatically (see *Releases*). Only the owner pushes to `main` directly.
+3. **`main` is production. Always work on a branch and open a pull request**, for every change, docs included. Nobody pushes to `main`, the owner neither (a ruleset blocks it). CI tests the pull request and squash-merges it when the **CI gate** is green; the merge makes a release that tablets install automatically (see *Releases*).
 4. **Mocks first for visual changes.** Show the owner PNG mocks and wait for a yes before building UI (DESIGN.md §7, `/mock`). Bug fixes and wording tweaks don't need mocks.
 5. **Follow [DESIGN.md](DESIGN.md).** These rules came from the owner's reviews: one Back button design, one-word hold menus without icons, coral only for destructive items, Visualizer UI only when connected, the keyboard never zooms the app, and so on.
 6. **Every test passes before a pull request.** Run `./scripts/test.sh` (lint, checks, build, unit and integration tests, coverage) and look at the screenshots (see *Testing*). Line coverage may never drop.
@@ -33,14 +33,14 @@ open "http://localhost:8765/?api=<tablet-ip>:8080"   # a real machine (needs a p
 ```
 
 URL switches:
-- `?demo` uses the simulated machine (`js/demo.js`).
+- `?demo` uses the simulated machine (`js/demo.js`). `?demo&fast` runs it 10× faster.
 - `?kb` forces the keyboard bar on a desktop browser.
 - `?api=host:port` points at another Decaid.
 
 ## Testing: the demo machine
 
 `?demo` swaps the Decaid client for `js/demo.js`. It has the same interface as `js/api.js`, with fake data:
-- a DE1 that heats up and pulls realistic ~26 s shots
+- a DE1 that heats up and pulls realistic ~26 s shots (`?demo&fast`: 10× faster, ~3 s; the tests use it)
 - a scale and a tank
 - coffees, shot history and 8 real built-in profiles
 - the Visualizer plugin, the share plugin, plugin install
@@ -49,7 +49,8 @@ URL switches:
 Everything you build must work in the demo first. **When you add an API call, add it to `demo.js` too**, with realistic behaviour. Otherwise the demo throws and the smoke test fails.
 
 ```bash
-./scripts/test.sh                                 # everything CI runs, in order (~15 min); --fast skips integration
+./scripts/test.sh                                 # everything CI runs, in order (a few minutes); --fast skips integration
+./scripts/integration.sh -k crawl                 # integration tests in slices side by side (SHARDS=n, LIMIT=seconds)
 ./scripts/check.sh                                # syntax, imports/exports, JSON, secrets, CSS variables (seconds)
 ./scripts/serve.sh & python3 scripts/smoke.py     # full walk-through in Chrome (~1.5 min), fails on any JS error
 python3 scripts/smoke.py --only profiles,wizard   # just some steps: load coffee brew taste history profiles wizard settings keyboard
@@ -63,7 +64,11 @@ python3 scripts/smoke.py --only profiles,wizard   # just some steps: load coffee
 - **Lint**: `npx eslint .` (`eslint.config.js`, ESLint's recommended rules; `npm install` once).
 - **Build**: `./scripts/build.sh` builds both release zips and checks them (manifest, every file `index.html` and the modules load, plugin id and version).
 - **Unit tests** (`tests/unit/*.test.mjs`, `node --test`): pure modules (profile model, goals, steam, maintenance…), the real Decaid client against a fake `fetch`/WebSocket, Gemini, updates and our Decaid plugin. `tests/unit/setup.mjs` stands in for the browser.
-- **Integration tests** (`tests/integration/`, pytest + Playwright in Chrome): the whole app on the demo machine, a **crawler** that taps every control of every screen and sheet (`test_crawl.py`), behaviour tests per feature, and the real client against a fake Decaid (`fake_decaid.py`). External services (Gemini, GitHub, Visualizer) are faked in `conftest.py`. Any page error fails the test. Screenshots go to `/tmp/sweetspot-tests/`.
+- **Integration tests** (`tests/integration/`, pytest + Playwright in Chrome): the whole app on the fast demo machine, a **crawler** that taps one control of each kind on every screen and sheet (`test_crawl.py`), behaviour tests per feature, and the real client against a fake Decaid (`fake_decaid.py`). External services (Gemini, GitHub, Visualizer) are faked in `conftest.py`. Any page error fails the test. Screenshots go to `/tmp/sweetspot-tests/`.
+- **Speed is a requirement: the integration tests must finish within 5 minutes in CI** (`scripts/integration.sh` runs 4 slices side by side and stops at 300 s). Keep tests quick:
+  - Wait for the app, never for the clock: `app.settle()` (the page stopped changing), `app.until('state expression')`, `app.wait_view()`. No new fixed `app.wait(…)` unless the app itself waits that long (long press, tap vs double tap, the 1.5 s shot-id lookup).
+  - Use the fast demo (`app.open()` does), and put slow work into unit tests where you can.
+  - Animations are off in tests. A screen that rewrites itself all the time (even with the same content) slows every test on it, and the tablet too: only touch the page when a value changed.
 - **Coverage ratchet**: `scripts/coverage.mjs` turns V8 coverage from both runs into line coverage of `js/**` and the plugin. It must stay at or above `coverage-baseline.json` (0.02 points of slack). When it rises, run `node scripts/coverage.mjs --update` and commit the baseline in the same change. A drop means more tests, never a lower baseline.
 - New feature → new tests. Bug fix → a test that fails without the fix. Never skip or weaken a test to get green.
 
@@ -148,12 +153,11 @@ Where data lives:
 
 ## Releases
 
-- `.github/workflows/ci.yml` runs on every pull request and every push to `main`:
-  1. **Lint, checks and build** and **Unit, integration and coverage** jobs.
-  2. **CI gate**: passes only when both passed. It is the required check of the `main` ruleset (`.github/rulesets/main.json`: pull requests only, squash, no force push; the repo admin may bypass).
-  3. **merge when green** (pull requests): squash-merges the tested commit, unless the PR is a draft, from a fork, or labelled `no-auto-merge`. Then it starts CI on `main`.
-  4. **Release** (`main` only, after the gate): version `<major.minor from manifest.json>.<last tag + 1>`, builds with `scripts/build.sh` and publishes `vX.Y.N` with `sweetspot.zip` and `sweetspot-visualizer-plugin.zip`. If no app file (`manifest.json index.html css js sweetspot-visualizer-plugin`) changed since the last tag, nothing is released.
-- If any step fails, nothing is merged or released.
+- `.github/workflows/ci.yml`:
+  1. **On every pull request**: **Lint, checks and build** and **Unit, integration and coverage** (side by side, a few minutes), then **CI gate**, which passes only when both passed. The gate is the required check of the `main` ruleset (`.github/rulesets/main.json`: pull requests only, squash, no force push, no bypass for anyone).
+  2. **merge when green**: squash-merges the tested commit, unless the PR is a draft, from a fork, or labelled `no-auto-merge`. Then it starts the release on `main`.
+  3. **Release** (`main` only, no second test run: `main` takes nothing but pull requests that passed): version `<major.minor from manifest.json>.<last tag + 1>`, built with `scripts/build.sh`, published as `vX.Y.N` with `sweetspot.zip` and `sweetspot-visualizer-plugin.zip`. If no app file (`manifest.json index.html css js sweetspot-visualizer-plugin`) changed since the last tag, nothing is released.
+- If any check fails, nothing is merged or released.
 - The tablet checks GitHub every 3 h and installs the update while idle on the Coffee screen, if **Update automatically** is on. Otherwise it waits for Settings → App → Updates → Install.
 - `./scripts/release-status.sh` shows the latest release, its files and the last workflow runs. **After the merge, confirm the new tag exists.**
 
@@ -162,7 +166,8 @@ Commit like this. Write a short subject in the imperative, then a body that expl
 ```bash
 git checkout -b claude/<short-name>
 git add -A && git commit -m "Short imperative subject" -m "What changed and why, in plain words."
-git push -u origin HEAD && gh pr create --fill && gh pr checks --watch
+git push -u origin HEAD
+gh api repos/assafey/sweetspot/pulls -f title='…' -f head="$(git branch --show-current)" -f base=main -f body='…'   # or gh pr create --fill
 ```
 
 ## Definition of done

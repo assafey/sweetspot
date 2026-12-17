@@ -247,7 +247,8 @@ export function patchSetup(el) {
   if (go) {
     const r = readiness();
     go.disabled = !r.ok;
-    go.querySelector('.ic').innerHTML = r.ok ? icon.arrow : icon.lock;
+    const ic = go.querySelector('.ic'), want = r.ok ? 'arrow' : 'lock';
+    if (ic.dataset.icon !== want) { ic.innerHTML = icon[want]; ic.dataset.icon = want; } // not 10× a second
     go.querySelector('.s').textContent = r.ok
       ? (g >= target - 0.5 ? 'Machine is at temperature.' : `Group reaches ${fx(target, 0)}° shortly. Prep the puck meanwhile.`)
       : 'Waiting for: ' + r.reasons.join(', ');

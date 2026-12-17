@@ -61,6 +61,8 @@ export function createDemo() {
     hotWaterData: { targetTemperature: 40, volume: 10, duration: 30, flow: 4 },
     rinseData: { targetTemperature: 90, duration: 10, flow: 6 },
   };
+  // ?demo&fast runs the simulated machine 10× faster (shots take ~3 s): the tests use it
+  const SPEED = typeof location !== 'undefined' && new URLSearchParams(location.search).has('fast') ? 10 : 1;
   const shots = [];
   const m = { state: 'idle', substate: 'idle', pressure: 0, flow: 0, group: 78, steamT: 150 };
   let weight = 0, tankMm = 12, run = null; // run: { kind, t0, until }
@@ -91,13 +93,13 @@ export function createDemo() {
     const now = Date.now();
     let mix = m.group - 1.5;
     if (run && run.kind === 'espresso') {
-      const t = (now - run.t0) / 1000;
+      const t = (now - run.t0) / 1000 * SPEED;
       m.state = 'espresso';
       m.substate = t < 7 ? 'preinfusion' : 'pouring';
       m.pressure = lerp(P, t) + (Math.random() - .5) * .08;
       m.flow = lerp(F, t) + (Math.random() - .5) * .08;
       mix = lerp(T, t);
-      weight += lerp(W, t) * 0.1;
+      weight += lerp(W, t) * 0.1 * SPEED;
       run.samples.push({ t, pressure: m.pressure, flow: m.flow, mix, weight });
       if (weight >= (workflow.context.targetYield || 36) - 0.4 || t > 45) {
         const shot = makeShot(t);
@@ -137,7 +139,7 @@ export function createDemo() {
       if (s === 'idle') { run = null; m.state = 'idle'; m.substate = 'idle'; m.pressure = 0; m.flow = 0; return ok({}); }
       if (s === 'espresso') { weight = 0; run = { kind: 'espresso', t0: Date.now(), samples: [] }; return ok({}); }
       const secs = s === 'flush' ? workflow.rinseData.duration : s === 'hotWater' ? workflow.hotWaterData.volume / workflow.hotWaterData.flow : workflow.steamSettings.duration || 60;
-      run = { kind: s, t0: Date.now(), until: Date.now() + secs * 1000 };
+      run = { kind: s, t0: Date.now(), until: Date.now() + secs * 1000 / SPEED };
       return ok({});
     },
     waterLevels: () => ok({ currentLevel: tankMm, refillLevel: 8 }),

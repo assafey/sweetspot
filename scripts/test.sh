@@ -26,8 +26,8 @@ NODE_V8_COVERAGE=.coverage/v8 node --import ./tests/unit/setup.mjs --test --test
 
 [ $FAST = 1 ] && { echo; echo "✓ fast checks passed (integration tests and coverage skipped)"; exit 0; }
 
-step "Integration tests (Chrome, demo machine and fake Decaid)"
-python3 -m pytest -q tests/integration
+step "Integration tests (Chrome, demo machine and fake Decaid; slices side by side, 5 min limit)"
+./scripts/integration.sh
 
 step "Line coverage (must not drop below coverage-baseline.json)"
 node scripts/coverage.mjs --check

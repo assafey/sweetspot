@@ -9,12 +9,12 @@ import pytest
 CLOSE = "Promise.all([import('/js/ui/overlays.js'), import('/js/api.js'), import('/js/store.js')]).then(([o, a, s]) => { o.closeAll(); if (s.state.machine.state !== 'idle') return a.api.requestState('idle'); })"
 
 
-def reset_to(app, view_js):
+def reset_to(app, view_js, ms=200):
     def go():
         app.last_action = 'reset'
         app.js(CLOSE)
         app.js(view_js)
-        app.wait(200)
+        app.settle(ms)  # the demo answers in 60 ms; wait until the screen stops changing
     return go
 
 

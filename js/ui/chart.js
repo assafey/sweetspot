@@ -58,7 +58,8 @@ export function drawChart(host, { series, ghost, lines, minSeconds = 30, marker,
   out.push(`<path d="M${X(now)} ${PAD.t}V${PAD.t + ph}" stroke="#f2e8dc" stroke-width="1.5" ${marker != null ? 'stroke-dasharray="3 4"' : ''}/>`);
   if (message) out.push(`<text x="${PAD.l + pw / 2}" y="${PAD.t + ph / 2}" text-anchor="middle" fill="#8d857e" font-size="14">${message}</text>`);
   out.push('</svg>');
-  host.innerHTML = out.join('');
+  const html = out.join('');
+  if (host._html !== html) { host.innerHTML = html; host._html = html; } // unchanged chart: leave the page alone
 }
 
 // Small preview of a profile's goals for the setup screen.

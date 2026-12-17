@@ -87,7 +87,8 @@ export function renderBrew(el) {
 
 export function patchBrew(el) {
   const m = state.machine, shot = state.shot;
-  const set = (k, html) => { const n = el.querySelector(`[data-live="${k}"]`); if (n) n.innerHTML = html; };
+  // only touch the page when a value really changed (this runs 10× a second)
+  const set = (k, html) => { const n = el.querySelector(`[data-live="${k}"]`); if (n && n._html !== html) { n.innerHTML = html; n._html = html; } };
   const last = shot && shot.samples.length ? shot.samples[shot.samples.length - 1] : null;
   const yieldTarget = state.workflow && state.workflow.context && state.workflow.context.targetYield;
   set('time', `${fx(last ? last.t : 0)}<small> s</small>`);
@@ -104,7 +105,8 @@ export function patchBrew(el) {
     const r = readiness();
     const brewing = m.state === 'espresso';
     box.className = 'readybox ' + (brewing ? 'brewing' : r.ok ? '' : 'notready');
-    box.querySelector('.t').innerHTML = brewing ? (m.substate === 'preinfusion' ? 'Preinfusion' : 'Pouring') : r.ok ? icon.check + ' Ready to brew' : 'Not ready yet';
+    const t = box.querySelector('.t'), th = brewing ? (m.substate === 'preinfusion' ? 'Preinfusion' : 'Pouring') : r.ok ? icon.check + ' Ready to brew' : 'Not ready yet';
+    if (t._html !== th) { t.innerHTML = th; t._html = th; }
     box.querySelector('.s').textContent = brewing ? 'Stops automatically at the target weight.' : r.ok ? 'Start the shot from the group head.' : 'Waiting for: ' + r.reasons.join(', ');
   }
 
