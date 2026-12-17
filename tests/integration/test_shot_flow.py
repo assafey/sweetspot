@@ -63,7 +63,7 @@ def test_auto_upload_uploads_with_either_save_and_shows_no_label(app, button):
     app.connect_visualizer(auto=True)
     pick_first(app)
     app.shot_to_taste()
-    labels = app.js("[...document.querySelectorAll('[data-act=save], [data-act=skip]')].map((b) => b.textContent).join(' | ')")
+    labels = app.js("[...document.querySelectorAll('[data-act=save], [data-act=skip]')].map((b) => b.textContent.replace(/ \\d+ s$/, '')).join(' | ')")
     assert labels == 'Save with rating | Save without rating'
     assert app.page.locator('[data-act=upload]').count() == 0
     app.click(f'[data-act={button}]')
@@ -148,3 +148,37 @@ def test_shot_time_and_yield_start_with_the_flow_not_the_button(app):
     assert stored['first'] in ('preinfusion', 'pouring')
     live = app.state('state.lastShot.metrics.time')
     assert abs(stored['time'] * 1 - live * 10) < 6, (stored, live)  # the demo runs 10x faster live
+
+
+def test_taste_auto_saves_without_rating_after_the_timeout(app):
+    app.open()
+    app.state("(prefs.autoSaveSecs = 2)")
+    pick_first(app)
+    app.shot_to_taste()
+    assert app.page.locator('[data-live=autosave]').count() == 1
+    app.until("state.view !== 'taste'")
+    assert app.view() == 'setup'
+    assert 'without rating' in app.toast()
+    app.state("(prefs.autoSaveSecs = 30)")
+
+
+def test_taste_touch_restarts_the_auto_save_count(app):
+    app.open()
+    pick_first(app)
+    app.shot_to_taste()
+    app.state("(state.taste.deadline = Date.now() + 5000)")
+    app.click('[data-rate="4"]', 100)
+    assert app.state('state.taste.deadline - Date.now()') > 25000
+    assert app.view() == 'taste'
+
+
+def test_taste_auto_save_can_be_turned_off(app):
+    app.open()
+    app.state("(prefs.autoSaveTaste = false)")
+    pick_first(app)
+    app.shot_to_taste()
+    assert app.page.locator('[data-live=autosave]').count() == 0
+    app.state("(state.taste.deadline = 1)")
+    app.wait(600)
+    assert app.view() == 'taste'
+    app.state("(prefs.autoSaveTaste = true)")

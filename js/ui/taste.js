@@ -22,6 +22,22 @@ export function tasteKey() {
   return JSON.stringify([s && s.samples.length, s && s.id, state.taste && state.taste.rating, state.taste && state.taste.auto, state.vis, s && s.visualizerId, s && s.uploading]);
 }
 
+// Auto-save: with nobody touching the screen for prefs.autoSaveSecs, the shot is
+// saved without a rating. Any tap or typing starts the count again.
+const autoOn = () => prefs.autoSaveTaste && !prefs.skipTaste;
+const left = (t) => Math.max(0, Math.ceil((t.deadline - Date.now()) / 1000));
+const arm = (t) => { t.deadline = Date.now() + prefs.autoSaveSecs * 1000; };
+
+export function patchTaste(el) {
+  const t = state.taste;
+  if (!t || !state.lastShot || !autoOn()) return;
+  if (!t.deadline) arm(t);
+  if (Date.now() >= t.deadline) { t.deadline = 0; actions.saveNoRating(); return; }
+  const n = el.querySelector('[data-live="autosave"]');
+  const txt = left(t) + ' s';
+  if (n && n._txt !== txt) { n._txt = txt; n.textContent = txt; }
+}
+
 const delta = (a, b, d = 1, unit = '') => (a == null || b == null ? null : `${a - b >= 0 ? '+' : '−'}${Math.abs(a - b).toFixed(d)}${unit}`);
 
 export function renderTaste(el) {
@@ -70,11 +86,20 @@ export function renderTaste(el) {
       <div class="tip" data-live="tip">${tipHtml(h)}</div>
       <div style="margin-top:auto;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px">
         <button class="btn primary" style="height:56px;font-size:16px" data-act="save">Save with rating</button>
-        <button class="btn" style="height:56px" data-act="skip" title="Keep the shot, without a rating">Save without rating</button>
+        <button class="btn" style="height:56px" data-act="skip" title="Keep the shot, without a rating">Save without rating${autoOn() ? ' <span class="mono faint" style="margin-left:6px" data-live="autosave"></span>' : ''}</button>
       </div>
     </aside>
   </div>`;
 
+  if (autoOn()) {
+    if (!t.deadline || Date.now() >= t.deadline) arm(t);   // a stale count from an earlier visit
+    const again = () => arm(t);
+    const box = el.querySelector('.taste');
+    box.addEventListener('pointerdown', again, true);
+    box.addEventListener('input', again, true);
+    box.addEventListener('keydown', again, true);
+    patchTaste(el);
+  }
   el.querySelectorAll('[data-rate]').forEach((b) => b.addEventListener('click', () => { t.rating = +b.dataset.rate; t.auto = false; emit(); }));
   // sliders update the hint in place, so dragging isn't interrupted by a re-render
   el.querySelectorAll('input[type=range]').forEach((r) => r.addEventListener('input', () => {
