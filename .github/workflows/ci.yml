@@ -1,5 +1,6 @@
 # CI for Sweetspot.
 #   pull request → lint, checks, build, unit + integration tests, coverage → "CI gate" → merge when green
+#                  (the owner's own pull requests; anyone else's wait for the owner's approval)
 #   main         → release only (main takes nothing but merged pull requests, which passed all of the above)
 # The ruleset in .github/rulesets/main.json blocks direct pushes to main for everyone.
 name: CI
@@ -8,13 +9,15 @@ on:
   pull_request:
   push:
     branches: [main]
+  pull_request_review:
+    types: [submitted]   # the owner's approval of someone else's pull request ("merge on approval")
   workflow_dispatch:   # started by "merge when green" on main (a merge by the built-in token starts nothing)
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event_name == 'pull_request_review' && 'review-' || '' }}${{ github.event.pull_request.number || github.ref }}
   # never cancel a run on main: it may be releasing
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -110,6 +113,7 @@ jobs:
             || { echo "changes: ${{ needs.changes.result }}, checks: ${{ needs.checks.result }}, tests: ${{ needs.tests.result }}"; exit 1; }
 
   merge:
+    # your own pull requests merge when green; anyone else's wait for the owner's approval (see below)
     name: merge when green
     needs: [ci-gate]
     if: >-
@@ -125,22 +129,34 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Squash-merge the pull request
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.event.repository.default_branch }}" }   # the trusted script from main, never the PR's
+      - name: Squash-merge the pull request (owner's own, or approved by the owner)
         run: |
-          set -eu
-          pr="${{ github.event.pull_request.number }}"
-          if [ "${{ github.event.pull_request.head.repo.full_name }}" != "$GITHUB_REPOSITORY" ]; then
-            echo "pull request from a fork: the owner merges it"; exit 0; fi
-          if [ "${{ github.event.pull_request.draft }}" = "true" ]; then echo "draft: not merging"; exit 0; fi
-          if gh pr view "$pr" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name' | grep -qx no-auto-merge; then
-            echo "labelled no-auto-merge: not merging"; exit 0; fi
-          # merge only the commit that was tested
-          head="$(gh pr view "$pr" --repo "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid)"
-          if [ "$head" != "${{ github.event.pull_request.head.sha }}" ]; then
-            echo "the branch moved on since this run started: the newer run decides"; exit 0; fi
-          gh pr merge "$pr" --repo "$GITHUB_REPOSITORY" --squash --delete-branch --match-head-commit "$head"
-          # a merge made with the built-in token does not start workflows: start the release on main
-          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "${{ github.event.repository.default_branch }}"
+          [ -x scripts/auto-merge.sh ] || { echo "scripts/auto-merge.sh is not on main yet: the owner merges this one"; exit 0; }
+          ./scripts/auto-merge.sh "${{ github.event.pull_request.number }}" "${{ github.event.pull_request.head.sha }}"
+
+  # The owner approved someone else's pull request: merge it if its CI gate is already green.
+  # (If the approval comes first, the "merge when green" job above finds it when the gate finishes.)
+  merge-approved:
+    name: merge on approval
+    if: >-
+      github.event_name == 'pull_request_review'
+      && github.event.review.state == 'approved'
+      && github.event.review.user.login == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REQUIRE_GATE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.event.repository.default_branch }}" }
+      - run: ./scripts/auto-merge.sh "${{ github.event.pull_request.number }}"
 
   release:
     # main only takes merged pull requests (ruleset), and each one passed the CI gate: no second test run
