@@ -91,7 +91,10 @@ export function patchBrew(el) {
   const set = (k, html) => { const n = el.querySelector(`[data-live="${k}"]`); if (n && n._html !== html) { n.innerHTML = html; n._html = html; } };
   const last = shot && shot.samples.length ? shot.samples[shot.samples.length - 1] : null;
   const yieldTarget = state.workflow && state.workflow.context && state.workflow.context.targetYield;
-  set('time', `${fx(last ? last.t : 0)}<small> s</small>`);
+  // the clock stops when the pour is done, even if the machine lingers in the shot
+  const done = shot && shot.samples.find((x) => x.substate === 'pouringDone');
+  const shotT = done ? done.t : last ? last.t : 0;
+  set('time', `${fx(shotT)}<small> s</small>`);
   set('pressure', `${fx(m.pressure)}<small> bar</small>`);
   set('flow', `${fx(m.flow)}<small> ml/s</small>`);
   set('cupflow', state.scale.connected ? `${fx(state.scale.weightFlow)}<small> g/s</small>` : '–');
@@ -119,7 +122,7 @@ export function patchBrew(el) {
     const pour = shot.samples.find((x) => x.substate === 'pouring');
     const pre = pour ? pour.t : last.t;
     live('preinfusion', fx(pre), pour ? (Math.abs(pre - g.preinfusion) <= 2 ? 'ok' : 'off') : pre > g.preinfusion + 2 ? 'off' : '');
-    live('time', fx(last.t), last.t > g.time + 3 ? 'off' : '');
+    live('time', fx(shotT), shotT > g.time + 3 ? 'off' : '');
     const drops = shot.samples.find((x) => x.weight != null && x.weight > 0.5);
     const cf = drops && last.weight != null && last.t - drops.t > 2 ? last.weight / (last.t - drops.t) : null;
     live('cupFlow', cf != null ? cf.toFixed(1) : '', cf == null ? '' : Math.abs(cf - g.cupFlow) <= 0.3 ? 'ok' : 'off');

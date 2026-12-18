@@ -211,3 +211,32 @@ def test_chart_shows_steps_labels_and_goes_full_screen(app):
     app.snap('chart-full-screen')
     app.click('.chartfs-back', 400)
     assert app.js("!document.querySelector('[data-live=chart]').classList.contains('chartfs')")
+
+
+def test_steam_clock_stops_when_steam_is_done(app):
+    app.open()
+    app.js("""(async () => { const m = await import('/js/ui/steamlive.js');
+      m.onSteamSnapshot({ state: 'steam', substate: 'pouring', flow: 1.5, steamTemp: 150, pressure: 1.5 }); })()""")
+    app.until("state.view === 'steam'")
+    app.js("""(async () => { const m = await import('/js/ui/steamlive.js');
+      m.onSteamSnapshot({ state: 'steam', substate: 'pouringDone', flow: 0, steamTemp: 150, pressure: 0 }); })()""")
+    app.until("!!document.querySelector('[data-sl=clock]') && document.querySelector('[data-sl=title]').textContent.includes('done')")
+    # read it all inside the page at once: the screen goes back by itself after 4 s
+    r = app.js("""(async () => { const q = () => document.querySelector('[data-sl=clock]');
+      const t1 = q().textContent, title = document.querySelector('[data-sl=title]').textContent;
+      await new Promise((r) => setTimeout(r, 1200));
+      return q() ? [t1, q().textContent, title] : [t1, t1, title]; })()""")
+    assert r[0] == r[1]
+    assert 'done' in r[2]
+
+
+def test_brew_timer_stops_at_pouring_done(app):
+    app.open()
+    app.js("""(async () => { const s = await import('/js/store.js');
+      s.state.view = 'brew';
+      s.state.shot = { startedAt: Date.now(), flowAt: Date.now(), baseWeight: 0, samples: [
+        { t: 1, pressure: 6, flow: 2, temp: 90, weight: 1, substate: 'pouring' },
+        { t: 20, pressure: 6, flow: 2, temp: 90, weight: 30, substate: 'pouringDone' },
+        { t: 27, pressure: 0, flow: 0, temp: 90, weight: 36, substate: 'pouringDone' } ] };
+      s.emit(); })()""")
+    app.until("document.querySelector('[data-live=time]')?.textContent.startsWith('20')")
