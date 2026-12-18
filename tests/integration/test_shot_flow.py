@@ -103,6 +103,18 @@ def test_a_shot_started_away_from_brew_is_stopped(app):
     assert 'Shot stopped' in app.toast()
 
 
+def test_group_head_start_on_brew_setup_goes_to_brew_and_brews(app):
+    app.open()
+    pick_first(app)
+    assert app.view() == 'setup'
+    app.until("state.machine.groupTemp >= prefs.minGroupTemp", 30)
+    app.js("import('/js/api.js').then((a) => a.api.requestState('espresso'))")
+    app.wait_view('brew', 10)
+    app.until("!!state.shot", 5)
+    app.wait_view('taste', 40)
+    assert 'Shot stopped' not in app.toast()
+
+
 def test_brew_setup_controls_set_the_recipe(app):
     app.open()
     pick_first(app)
