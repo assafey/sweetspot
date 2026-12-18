@@ -158,6 +158,7 @@ export function createDemo() {
     },
     waterLevels: () => ok({ currentLevel: tankMm, refillLevel: 8 }),
     tare: () => { weight = 0; return ok({}); },
+    resetScaleTimer: () => ok({}),
     getWorkflow: () => ok(workflow),
     updateWorkflow: (patch) => {
       const old = workflow;

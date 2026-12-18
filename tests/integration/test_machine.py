@@ -3,8 +3,10 @@
 
 def test_header_buttons_run_and_light_up(app):
     app.open(fast=False)  # a flush must still be running when we look
+    app.js("import('/js/api.js').then(({ api }) => { window.__timerResets = 0; const f = api.resetScaleTimer; api.resetScaleTimer = (...a) => { window.__timerResets++; return f(...a); }; })")
     app.click('[data-id=tare]', 300)
     assert 'tared' in app.toast()
+    assert app.js('window.__timerResets') == 1  # Tare also resets the scale's timer
     for kind in ['flush', 'water']:
         app.click(f'[data-id={kind}]', 900)
         assert 'running' in app.js(f"document.querySelector('[data-id={kind}]').className")
