@@ -18,6 +18,13 @@ afterEach(() => { globalThis.fetch = realFetch; });
 const toastEl = { textContent: '', hidden: true };
 globalThis.document = { getElementById: (id) => (id === 'toast' ? toastEl : { hidden: true }), body: { style: {} } };
 
+test('resetScaleTimer calls the scale timer reset endpoint', async () => {
+  const f = fakeFetch(() => ({ status: 200, body: {} }));
+  globalThis.fetch = f;
+  await client.api.resetScaleTimer();
+  assert.ok(f.calls.some((c) => c.url.endsWith('/api/v1/scale/timer/reset') && c.init.method === 'PUT'));
+});
+
 test('Decaid client: every REST call goes to the right method and path, errors carry status', async () => {
   const live = client.api;
   globalThis.fetch = fakeFetch((url, init) => {

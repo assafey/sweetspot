@@ -437,7 +437,12 @@ export const actions = {
   },
 
   async tare() {
-    try { await api.tare(); toast('Scale tared'); }
+    try {
+      await api.tare();
+      // Tare also zeroes the scale's own timer. Some scales have none: that is fine.
+      await api.resetScaleTimer().catch(() => {});
+      toast('Scale tared');
+    }
     catch (e) { toast(e.status === 404 ? 'No scale connected' : e.status === 400 ? 'Tare is blocked during a shot' : 'Could not tare: ' + e.message); }
   },
 

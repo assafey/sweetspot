@@ -63,6 +63,7 @@ const live = {
   requestState: (s) => request('PUT', `/api/v1/machine/state/${s}`),
   waterLevels: () => request('GET', '/api/v1/machine/waterLevels', undefined, 6000),
   tare: () => request('PUT', '/api/v1/scale/tare'),
+  resetScaleTimer: () => request('PUT', '/api/v1/scale/timer/reset'),
   // workflow = profile + dose/grind/coffee + steam/hot water/rinse settings
   getWorkflow: () => request('GET', '/api/v1/workflow'),
   updateWorkflow: (patch) => request('PUT', '/api/v1/workflow', patch),
