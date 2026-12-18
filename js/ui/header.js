@@ -3,6 +3,7 @@
 
 import { state, prefs } from '../store.js';
 import { actions } from '../controller.js';
+import { api } from '../api.js';
 import { toast, gestures, icon, fx, tdeg } from '../util.js';
 import { openDrawer, openSheet } from './overlays.js';
 
@@ -32,9 +33,31 @@ function tickClock() {
   bar.querySelector('[data-time]').textContent = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
+// Tablet battery at the top left, from Decaid (the same number as Settings → Battery).
+// Green from 30%, amber 10–29%, coral under 10%. A bolt shows while charging.
+export const battClass = (p) => (p >= 30 ? '' : p >= 10 ? 'mid' : 'low');
+export function battHtml(p, charging) {
+  const w = Math.max(2, Math.round(15 * p / 100));
+  return `<svg width="24" height="14" viewBox="0 0 24 14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3"/><path d="M22 5v4" stroke-linecap="round"/><rect x="3" y="3" width="${w}" height="8" rx="1.2" fill="currentColor" stroke="none"/></svg><b class="mono">${p}%</b>${charging ? '<svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor" aria-hidden="true"><path d="M6 0L0 8h4l-1 6 7-9H6z"/></svg>' : ''}`;
+}
+export async function refreshBattery() {
+  const el = document.querySelector('#topbar [data-batt]');
+  if (!el) return;
+  let cs = null;
+  try { cs = (await api.getSettings()).chargingState; } catch { /* not connected yet: try again soon */ }
+  const p = cs && cs.batteryPercent != null ? Math.round(+cs.batteryPercent) : null;
+  if (p == null || Number.isNaN(p)) { if (!el.hidden) el.hidden = true; if (!cs && !el._retry) el._retry = setTimeout(() => { el._retry = 0; refreshBattery(); }, 3000); return; }
+  const html = battHtml(p, !!cs.usbChargerOn), cls = 'batt mono ' + battClass(p);
+  if (el._html !== html) { el._html = html; el.innerHTML = html; }
+  if (el.className !== cls) el.className = cls;
+  if (el.hidden) el.hidden = false;
+}
+
 export function mountHeader(el) {
   tickClock();
   setInterval(tickClock, 5000);
+  refreshBattery();
+  setInterval(refreshBattery, 60000);
   el.innerHTML = `
     <button class="hbtn icon" data-id="menu" aria-label="Open menu">${icon.menu}</button>
     <button class="hbtn" data-id="tare">${icon.tare}Tare</button>

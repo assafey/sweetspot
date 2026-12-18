@@ -198,7 +198,7 @@ export function createDemo() {
     },
     deleteShot: (id) => { const i = shots.findIndex((s) => s.id === id); if (i >= 0) shots.splice(i, 1); return ok({}); },
     updateShot: (id, patch) => { const s = shots.find((x) => x.id === id); if (s) s.annotations = { ...s.annotations, ...(patch.annotations || {}) }; return ok(s); },
-    getSettings: () => ok({ ...dset, chargingState: { mode: dset.chargingMode, batteryPercent: 52, usbChargerOn: false } }),
+    getSettings: () => ok({ ...dset, chargingState: { mode: dset.chargingMode, batteryPercent: dset.batteryPercent ?? 52, usbChargerOn: !!dset.usbChargerOn } }),
     setSettings: (p) => { Object.assign(dset, p); return ok(dset); },
     listDevices: () => ok(devs.map((d) => ({ ...d }))),
     scanDevices: () => new Promise((r) => setTimeout(() => { if (!devs.some((d) => d.id === 'sc3')) devs.push({ id: 'sc3', name: 'Acaia Lunar', type: 'scale', state: 'discovered' }); r(devs.map((d) => ({ ...d }))); }, 2500)),

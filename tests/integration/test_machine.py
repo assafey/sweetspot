@@ -151,3 +151,15 @@ def test_screen_saver_theme_picker_lists_the_themes_that_have_images(app):
     assert '/deco/' in app.js("document.querySelector('#sleep .saverimgs img.on').src")
     app.click('#sleep', 1500)
     app.js("import('/js/store.js').then((s) => s.savePrefs({ saverTheme: 'vangogh' }))")
+
+
+def test_tablet_battery_in_top_bar(app):
+    app.open()
+    app.page.wait_for_function("document.querySelector('#topbar [data-batt]') && !document.querySelector('#topbar [data-batt]').hidden")
+    assert '52%' in app.js("document.querySelector('#topbar [data-batt]').textContent")
+    assert app.js("document.querySelector('#topbar [data-batt]').className") == 'batt mono '
+    for pct, cls in ((25, 'mid'), (8, 'low')):
+        app.js(f"import('/js/api.js').then((a) => a.api.setSettings({{ batteryPercent: {pct}, usbChargerOn: true }}))")
+        app.js("import('/js/ui/header.js').then((h) => h.refreshBattery())")
+        app.page.wait_for_function(f"document.querySelector('#topbar [data-batt]').classList.contains('{cls}')")
+        assert f'{pct}%' in app.js("document.querySelector('#topbar [data-batt]').textContent")
