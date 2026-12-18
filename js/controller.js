@@ -189,9 +189,10 @@ function onMachine(s) {
   prevMachineState = m.state;
 
   if (m.state === 'espresso' && lastState !== 'espresso') {
-    // Shots may only start on the Brew screen. The group head can't be locked,
-    // so a shot started anywhere else is stopped straight away.
-    if (state.view === 'brew') startShot(); else abortShot();
+    // The group head can't be locked. On Brew, and on Brew setup once the
+    // coffee and profile are ready, the shot just runs (setup jumps to Brew).
+    // Anywhere else, or with setup unfinished, it is stopped straight away.
+    if (state.view === 'brew' || (state.view === 'setup' && readiness().ok)) startShot(); else abortShot();
   }
   if (state.shot && m.state === 'espresso') { recordSample(); checkMaxTime(); }
   if (m.state !== 'espresso' && lastState === 'espresso' && state.shot) finishShot();
