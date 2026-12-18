@@ -5,6 +5,20 @@ Every shot is one loop: **pick the coffee → set up → brew → taste → adju
 
 **Working on the code?** See *Develop* below, then **[AGENTS.md](AGENTS.md)**, the full guide (also for coding agents): how it's built, how to test, how releases work. **[DESIGN.md](DESIGN.md)** has the look and feel and how to add new components.
 
+## Screens
+
+Real screenshots of the app on the demo machine, at the tablet's 1280×800.
+
+| Coffee | Brew setup |
+| --- | --- |
+| ![Coffee: pick a coffee](docs/screenshots/1-coffee.png) | ![Brew setup: grind, dose, yield and profile](docs/screenshots/2-brew-setup.png) |
+
+| Brew | Taste |
+| --- | --- |
+| ![Brew: live pressure, flow and weight](docs/screenshots/3-brew.png) | ![Taste: the shot against its goals, with a dial-in hint](docs/screenshots/4-taste.png) |
+
+![Profile editor: D-Flow with Fill, Pause, Pour and Finish](docs/screenshots/5-profile-editor.png)
+
 ## What it does
 
 - **Coffee**: a grid of your coffees (search; sort by recent, A–Z or freshest), with days off roast. Picking a coffee loads its last recipe: profile, grind, dose and yield. A new coffee starts empty.
