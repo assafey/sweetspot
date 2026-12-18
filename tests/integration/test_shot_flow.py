@@ -208,11 +208,14 @@ def test_steam_clock_stops_when_steam_is_done(app):
     app.until("state.view === 'steam'")
     app.js("""(async () => { const m = await import('/js/ui/steamlive.js');
       m.onSteamSnapshot({ state: 'steam', substate: 'pouringDone', flow: 0, steamTemp: 150, pressure: 0 }); })()""")
-    app.settle()
-    t1 = app.page.locator('[data-sl=clock]').inner_text()
-    app.wait(1300)
-    assert app.page.locator('[data-sl=clock]').inner_text() == t1
-    assert 'done' in app.page.locator('[data-sl=title]').inner_text()
+    app.until("!!document.querySelector('[data-sl=clock]') && document.querySelector('[data-sl=title]').textContent.includes('done')")
+    # read it all inside the page at once: the screen goes back by itself after 4 s
+    r = app.js("""(async () => { const q = () => document.querySelector('[data-sl=clock]');
+      const t1 = q().textContent, title = document.querySelector('[data-sl=title]').textContent;
+      await new Promise((r) => setTimeout(r, 1200));
+      return q() ? [t1, q().textContent, title] : [t1, t1, title]; })()""")
+    assert r[0] == r[1]
+    assert 'done' in r[2]
 
 
 def test_brew_timer_stops_at_pouring_done(app):
