@@ -30,7 +30,8 @@ function forecast(T, flow, steamT) {
 // called on every machine snapshot
 export function onSteamSnapshot(m) {
   const now = Date.now();
-  if (RUNNING.has(m.state)) {
+  // the machine may stay in the steam state a while after the steam has stopped
+  if (RUNNING.has(m.state) && m.substate !== 'pouringDone') {
     clearTimeout(S.endTimer); S.endTimer = null;
     if (!S.run || S.run.done) {
       S.run = { t0: now, samples: [], milk: prefs.milk.startC, prevView: state.view === 'steam' ? 'setup' : state.view, purge: false, done: false };

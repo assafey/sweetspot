@@ -199,3 +199,29 @@ def test_chart_shows_steps_labels_and_goes_full_screen(app):
     app.snap('chart-full-screen')
     app.click('.chartfs-back', 400)
     assert app.js("!document.querySelector('[data-live=chart]').classList.contains('chartfs')")
+
+
+def test_steam_clock_stops_when_steam_is_done(app):
+    app.open()
+    app.js("""(async () => { const m = await import('/js/ui/steamlive.js');
+      m.onSteamSnapshot({ state: 'steam', substate: 'pouring', flow: 1.5, steamTemp: 150, pressure: 1.5 }); })()""")
+    app.until("state.view === 'steam'")
+    app.js("""(async () => { const m = await import('/js/ui/steamlive.js');
+      m.onSteamSnapshot({ state: 'steam', substate: 'pouringDone', flow: 0, steamTemp: 150, pressure: 0 }); })()""")
+    app.settle()
+    t1 = app.page.locator('[data-sl=clock]').inner_text()
+    app.wait(1300)
+    assert app.page.locator('[data-sl=clock]').inner_text() == t1
+    assert 'done' in app.page.locator('[data-sl=title]').inner_text()
+
+
+def test_brew_timer_stops_at_pouring_done(app):
+    app.open()
+    app.js("""(async () => { const s = await import('/js/store.js');
+      s.state.view = 'brew';
+      s.state.shot = { startedAt: Date.now(), flowAt: Date.now(), baseWeight: 0, samples: [
+        { t: 1, pressure: 6, flow: 2, temp: 90, weight: 1, substate: 'pouring' },
+        { t: 20, pressure: 6, flow: 2, temp: 90, weight: 30, substate: 'pouringDone' },
+        { t: 27, pressure: 0, flow: 0, temp: 90, weight: 36, substate: 'pouringDone' } ] };
+      s.emit(); })()""")
+    app.until("document.querySelector('[data-live=time]')?.textContent.startsWith('20')")
