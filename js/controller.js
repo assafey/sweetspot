@@ -620,8 +620,8 @@ const actions2 = {
   },
 
   // settings sheets
-  async saveFlush({ flow, duration }) {
-    await saveWorkflow({ rinseData: { ...((state.workflow || {}).rinseData || {}), flow, duration } }, 'Flush settings saved');
+  async saveFlush({ targetTemperature, flow, duration }) {
+    await saveWorkflow({ rinseData: { ...((state.workflow || {}).rinseData || {}), targetTemperature, flow, duration } }, 'Flush settings saved');
   },
   async saveHotWater({ targetTemperature, volume, flow }) {
     await saveWorkflow({ hotWaterData: { ...((state.workflow || {}).hotWaterData || {}), targetTemperature, volume, flow } }, 'Hot water settings saved');

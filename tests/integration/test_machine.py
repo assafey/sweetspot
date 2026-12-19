@@ -163,3 +163,14 @@ def test_tablet_battery_in_top_bar(app):
         app.js("import('/js/ui/header.js').then((h) => h.refreshBattery())")
         app.page.wait_for_function(f"document.querySelector('#topbar [data-batt]').classList.contains('{cls}')")
         assert f'{pct}%' in app.js("document.querySelector('#topbar [data-batt]').textContent")
+
+
+def test_flush_temperature_is_set_and_saved(app):
+    app.open()
+    app.double('[data-id=flush]', 500)
+    assert app.sheet_open()
+    assert 'Temperature' in app.js("document.querySelector('#sheet').textContent")
+    app.page.locator('#sheet [data-step=targetTemperature][data-dir="1"]').click()
+    app.page.locator('#sheet [data-step=targetTemperature][data-dir="1"]').click()
+    app.page.locator('#sheet .btn.primary').last.click()
+    app.until("state.workflow.rinseData.targetTemperature === 92")
