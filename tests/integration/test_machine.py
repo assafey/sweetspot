@@ -174,3 +174,17 @@ def test_flush_temperature_is_set_and_saved(app):
     app.page.locator('#sheet [data-step=targetTemperature][data-dir="1"]').click()
     app.page.locator('#sheet .btn.primary').last.click()
     app.until("state.workflow.rinseData.targetTemperature === 92")
+
+
+def test_steam_is_stopped_by_the_app_at_the_set_time(app):
+    # the demo machine stops exactly on time, so make the app's limit shorter than the machine's
+    app.open()
+    app.js("""import('/js/api.js').then((a) => { window.__asked = []; const r = a.api.requestState;
+      a.api.requestState = (s) => { window.__asked.push(s); return r(s); }; })""")
+    app.js("import('/js/store.js').then((s) => { s.state.workflow.steamSettings.duration = 1; })")
+    app.js("import('/js/api.js').then((a) => a.api.requestState('steam'))")
+    for _ in range(80):
+        if app.js("window.__asked.includes('idle')"):
+            break
+        app.wait(100)
+    assert app.js("window.__asked.filter((s) => s === 'idle').length") == 1

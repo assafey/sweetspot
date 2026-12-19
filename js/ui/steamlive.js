@@ -7,6 +7,7 @@ import { state, prefs, savePrefs, emit, set } from '../store.js';
 import { api } from '../api.js';
 import { actions } from '../controller.js';
 import { fx, toast, debounce } from '../util.js';
+import { steamStopDue } from '../steam.js';
 
 const RUNNING = new Set(['steam', 'steamRinse']);
 const S = { run: null, last: 0, endTimer: null };
@@ -41,6 +42,12 @@ export function onSteamSnapshot(m) {
     const dt = Math.min(1, (now - S.last) / 1000); S.last = now;
     const r = S.run;
     r.purge = m.state === 'steamRinse';
+    // The machine's own steam timer stops a few seconds late, so stop it here at the set time.
+    const limit = (state.workflow && state.workflow.steamSettings && state.workflow.steamSettings.duration) || 0;
+    if (!r.purge && steamStopDue((now - r.t0) / 1000, limit, r.stopped)) {
+      r.stopped = true;
+      api.requestState('idle').catch(() => {});
+    }
     if (!r.purge) r.milk = heat(r.milk, m.flow, m.steamTemp, dt);
     r.samples.push({ t: (now - r.t0) / 1000, steamT: m.steamTemp, pressure: m.pressure, flow: m.flow, milk: r.milk });
     if (r.samples.length > 1500) r.samples.shift();
