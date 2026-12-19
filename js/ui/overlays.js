@@ -159,7 +159,7 @@ export function openSheet(kind, opts = {}) {
   if (kind === 'settings') { openSettings(opts); return; }
   const wf = state.workflow || {};
   current = { kind, opts };
-  if (kind === 'flush') draft = { flow: (wf.rinseData && wf.rinseData.flow) || 6, duration: (wf.rinseData && wf.rinseData.duration) || 10 };
+  if (kind === 'flush') draft = { targetTemperature: (wf.rinseData && wf.rinseData.targetTemperature) || 90, flow: (wf.rinseData && wf.rinseData.flow) || 6, duration: (wf.rinseData && wf.rinseData.duration) || 10 };
   if (kind === 'water') draft = { targetTemperature: (wf.hotWaterData && wf.hotWaterData.targetTemperature) || 85, volume: (wf.hotWaterData && wf.hotWaterData.volume) || 120, flow: (wf.hotWaterData && wf.hotWaterData.flow) || 4 };
   if (kind === 'steam') draft = { flow: (wf.steamSettings && wf.steamSettings.flow) || 1.5, targetTemperature: wf.steamSettings && wf.steamSettings.targetTemperature != null ? wf.steamSettings.targetTemperature : 150, duration: (wf.steamSettings && wf.steamSettings.duration) || 40, ...prefs.milk };
   if (kind === 'addCoffee') draft = opts.prefill ? { ...EMPTY_COFFEE, ...opts.prefill } : { ...EMPTY_COFFEE, roastDate: new Date().toISOString().slice(0, 10) };
@@ -220,7 +220,7 @@ const foot = (info, saveLabel = 'Save') => `
     <span style="display:flex;gap:10px"><button class="btn" data-x>Cancel</button><button class="btn primary" data-save>${saveLabel}</button></span></div>`;
 
 const RANGES = {
-  flush: { flow: [2, 10, 0.5], duration: [1, 30, 1] },
+  flush: { targetTemperature: [80, 100, 1], flow: [2, 10, 0.5], duration: [1, 30, 1] },
   water: { targetTemperature: [30, 98, 1], volume: [5, 500, 5], flow: [1, 10, 0.5] },
   steam: { flow: [0.4, 2.5, 0.1], targetTemperature: [135, 160, 5], duration: [0, 120, 1], ml: [80, 600, 10] },
 };
@@ -233,7 +233,7 @@ function renderSheet() {
 
   if (kind === 'flush') {
     html = head('Flush settings', 'Double-tap Flush to open this. A single tap just flushes, with nothing on screen.')
-      + `<div class="grid2">${stepper('flow', fx(draft.flow), 'Flow rate', 'ml/s')}${stepper('duration', draft.duration, 'Time', 'seconds')}</div>
+      + `<div class="grid3">${stepper('targetTemperature', tdeg(draft.targetTemperature), 'Temperature', tunit())}${stepper('flow', fx(draft.flow), 'Flow rate', 'ml/s')}${stepper('duration', draft.duration, 'Time', 'seconds')}</div>
       <div class="grid4">${[3, 5, 10, 15].map((s) => `<button class="pill ${draft.duration === s ? 'on' : ''}" data-set="duration" data-v="${s}">${s} s</button>`).join('')}</div>`
       + foot(`Uses ≈${Math.round(draft.flow * draft.duration)} ml per flush`);
   }
@@ -1133,7 +1133,7 @@ function bindSheet(el) {
 
   const save = el.querySelector('[data-save]');
   if (save) save.addEventListener('click', async () => {
-    if (kind === 'flush') await actions.saveFlush({ flow: draft.flow, duration: draft.duration });
+    if (kind === 'flush') await actions.saveFlush({ targetTemperature: draft.targetTemperature, flow: draft.flow, duration: draft.duration });
     if (kind === 'water') await actions.saveHotWater({ targetTemperature: draft.targetTemperature, volume: draft.volume, flow: draft.flow });
     if (kind === 'steam') {
       savePrefs({ milk: { ml: draft.ml, startC: draft.startC, targetC: draft.targetC } });

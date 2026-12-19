@@ -165,6 +165,17 @@ def test_tablet_battery_in_top_bar(app):
         assert f'{pct}%' in app.js("document.querySelector('#topbar [data-batt]').textContent")
 
 
+def test_flush_temperature_is_set_and_saved(app):
+    app.open()
+    app.double('[data-id=flush]', 500)
+    assert app.sheet_open()
+    assert 'Temperature' in app.js("document.querySelector('#sheet').textContent")
+    app.page.locator('#sheet [data-step=targetTemperature][data-dir="1"]').click()
+    app.page.locator('#sheet [data-step=targetTemperature][data-dir="1"]').click()
+    app.page.locator('#sheet .btn.primary').last.click()
+    app.until("state.workflow.rinseData.targetTemperature === 92")
+
+
 def test_steam_is_stopped_by_the_app_at_the_set_time(app):
     # the demo machine stops exactly on time, so make the app's limit shorter than the machine's
     app.open()
