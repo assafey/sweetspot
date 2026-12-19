@@ -47,3 +47,9 @@ export function steamCurve({ flow, targetTemperature, duration, ml, startC, targ
   }
   return { pts, hitTime: hit, endTemp, svg };
 }
+
+// The machine's own steam timer stops a few seconds late, so Sweetspot stops
+// the steam itself: true once `elapsed` seconds reach the set `limit`.
+export function steamStopDue(elapsed, limit, alreadyAsked) {
+  return limit > 0 && !alreadyAsked && elapsed >= limit - 0.3; // 0.3 s: the request takes a moment to arrive
+}

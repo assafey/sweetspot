@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { api } from '../../js/api.js';
 import { state, prefs, savePrefs, set, subscribe, emit } from '../../js/store.js';
 import * as goals from '../../js/goals.js';
-import { steamCurve } from '../../js/steam.js';
+import { steamCurve, steamStopDue } from '../../js/steam.js';
 import * as maint from '../../js/maint.js';
 import { loadMaxTimes, maxTimeFor, setMaxTime } from '../../js/maxtime.js';
 import { esc, fx, clamp, round, daysSince, debounce, backButton, icon } from '../../js/util.js';
@@ -278,4 +278,12 @@ test('screen saver themes: folders, probing and the fallback', async () => {
     assert.equal(themeToUse('ukiyoe'), 'vangogh', 'a theme without images is replaced by one that has them');
     assert.equal(themeToUse('deco'), 'deco');
   } finally { globalThis.Image = real; await probeThemes(); }
+});
+
+test('steam: stops itself at the set time instead of waiting for the machine', () => {
+  assert.equal(steamStopDue(24, 25, false), false);
+  assert.equal(steamStopDue(24.8, 25, false), true);
+  assert.equal(steamStopDue(27, 25, false), true);
+  assert.equal(steamStopDue(27, 25, true), false);   // asked once only
+  assert.equal(steamStopDue(99, 0, false), false);   // no limit: manual
 });
