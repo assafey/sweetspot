@@ -92,3 +92,10 @@ export function menuSpot(row, box) {
   const top = Math.min(y + row.offsetHeight - 6, box.clientHeight - 230);
   return { top: Math.max(0, top), left: x + Math.min(row.offsetWidth - 40, 120) };
 }
+
+// A number you can set two ways: with the − / + buttons around it, or by tapping it and typing (the keyboard bar opens).
+export const numin = (attrs, v, digits = 1, label = 'Value') => {
+  const t = (+v).toFixed(digits);
+  return `<input type="number" class="numin mono" inputmode="decimal" step="any" value="${t}" style="width:${t.length + 1}ch" aria-label="${label}" ${attrs}>`;
+};
+export const clampNum = (v, min, max) => Math.min(max, Math.max(min, v));

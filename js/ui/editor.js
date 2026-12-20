@@ -4,9 +4,10 @@
 import { state, emit, set } from '../store.js';
 import { api } from '../api.js';
 import { actions } from '../controller.js';
-import { esc, fx, toast, backButton, gestures, menuSpot } from '../util.js';
+import { esc, fx, toast, backButton, gestures, menuSpot, numin, clampNum } from '../util.js';
 import { maxTimeFor, setMaxTime } from '../maxtime.js';
 import { withEditor } from '../quickmodel.js';
+import { selectAfterSave } from './profiles.js';
 
 const SECS = ['type', 'target', 'limit', 'change', 'temp', 'move', 'stop'];
 const E = { rec: null, p: null, sel: 0, sec: 0, dirty: false, saving: false, prevView: 'setup', confirmDel: false, menu: null, spot: null, confirmStep: false, maxOn: false, maxSecs: 45 };
@@ -81,8 +82,9 @@ function preview(p, sel) {
   return out.join('');
 }
 
-const stepper = (k, v, unit, step, digits = 1) => `<span class="estep"><button class="sbtn sm" data-st="${k}" data-d="${-step}" aria-label="Less">−</button><span class="mono">${v == null ? '–' : (+v).toFixed(digits)}<small> ${unit}</small></span><button class="sbtn sm" data-st="${k}" data-d="${step}" aria-label="More">+</button></span>`;
-const big = (k, v, unit, step, digits = 1) => `<div class="ebig"><button class="sbtn" data-st="${k}" data-d="${-step}" aria-label="Less">−</button><span class="mono">${(+v || 0).toFixed(digits)}<small> ${unit}</small></span><button class="sbtn" data-st="${k}" data-d="${step}" aria-label="More">+</button></div>`;
+const LABELS = { pressure: 'Pressure', flow: 'Flow', limit: 'Limit', temperature: 'Temperature', seconds: 'Seconds', exitValue: 'Move on at', weight: 'Weight', volume: 'Volume', target_weight: 'Stop at weight', maxSecs: 'Longest time' };
+const stepper = (k, v, unit, step, digits = 1) => `<span class="estep"><button class="sbtn sm" data-st="${k}" data-d="${-step}" aria-label="Less">−</button><span class="mono">${v == null ? '–' : numin(`data-sn="${k}"`, v, digits, LABELS[k] || k)}<small> ${unit}</small></span><button class="sbtn sm" data-st="${k}" data-d="${step}" aria-label="More">+</button></span>`;
+const big = (k, v, unit, step, digits = 1) => `<div class="ebig"><button class="sbtn" data-st="${k}" data-d="${-step}" aria-label="Less">−</button><span class="mono">${numin(`data-sn="${k}"`, +v || 0, digits, LABELS[k] || k)}<small> ${unit}</small></span><button class="sbtn" data-st="${k}" data-d="${step}" aria-label="More">+</button></div>`;
 const seg = (k, cur, opts) => `<span class="seg">${opts.map(([v, n]) => `<button class="${cur === v ? 'on' : ''}" data-seg="${k}" data-v="${v}">${n}</button>`).join('')}</span>`;
 const tog = (k, on, extra = '') => `<button class="toggle ${on ? 'on' : ''}" data-tg="${k}" aria-label="${k}" ${extra}></button>`;
 const chips = (k, items, cur) => `<div class="echips">${items.map(([v, t]) => `<button class="pill ${Math.abs(cur - v) < 0.05 ? 'on' : ''}" data-chip="${k}" data-val="${v}">${t}</button>`).join('')}</div>`;
@@ -181,7 +183,7 @@ export function renderEditor(el) {
     <section class="emain">
       <div class="card" style="padding:12px 14px 6px">${preview(p, E.sel)}</div>
       <div class="card epanel">
-        <div class="esecs">${sectionRows(s).map(([n, v], i) => `<button class="esec ${i === E.sec ? 'on' : ''}" data-sec="${i}"><span><span class="k">${i + 1}</span><b>${n}</b></span><span class="v mono">${esc(v)}</span></button>`).join('')}</div>
+        <div class="esecs"><label class="efield"><input class="input" data-e="sname" value="${esc(s.name || '')}" placeholder="Step name (Step ${E.sel + 1})" aria-label="Step name"></label>${sectionRows(s).map(([n, v], i) => `<button class="esec ${i === E.sec ? 'on' : ''}" data-sec="${i}"><span><span class="k">${i + 1}</span><b>${n}</b></span><span class="v mono">${esc(v)}</span></button>`).join('')}</div>
         ${detail(s)}
       </div>
       <div class="row" style="margin-top:auto">
@@ -209,6 +211,8 @@ function bind(el) {
     if (E.dirty && !E.leaveArmed) { E.leaveArmed = true; toast('Unsaved changes. Tap Back again to leave without saving.', 4000); setTimeout(() => { E.leaveArmed = false; }, 4000); return; }
     E.leaveArmed = false; set({ view: E.prevView === 'editor' || E.prevView === 'quick' ? 'profiles' : E.prevView });
   });
+  const sname = el.querySelector('[data-e="sname"]');
+  sname.addEventListener('change', () => { s.name = sname.value.trim(); change(); });
   const title = el.querySelector('[data-e="title"]');
   title.addEventListener('change', () => { E.p.title = title.value.trim() || 'Untitled'; change(); });
   el.querySelectorAll('[data-step]').forEach((b) => gestures(b, {
@@ -248,15 +252,21 @@ function bind(el) {
     else if (k === 'maxOn') E.maxOn = !E.maxOn;
     change();
   }));
-  el.querySelectorAll('[data-st]').forEach((b) => b.addEventListener('click', () => {
-    const k = b.dataset.st, d = +b.dataset.d;
-    const cl = (v) => Math.min(clampTo[k][1], Math.max(clampTo[k][0], r1(v)));
-    if (k === 'target_weight') E.p.target_weight = cl((+E.p.target_weight || 0) + d);
-    else if (k === 'maxSecs') E.maxSecs = cl(E.maxSecs + d);
-    else if (k === 'exitValue') s.exit.value = cl(+s.exit.value + d);
-    else if (k === 'limit') s.limiter.value = cl(+s.limiter.value + d);
-    else s[k] = cl((+s[k] || 0) + d);
+  // a value is set with − / + (relative) or typed (absolute): both end in the same clamp
+  const setValue = (k, f) => {
+    const cl = (v) => clampNum(r1(v), clampTo[k][0], clampTo[k][1]);
+    if (k === 'target_weight') E.p.target_weight = cl(f(+E.p.target_weight || 0));
+    else if (k === 'maxSecs') E.maxSecs = cl(f(E.maxSecs));
+    else if (k === 'exitValue') s.exit.value = cl(f(+s.exit.value));
+    else if (k === 'limit') s.limiter.value = cl(f(+s.limiter.value));
+    else s[k] = cl(f(+s[k] || 0));
     change();
+  };
+  el.querySelectorAll('[data-st]').forEach((b) => b.addEventListener('click', () => setValue(b.dataset.st, (v) => v + +b.dataset.d)));
+  el.querySelectorAll('[data-sn]').forEach((n) => n.addEventListener('change', () => {
+    const v = parseFloat(n.value);
+    if (Number.isNaN(v)) { emit(); return; }
+    setValue(n.dataset.sn, () => v);
   }));
   on('revert', () => { load(E.rec); emit(); });
   on('save', () => save(false));
@@ -277,8 +287,11 @@ async function save(asNew) {
     const rec = asNew ? await api.createProfile({ profile, parentId: E.rec ? E.rec.id : undefined, metadata: withEditor(E.rec, 'steps') }) : await api.updateProfile(E.rec.id, { profile, metadata: withEditor(E.rec, 'steps') });
     await setMaxTime(profile.title, E.maxOn ? Math.round(E.maxSecs) : 0, !asNew && E.rec ? E.rec.profile.title : null);
     await actions.reloadProfiles();
-    load(state.profiles.find((r) => r.id === (rec && rec.id)) || rec);
     toast(asNew ? 'Saved as a new profile' : 'Profile saved');
+    E.saving = false; E.dirty = false;
+    selectAfterSave(rec && rec.id);
+    set({ view: 'profiles' });
+    return;
   } catch (e) { toast('Could not save: ' + e.message, 5000); }
   E.saving = false; emit();
 }

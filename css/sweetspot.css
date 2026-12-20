@@ -522,3 +522,18 @@ button.npcard:active { border-color: var(--cream); }
 .qs.vert { writing-mode: vertical-lr; direction: rtl; width: 40px; height: auto; flex: 1; min-height: 120px; }
 .qs.vert::-webkit-slider-runnable-track { width: 10px; height: 100%; background: linear-gradient(to top, var(--c, var(--cream)) var(--p), var(--surface-3) var(--p)); }
 .qs.vert::-webkit-slider-thumb { margin-top: 0; margin-left: -11px; }
+.qchart{touch-action:none;user-select:none;-webkit-user-select:none}
+/* a number you can also tap and type into */
+.numin { background: transparent; border: 0; border-bottom: 1.5px dashed var(--line-2); border-radius: 0; color: inherit; font: inherit; text-align: right; padding: 0; margin: 0; min-width: 2ch; max-width: 9ch; -moz-appearance: textfield; appearance: textfield; }
+.numin::-webkit-outer-spin-button, .numin::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.numin:focus { outline: none; border-bottom-color: var(--cream); }
+.qval { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+.qval small { color: var(--muted); font-size: .8em; }
+.qtemp .qval { font-size: 14px; color: var(--amber); }
+.qtemp .numin { text-align: center; }
+.qstop .qval { font-size: 22px; }
+.estep .numin { text-align: center; }
+.ebig .numin { text-align: center; max-width: 7ch; border-bottom-width: 3px; }
+.esecs .efield { flex-shrink: 0; margin-bottom: 4px; }
+.esecs { gap: 5px; }
+.esec { min-height: 46px; }

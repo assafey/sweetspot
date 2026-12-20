@@ -319,3 +319,22 @@ export function timeline(steps, phases = []) {
   });
   return out;
 }
+
+// "In plain words" for any profile: one sentence per step, then what stops the shot.
+export function stepsInWords(p, maxSecs = 0) {
+  const n = (v) => (+v || 0), f = (v) => String(Math.round(n(v) * 10) / 10);
+  const out = (p.steps || []).map((s, i) => {
+    const flow = s.pump !== 'pressure';
+    let t = `${i + 1}. ${s.name || 'Step ' + (i + 1)}: ${s.transition === 'smooth' ? 'ramps to' : 'jumps to'} ${flow ? f(s.flow) + ' ml/s' : f(s.pressure) + ' bar'} at ${f(s.temperature)}°`;
+    if (s.limiter && n(s.limiter.value) > 0) t += `, never above ${f(s.limiter.value)} ${flow ? 'bar' : 'ml/s'}`;
+    t += `, for up to ${f(s.seconds)} s`;
+    const ends = [];
+    if (s.exit && s.exit.type) ends.push(`${s.exit.type} goes ${s.exit.condition} ${f(s.exit.value)} ${s.exit.type === 'pressure' ? 'bar' : 'ml/s'}`);
+    if (n(s.weight) > 0) ends.push(`${f(s.weight)} g is in the cup`);
+    if (n(s.volume) > 0 && n(s.volume) < 500) ends.push(`${f(s.volume)} ml is pumped`);
+    return t + (ends.length ? `, moving on early when ${ends.join(' or ')}` : '') + '.';
+  });
+  const stops = [n(p.target_weight) > 0 ? `${f(p.target_weight)} g in the cup` : '', maxSecs > 0 ? `${f(maxSecs)} s` : ''].filter(Boolean);
+  out.push(stops.length ? `The shot stops at ${stops.join(' or ')}.` : 'The shot does not stop by itself: stop it by hand.');
+  return out;
+}
