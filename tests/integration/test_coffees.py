@@ -195,3 +195,31 @@ def test_tag_needs_a_name(app):
     assert tags(app)['tags'] == []
     app.click('#sheet [data-x]', 300)  # cancel goes back to the coffee
     assert app.js("!!document.querySelector('#sheet [data-f=roaster]')")
+
+
+def shown(app):
+    return app.js("[...document.querySelectorAll('.pcard[data-bean] .name')].map((n) => n.textContent)")
+
+
+def test_filter_coffees_by_tag(app):
+    app.open()
+    assert not app.js("!!document.querySelector('[data-tagfilter]')")  # no tags yet: no filter row
+    ids = app.state('state.beans.map((b) => b.id)')
+    app.js("""async () => { const { actions } = await import('/js/controller.js');
+      const s = await import('/js/store.js'); const a = await actions.saveTag(null, 'Assaf', 'sky'); const w = await actions.saveTag(null, 'Wife', 'rose');
+      await actions.setBeanTag(s.state.beans[0].id, a); await actions.setBeanTag(s.state.beans[1].id, w); }""".replace('async () =>', '(async () =>') + ')()')
+    app.settle()
+    total = len(shown(app))
+    wife = app.state("state.coffeeTags.tags.find((t) => t.name === 'Wife').id")
+    app.click(f'[data-tagfilter="{wife}"]', 300)
+    assert len(shown(app)) == 1
+    assert app.js("localStorage.getItem('sweetspot.coffeeTag')") == wife
+    app.click('[data-tagfilter=none]', 300)
+    assert len(shown(app)) == total - 2
+    app.click('[data-tagfilter=all]', 300)
+    assert len(shown(app)) == total
+    # a filter whose tag was deleted falls back to All
+    app.click(f'[data-tagfilter="{wife}"]', 300)
+    app.js("import('/js/controller.js').then((c) => c.actions.deleteTag(" + repr(wife) + "))")
+    app.settle()
+    assert len(shown(app)) == total
