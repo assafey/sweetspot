@@ -101,6 +101,7 @@ def test_a_shot_started_away_from_brew_is_stopped(app):
     app.wait(2500)
     assert app.view() == 'setup'
     assert 'Shot stopped' in app.toast()
+    app.wait(2000)  # the app looks for a stub shot to clean up 4 s after the stop
 
 
 def test_group_head_start_on_brew_setup_goes_to_brew_and_brews(app):
