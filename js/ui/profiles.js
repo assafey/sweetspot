@@ -37,8 +37,8 @@ function parsed(r) {
 
 const kinds = new Map();
 export function kindOf(r) {
-  const key = r.id + ':' + JSON.stringify(r.profile).length;
-  if (!kinds.has(key)) kinds.set(key, profileKind(r.profile));
+  const key = r.id + ':' + JSON.stringify(r.profile).length + ':' + ((r.metadata && r.metadata.editor) || '');
+  if (!kinds.has(key)) kinds.set(key, profileKind(r.profile, r.metadata));
   return kinds.get(key);
 }
 
@@ -49,7 +49,7 @@ export function openRecord(r) {
 }
 
 export function profilesKey() {
-  return JSON.stringify([P, state.profiles.length, state.profiles.map((r) => r.id + r.profile.title).join(), state.quickProfiles, state.hiddenProfiles.map((r) => r.id)]);
+  return JSON.stringify([P, state.profiles.length, state.profiles.map((r) => r.id + r.profile.title + kindOf(r)).join(), state.quickProfiles, state.hiddenProfiles.map((r) => r.id)]);
 }
 
 function previewHtml(r) {
@@ -161,7 +161,7 @@ function bind(el) {
     P.menu = null; emit();
     try {
       const prof = { ...JSON.parse(JSON.stringify(mr.profile)), title: `Copy of ${mr.profile.title}` };
-      const rec = await api.createProfile({ profile: prof, parentId: mr.id });
+      const rec = await api.createProfile({ profile: prof, parentId: mr.id, metadata: mr.metadata });
       const mx = maxTimeFor(mr.profile.title); if (mx) await setMaxTime(prof.title, mx);
       await actions.reloadProfiles();
       P.sel = rec && rec.id; P.reveal = true; toast(`Made “${prof.title}”`); emit();

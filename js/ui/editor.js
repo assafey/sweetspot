@@ -6,6 +6,7 @@ import { api } from '../api.js';
 import { actions } from '../controller.js';
 import { esc, fx, toast, backButton, gestures, menuSpot } from '../util.js';
 import { maxTimeFor, setMaxTime } from '../maxtime.js';
+import { withEditor } from '../quickmodel.js';
 
 const SECS = ['type', 'target', 'limit', 'change', 'temp', 'move', 'stop'];
 const E = { rec: null, p: null, sel: 0, sec: 0, dirty: false, saving: false, prevView: 'setup', confirmDel: false, menu: null, spot: null, confirmStep: false, maxOn: false, maxSecs: 45 };
@@ -273,7 +274,7 @@ async function save(asNew) {
   const profile = { ...clone(E.p), type: 'advanced' };
   if (asNew && E.rec && profile.title === E.rec.profile.title) profile.title += ' (mine)';
   try {
-    const rec = asNew ? await api.createProfile({ profile, parentId: E.rec ? E.rec.id : undefined }) : await api.updateProfile(E.rec.id, { profile });
+    const rec = asNew ? await api.createProfile({ profile, parentId: E.rec ? E.rec.id : undefined, metadata: withEditor(E.rec, 'steps') }) : await api.updateProfile(E.rec.id, { profile, metadata: withEditor(E.rec, 'steps') });
     await setMaxTime(profile.title, E.maxOn ? Math.round(E.maxSecs) : 0, !asNew && E.rec ? E.rec.profile.title : null);
     await actions.reloadProfiles();
     load(state.profiles.find((r) => r.id === (rec && rec.id)) || rec);

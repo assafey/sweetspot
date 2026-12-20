@@ -193,8 +193,8 @@ export function createDemo() {
     setProfileVisibility: (id, visibility) => { const r = PROFILES.find((x) => x.id === id); if (r) r.visibility = visibility; return ok({}); },
     firmware: () => ok({ updateAvailable: true }),
     checkFirmware: () => ok({ status: 'available' }),
-    createProfile: (b) => { const r = { id: 'pp' + uuid(), profile: noType(b.profile), parentId: b.parentId, isDefault: false, visibility: 'visible' }; PROFILES.push(r); return ok(r); },
-    updateProfile: (id, b) => { const r = PROFILES.find((x) => x.id === id); r.profile = noType(b.profile); return ok(r); },
+    createProfile: (b) => { const r = { id: 'pp' + uuid(), profile: noType(b.profile), metadata: b.metadata || {}, parentId: b.parentId, isDefault: false, visibility: 'visible' }; PROFILES.push(r); return ok(r); },
+    updateProfile: (id, b) => { const r = PROFILES.find((x) => x.id === id); r.profile = noType(b.profile); if (b.metadata) r.metadata = b.metadata; return ok(r); },
     deleteProfile: (id) => { const i = PROFILES.findIndex((x) => x.id === id); if (i >= 0) PROFILES.splice(i, 1); return ok({}); },
     listShots: (q = '') => {
       const qp = new URLSearchParams(q);

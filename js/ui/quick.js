@@ -7,7 +7,7 @@ import { api } from '../api.js';
 import { actions } from '../controller.js';
 import { esc, fx, toast, backButton } from '../util.js';
 import { maxTimeFor, setMaxTime } from '../maxtime.js';
-import { blankQuick, parseQuick, switchKind, toQuickProfile, quickCurve } from '../quickmodel.js';
+import { blankQuick, parseQuick, switchKind, toQuickProfile, quickCurve, withEditor } from '../quickmodel.js';
 import { BANDS } from './pchart.js';
 import { openProfiles, selectAfterSave } from './profiles.js';
 
@@ -150,7 +150,7 @@ async function save() {
     const mine = own();
     const profile = toQuickProfile({ ...m, title: m.title.trim() }, Q.rec ? Q.rec.profile : {});
     if (Q.rec && !mine && profile.title === Q.rec.profile.title) profile.title = `${profile.title} (mine)`;
-    const rec = mine ? await api.updateProfile(Q.rec.id, { profile }) : await api.createProfile({ profile, parentId: Q.rec ? Q.rec.id : undefined });
+    const rec = mine ? await api.updateProfile(Q.rec.id, { profile, metadata: withEditor(Q.rec, 'quick') }) : await api.createProfile({ profile, parentId: Q.rec ? Q.rec.id : undefined, metadata: withEditor(Q.rec, 'quick') });
     if (mine && Q.rec.profile.title !== profile.title) { const mx = maxTimeFor(Q.rec.profile.title); if (mx) await setMaxTime(profile.title, mx, Q.rec.profile.title); }
     await actions.reloadProfiles();
     toast(mine ? 'Profile saved' : `Saved “${profile.title}”`);
