@@ -12,6 +12,7 @@ import { onSteamSnapshot } from './ui/steamlive.js';
 import { loadMaint, countShot, countWater, markDone } from './maint.js';
 import { loadMaxTimes, maxTimeFor } from './maxtime.js';
 import { dripCorrection } from './drip.js';
+import { cleanTags, newTagId } from './tags.js';
 
 const KIND_TO_STATE = { flush: 'flush', water: 'hotWater', steam: 'steam' };
 const STATE_TO_KIND = { flush: 'flush', hotWater: 'water', steam: 'steam', steamRinse: 'steam' };
@@ -118,7 +119,17 @@ async function loadProfiles() {
   emit();
 }
 
+async function loadCoffeeTags() {
+  state.coffeeTags = cleanTags(await api.storeGet('coffeeTags').catch(() => null));
+}
+
+async function saveCoffeeTags() {
+  emit();
+  try { await api.storeSet('coffeeTags', state.coffeeTags); } catch { toast('Could not save the tags'); }
+}
+
 async function loadQuickProfiles() {
+  await loadCoffeeTags();
   await loadGoals();
   await loadMaint();
   const ids = await api.storeGet('quickProfiles').catch(() => null);
@@ -552,11 +563,38 @@ const actions2 = {
     api.storeSet('nextGrind', state.nextGrind).catch(() => {});
   },
 
+  // Tags are optional: a coffee has one tag or none.
+  async setBeanTag(beanId, tagId) {
+    const o = { ...state.coffeeTags.owners };
+    if (tagId && state.coffeeTags.tags.some((t) => t.id === tagId)) o[beanId] = tagId; else delete o[beanId];
+    if (JSON.stringify(o) === JSON.stringify(state.coffeeTags.owners)) return;
+    state.coffeeTags = { ...state.coffeeTags, owners: o };
+    await saveCoffeeTags();
+  },
+
+  // Creates a tag (id null) or changes one; returns its id.
+  async saveTag(id, name, color) {
+    const tags = state.coffeeTags.tags.slice();
+    const i = tags.findIndex((t) => t.id === id);
+    const tag = { id: i >= 0 ? id : newTagId(), name: name.trim(), color };
+    if (i >= 0) tags[i] = tag; else tags.push(tag);
+    state.coffeeTags = { ...state.coffeeTags, tags };
+    await saveCoffeeTags();
+    return tag.id;
+  },
+
+  async deleteTag(id) {
+    const owners = Object.fromEntries(Object.entries(state.coffeeTags.owners).filter(([, t]) => t !== id));
+    state.coffeeTags = { tags: state.coffeeTags.tags.filter((t) => t.id !== id), owners };
+    await saveCoffeeTags();
+  },
+
   async addBean(form) {
     try {
       const bean = await api.createBean(beanFields(form));
       const batch = batchFields(form);
       if (Object.keys(batch).length) await api.createBatch(bean.id, batch);
+      await actions.setBeanTag(bean.id, form.tagId);
       await loadBeans();
       actions.selectBean(bean.id);
       toast('Coffee added');
@@ -571,6 +609,7 @@ const actions2 = {
       const batch = batchFields(form);
       if (b.batch && Object.keys(batch).length) await api.updateBatch(b.batch.id, batch);
       else if (!b.batch && Object.keys(batch).length) await api.createBatch(id, batch);
+      await actions.setBeanTag(id, form.tagId);
       await loadBeans();
       if (state.selectedBeanId === id) actions.selectBean(id); // keep the machine's coffee name in step
       toast('Coffee updated');
@@ -581,6 +620,7 @@ const actions2 = {
     try {
       await api.deleteBean(id);
       if (state.selectedBeanId === id) state.selectedBeanId = null;
+      await actions.setBeanTag(id, null);
       await loadBeans();
       toast('Coffee deleted');
     } catch (e) { toast('Could not delete the coffee: ' + e.message); }

@@ -3,7 +3,8 @@
 import { state, prefs, savePrefs, set } from '../store.js';
 import { actions } from '../controller.js';
 import { api } from '../api.js';
-import { esc, fx, icon, clamp, round, toast, backButton, tdeg, tunit, tv } from '../util.js';
+import { esc, fx, icon, clamp, round, toast, backButton, tdeg, tunit, tv, gestures } from '../util.js';
+import { TAG_COLORS } from '../tags.js';
 import { steamCurve } from '../steam.js';
 import { openHistory } from './history.js';
 import { openProfiles, selectAfterSave } from './profiles.js';
@@ -185,8 +186,12 @@ export function openSheet(kind, opts = {}) {
       name: b.name || '', roaster: b.roaster === 'Unknown' ? '' : (b.roaster || ''),
       roastDate: bt.roastDate ? bt.roastDate.slice(0, 10) : '', roastLevel: bt.roastLevel || '', weight: bt.weight ? String(bt.weight) : '',
       processing: b.processing || '', country: b.country || '', region: b.region || '', producer: b.producer || '',
-      variety: (b.variety || []).join(', '), altitude: (b.altitude || []).join('-'), notes: b.notes || '', decaf: !!b.decaf,
+      variety: (b.variety || []).join(', '), altitude: (b.altitude || []).join('-'), notes: b.notes || '', decaf: !!b.decaf, tagId: state.coffeeTags.owners[b.id] || '',
     };
+  }
+  if (kind === 'tag') {
+    const t = state.coffeeTags.tags.find((x) => x.id === opts.tagId);
+    draft = { name: t ? t.name : '', color: t ? t.color : TAG_COLORS[0], confirm: false };
   }
   if (kind === 'scanCoffee') draft = { photos: opts.photos || [], busy: false, error: null };
   if (kind === 'aiProgress') draft = opts.job;
@@ -330,7 +335,23 @@ function renderSheet() {
         ${field('country', 'Country', 'Ethiopia')}${field('region', 'Region', 'Guji')}${field('producer', 'Producer / farm')}
         ${field('processing', 'Process', 'washed, natural…')}${field('variety', 'Variety', 'Heirloom, SL28')}${field('roastLevel', 'Roast level', 'light, medium…')}
         ${field('altitude', 'Altitude (m)', '1900-2100')}${field('weight', 'Bag weight (g)', '250', 'number')}${field('notes', 'Tasting notes', 'peach, jasmine')}
-      </div>` + foot('', kind === 'addCoffee' ? 'Add coffee' : 'Save');
+      </div>`
+      + `<div class="tagrow"><span class="label">Tag (optional)</span>
+        <button class="tchip none${draft.tagId ? '' : ' on'}" data-tag="">No tag</button>
+        ${state.coffeeTags.tags.map((t) => `<button class="tchip tg-${t.color}${draft.tagId === t.id ? ' on' : ''}" data-tag="${esc(t.id)}"><span class="otag" style="background:none;padding:0"><i></i>${esc(t.name)}</span></button>`).join('')}
+        <button class="tchip new" data-tagnew>+ New tag</button></div>`
+      + foot('', kind === 'addCoffee' ? 'Add coffee' : 'Save');
+  }
+
+  if (kind === 'tag') {
+    const editing = !!opts.tagId;
+    html = head(editing ? 'Edit tag' : 'New tag')
+      + `<label style="display:flex;flex-direction:column;gap:6px"><span class="label">Name</span><input class="input" data-f="name" maxlength="20" placeholder="Name" value="${esc(draft.name)}" style="height:48px"></label>
+      <div style="display:flex;flex-direction:column;gap:8px"><span class="label">Colour</span>
+        <div class="swatches">${TAG_COLORS.map((c) => `<button class="swatch tg-${c}${draft.color === c ? ' on' : ''}" data-tcolor="${c}" aria-label="${c}"></button>`).join('')}</div></div>
+      <div class="tagrow"><span class="label">Preview</span><span class="otag tg-${draft.color}"><i></i>${esc(draft.name.trim() || 'Name')}</span></div>
+      <div class="row">${editing ? `<button class="btn" data-tagdel style="color:var(--coral)">${draft.confirm ? 'Confirm' : 'Delete'}</button>` : '<span></span>'}
+        <span style="display:flex;gap:10px"><button class="btn" data-x>Cancel</button><button class="btn primary" data-save>${editing ? 'Save tag' : 'Add tag'}</button></span></div>`;
   }
 
   if (kind === 'scanCoffee') {
@@ -839,13 +860,24 @@ function runAi(kind, input) {
 }
 
 // Back from the progress view: to the photos (kept) or to the form (link kept).
+// Leaves the tag sheet and returns to the coffee sheet it was opened from, keeping what was typed there.
+// A new or saved tag becomes the coffee's tag; a deleted one is cleared.
+function backToCoffee(tagId, deleted = false) {
+  const back = current.opts.back;
+  const wasNew = !current.opts.tagId;
+  current = { kind: back.kind, opts: back.opts };
+  draft = back.draft;
+  if (deleted) { if (draft.tagId === tagId) draft.tagId = ''; } else if (tagId && wasNew) draft.tagId = tagId;
+  renderSheet();
+}
+
 function aiBack(job) {
   if (job.kind === 'bag') openSheet('scanCoffee', { photos: job.photos });
   else openSheet('addCoffee', { prefill: { ...job.form, fromAi: null, linkError: job.error || null } });
 }
 
 // ---------------- camera (bag scan) ----------------
-const EMPTY_COFFEE = { name: '', roaster: '', roastDate: '', processing: '', country: '', region: '', producer: '', variety: '', roastLevel: '', altitude: '', notes: '', weight: '', decaf: false };
+const EMPTY_COFFEE = { name: '', roaster: '', roastDate: '', processing: '', country: '', region: '', producer: '', variety: '', roastLevel: '', altitude: '', notes: '', weight: '', decaf: false, tagId: '' };
 let stream = null;
 
 async function attachCamera(el) {
@@ -892,7 +924,20 @@ function versionLine() {
 
 function bindSheet(el) {
   const { kind, opts } = current;
-  el.querySelectorAll('[data-x]').forEach((b) => b.addEventListener('click', kind === 'settings' ? closeSettings : closeAll));
+  el.querySelectorAll('[data-x]').forEach((b) => b.addEventListener('click', kind === 'settings' ? closeSettings : kind === 'tag' ? () => backToCoffee() : closeAll));
+  el.querySelectorAll('[data-tag]').forEach((b) => gestures(b, {
+    tap: () => { draft.tagId = b.dataset.tag; renderSheet(); },
+    longPress: () => { if (b.dataset.tag) openSheet('tag', { ...opts, tagId: b.dataset.tag, back: { kind, opts, draft } }); },
+  }));
+  const tnew = el.querySelector('[data-tagnew]');
+  if (tnew) tnew.addEventListener('click', () => openSheet('tag', { ...opts, tagId: null, back: { kind, opts, draft } }));
+  el.querySelectorAll('[data-tcolor]').forEach((b) => b.addEventListener('click', () => { draft.color = b.dataset.tcolor; renderSheet(); }));
+  const tdel = el.querySelector('[data-tagdel]');
+  if (tdel) tdel.addEventListener('click', async () => {
+    if (!draft.confirm) { draft.confirm = true; renderSheet(); return; }
+    await actions.deleteTag(opts.tagId);
+    backToCoffee(opts.tagId, true);
+  });
   el.querySelectorAll('[data-sec]').forEach((b) => b.addEventListener('click', () => { settingsSec[settingsTab] = b.dataset.sec; renderSheet(); const c = el.querySelector('.scontent'); if (c) c.scrollTop = 0; }))
   el.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => {
     const [lo, hi, st] = RANGES[kind][b.dataset.step];
@@ -1153,6 +1198,12 @@ function bindSheet(el) {
     if (kind === 'steam') {
       savePrefs({ milk: { ml: draft.ml, startC: draft.startC, targetC: draft.targetC } });
       await actions.saveSteam({ targetTemperature: draft.targetTemperature, duration: draft.duration, flow: draft.flow });
+    }
+    if (kind === 'tag') {
+      if (!draft.name.trim()) { el.querySelector('[data-f="name"]').focus(); return; }
+      const id = await actions.saveTag(opts.tagId, draft.name, draft.color);
+      backToCoffee(id);
+      return;
     }
     if (kind === 'addCoffee' || kind === 'editCoffee') {
       if (!draft.name.trim()) { el.querySelector('[data-f="name"]').focus(); return; }
