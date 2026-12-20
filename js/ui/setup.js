@@ -5,13 +5,14 @@ import { actions, readiness } from '../controller.js';
 import { esc, fx, icon, gestures, tdeg } from '../util.js';
 import { profilePreview } from './chart.js';
 import { openSheet } from './overlays.js';
+import { tagOf } from '../tags.js';
 import { dueItems, progress, fmtUsed } from '../maint.js';
 
 let query = '';
 
 export function setupKey() {
   const ctx = (state.workflow && state.workflow.context) || {};
-  return JSON.stringify([sortBy, dueItems().map((i) => i.key), state.beans.map((b) => [b.id, b.ageDays]), state.lastByBean, state.recipe, state.filled, state.selectedBeanId, state.selectedProfileId, state.yieldFromProfile, query, ctx.grinderSetting, ctx.targetDoseWeight, ctx.targetYield,
+  return JSON.stringify([sortBy, dueItems().map((i) => i.key), state.beans.map((b) => [b.id, b.ageDays]), state.lastByBean, state.coffeeTags, state.recipe, state.filled, state.selectedBeanId, state.selectedProfileId, state.yieldFromProfile, query, ctx.grinderSetting, ctx.targetDoseWeight, ctx.targetYield,
     state.workflow && state.workflow.profile && state.workflow.profile.title, state.quickProfiles, state.profiles.length]);
 }
 
@@ -53,13 +54,13 @@ function renderPicker(el) {
     </div>
     ${dueItems().length ? `<div class="duebar">${icon.bulb}<span>${dueItems().map((i) => `<b>${i.name}</b> is due (${fmtUsed(progress(i.key))})`).join(' · ')}</span><button data-act="maint">Open maintenance</button></div>` : ''}
     <div class="pgrid">
-      ${beans.map((b) => `
-        <button class="pcard" data-bean="${esc(b.id)}">
+      ${beans.map((b) => { const tg = tagOf(state.coffeeTags, b.id); return `
+        <button class="pcard${tg ? ' owned tg-' + tg.color : ''}" data-bean="${esc(b.id)}">
           <span class="row" style="width:100%;align-items:flex-start;gap:10px"><span class="name">${esc(b.name)}</span>
-            ${b.ageDays != null ? `<span class="age">${b.ageDays} d off roast</span>` : ''}</span>
+            ${b.ageDays != null ? `<span class="age">${b.ageDays} d off roast</span>` : ''}${tg ? `<span class="otag"><i></i>${esc(tg.name)}</span>` : ''}</span>
           <span class="meta">${esc([b.roaster, b.batch && b.batch.roastLevel, b.processing].filter(Boolean).join(' · '))}</span>
           <span class="last">${lastLine(state.lastByBean[b.id])}</span>
-        </button>`).join('')}
+        </button>`; }).join('')}
       <button class="pcard add" data-act="add-coffee2">${icon.plus}<span>Add a coffee</span><span class="faint" style="font-size:13px">Scan the bag, paste a link or type it</span></button>
     </div>
     ${!beans.length && state.beans.length ? '<div class="empty">No coffee matches your search.</div>' : ''}

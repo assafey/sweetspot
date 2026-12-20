@@ -18,6 +18,7 @@ export const state = {
   beans: [],                  // [{ id, name, roaster, processing, batch, ageDays }]
   profiles: [],               // [{ id, profile }] the visible ones
   hiddenProfiles: [],         // profiles the user hid (still on the machine)
+  coffeeTags: { tags: [], owners: {} }, // optional coloured owner tags on coffees (js/tags.js)
   quickProfiles: [],          // profile ids, max 6
   selectedBeanId: null,       // chosen for this shot (reset after every shot)
   selectedProfileId: null,    // chosen for this shot (reset after every shot)
