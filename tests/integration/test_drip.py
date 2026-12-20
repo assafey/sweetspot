@@ -28,11 +28,15 @@ def test_automatic_hides_steppers_and_adjusts_after_a_shot(app):
     assert app.state('prefs.dripAuto') is True
     assert app.page.locator('[data-sw]').count() == 0
     app.snap('drip-auto')
-    before = mult(app)
+    # Stop early by 0 s: the shot ends at or past the target and the drips add more, so the
+    # overshoot is clearly positive however the fast demo's ticks happen to fall (the default
+    # 1.0 s sits close to the demo's drip and could land inside the dead zone on a slow CI box)
+    app.js("import('/js/api.js').then(({ api }) => api.setSettings({ weightFlowMultiplier: 0 }))")
+    assert mult(app) == 0
     app.shot_to_taste()
-    app.until("prefs.dripLast", 10)
-    assert app.state('prefs.dripLast.over') > 0.3       # the default stops a little late
-    assert mult(app) > before                           # so it moves toward stopping earlier
+    app.until("prefs.dripLast", 15)
+    assert app.state('prefs.dripLast.over') > 0.3
+    assert mult(app) > 0                                # so it moves toward stopping earlier
     open_calibration(app)
     assert 'last shot +' in app.page.inner_text('#view, #sheet')
 
