@@ -100,6 +100,7 @@ SHEETS = [
     ('flush', '{}'), ('water', '{}'), ('steam', '{}'), ('addCoffee', '{}'), ('pickProfile', '{}'), ('pickProfile', '{ slot: 0 }'),
     ('grindDial', '{}'), ('doseDrum', '{}'), ('yieldDrum', '{}'), ('geminiKey', '{}'), ('geminiTest', '{}'), ('visLogin', '{}'),
     ('maintStart', "{ key: 'backflush' }"), ('maintStart', "{ key: 'descale' }"), ('transport', '{}'), ('newProfile', '{}'),
+    ('tag', "{ back: { kind: 'addCoffee', opts: {}, draft: { name: '', tagId: '' } } }"),
 ]
 
 

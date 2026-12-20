@@ -133,3 +133,65 @@ def test_coffee_search_and_sort(app):
     for label in ['A–Z', 'Freshest', 'Recent']:
         app.page.get_by_text(label, exact=True).first.click()
         app.wait(200)
+
+
+def tags(app):
+    return app.state('state.coffeeTags')
+
+
+def test_tag_a_new_coffee_with_a_new_tag(app):
+    app.open()
+    app.click('[data-act=add-coffee]', 400)
+    app.page.fill('[data-f=name]', 'Tagged coffee')
+    assert app.js("!!document.querySelector('#sheet [data-tag=\"\"].on')")  # optional: no tag by default
+    app.click('#sheet [data-tagnew]', 300)
+    app.page.fill('#sheet [data-f=name]', 'Dana')
+    app.click('#sheet [data-tcolor=green]', 200)
+    app.click('#sheet [data-save]', 400)
+    # back on the coffee sheet, the typed name kept and the new tag chosen
+    assert app.page.input_value('#sheet [data-f=name]') == 'Tagged coffee'
+    app.click('#sheet [data-save]', 900)
+    t = tags(app)
+    assert [(x['name'], x['color']) for x in t['tags']] == [('Dana', 'green')]
+    bean = app.state("state.beans.find((b) => b.name === 'Tagged coffee').id")
+    assert t['owners'][bean] == t['tags'][0]['id']
+    app.click('[data-act=all-coffees]', 400)
+    assert app.js("!!document.querySelector('.pcard.owned.tg-green .otag')")
+
+
+def test_coffee_without_a_tag_has_none(app):
+    app.open()
+    app.js(OPEN_ADD)
+    app.page.fill('[data-f=name]', 'Plain coffee')
+    app.click('#sheet [data-save]', 900)
+    assert tags(app)['owners'] == {}
+
+
+def test_edit_and_delete_a_tag_by_holding_it(app):
+    app.open()
+    app.js(OPEN_ADD)
+    app.click('#sheet [data-tagnew]', 300)
+    app.page.fill('#sheet [data-f=name]', 'Wife')
+    app.click('#sheet [data-save]', 400)
+    tid = tags(app)['tags'][0]['id']
+    app.hold(f'#sheet [data-tag="{tid}"]')
+    app.page.fill('#sheet [data-f=name]', 'Dana')
+    app.click('#sheet [data-tcolor=gold]', 200)
+    app.click('#sheet [data-save]', 400)
+    assert [(x['name'], x['color']) for x in tags(app)['tags']] == [('Dana', 'gold')]
+    app.hold(f'#sheet [data-tag="{tid}"]')
+    app.click('#sheet [data-tagdel]', 200)  # asks to confirm first
+    assert len(tags(app)['tags']) == 1
+    app.click('#sheet [data-tagdel]', 400)
+    assert tags(app)['tags'] == []
+    assert app.js("!!document.querySelector('#sheet [data-tag=\"\"].on')")
+
+
+def test_tag_needs_a_name(app):
+    app.open()
+    app.js(OPEN_ADD)
+    app.click('#sheet [data-tagnew]', 300)
+    app.click('#sheet [data-save]', 300)
+    assert tags(app)['tags'] == []
+    app.click('#sheet [data-x]', 300)  # cancel goes back to the coffee
+    assert app.js("!!document.querySelector('#sheet [data-f=roaster]')")
