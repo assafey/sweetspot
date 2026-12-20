@@ -64,6 +64,8 @@ const defaults = {
   showGhost: true,
   lines: { pressure: true, waterFlow: true, cupFlow: true, temp: true },
   tankOffsetMm: 0,       // added to the machine's reading before mm→ml lookup
+  waterMode: 'volume',   // hot water stops by 'volume' or by 'time'
+  waterVolume: 120,      // the volume to go back to when switching from time to volume
   steamEfficiency: 0.45, // share of steam heat that reaches the milk (estimate)
   milk: { ml: 250, startC: 4, targetC: 60 },
   autoUpdate: true,      // install new Sweetspot releases automatically

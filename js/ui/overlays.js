@@ -176,7 +176,11 @@ export function openSheet(kind, opts = {}) {
   const wf = state.workflow || {};
   current = { kind, opts };
   if (kind === 'flush') draft = { targetTemperature: (wf.rinseData && wf.rinseData.targetTemperature) || 90, flow: (wf.rinseData && wf.rinseData.flow) || 6, duration: (wf.rinseData && wf.rinseData.duration) || 10 };
-  if (kind === 'water') draft = { targetTemperature: (wf.hotWaterData && wf.hotWaterData.targetTemperature) || 85, volume: (wf.hotWaterData && wf.hotWaterData.volume) || 120, flow: (wf.hotWaterData && wf.hotWaterData.flow) || 4 };
+  if (kind === 'water') {
+    const hw = wf.hotWaterData || {};
+    const byTime = prefs.waterMode === 'time';
+    draft = { targetTemperature: hw.targetTemperature || 85, volume: (byTime ? prefs.waterVolume : hw.volume) || 120, flow: hw.flow || 4, byTime, duration: byTime ? (hw.duration || 20) : 20 };
+  }
   if (kind === 'steam') draft = { flow: (wf.steamSettings && wf.steamSettings.flow) || 1.5, targetTemperature: wf.steamSettings && wf.steamSettings.targetTemperature != null ? wf.steamSettings.targetTemperature : 150, duration: (wf.steamSettings && wf.steamSettings.duration) || 40, ...prefs.milk };
   if (kind === 'addCoffee') draft = opts.prefill ? { ...EMPTY_COFFEE, ...opts.prefill } : { ...EMPTY_COFFEE, roastDate: new Date().toISOString().slice(0, 10) };
   if (kind === 'editCoffee' || kind === 'beanMenu' || kind === 'deleteCoffee') {
@@ -241,7 +245,7 @@ const foot = (info, saveLabel = 'Save') => `
 
 const RANGES = {
   flush: { targetTemperature: [80, 100, 1], flow: [2, 10, 0.5], duration: [1, 30, 1] },
-  water: { targetTemperature: [30, 98, 1], volume: [5, 500, 5], flow: [1, 10, 0.5] },
+  water: { targetTemperature: [30, 98, 1], volume: [5, 500, 5], flow: [1, 10, 0.5], duration: [1, 120, 1] },
   steam: { flow: [0.4, 2.5, 0.1], targetTemperature: [135, 160, 5], duration: [0, 120, 1], ml: [80, 600, 10] },
 };
 
@@ -259,11 +263,15 @@ function renderSheet() {
   }
 
   if (kind === 'water') {
-    const presets = [['Cup warm', 40, 10], ['Americano', 85, 120], ['Long black', 88, 90], ['Tea', 80, 250]];
+    const presets = draft.byTime ? [['Cup warm', 40, 5], ['Americano', 85, 12], ['Long black', 88, 9], ['Tea', 80, 25]] : [['Cup warm', 40, 10], ['Americano', 85, 120], ['Long black', 88, 90], ['Tea', 80, 250]];
+    const third = draft.byTime ? stepper('duration', draft.duration, 'Time', 'seconds', true) : stepper('volume', draft.volume, 'Volume', 'ml', true);
+    const info = draft.byTime ? `Pours ≈${Math.round(draft.duration * draft.flow)} ml in ${draft.duration} s` : `Pours in ≈${Math.max(1, Math.round(draft.volume / draft.flow))} s`;
+    const ml = draft.byTime ? Math.round(draft.duration * draft.flow) : draft.volume;
     html = head('Hot water settings', 'Double-tap Hot water to open this. A single tap pours with these settings, right where you are.')
-      + `<div class="grid3">${stepper('targetTemperature', tdeg(draft.targetTemperature), 'Temperature', tunit(), true)}${stepper('volume', draft.volume, 'Volume', 'ml', true)}${stepper('flow', fx(draft.flow), 'Flow rate', 'ml/s', true)}</div>
-      <div class="grid4">${presets.map(([n, t, v]) => `<button class="preset ${draft.targetTemperature === t && draft.volume === v ? 'on' : ''}" data-preset="${t},${v}">${n}<small>${tdeg(t)} · ${v} ml</small></button>`).join('')}</div>`
-      + foot(`Pours in ≈${Math.max(1, Math.round(draft.volume / draft.flow))} s${state.tank.ml != null ? ` · tank ${state.tank.ml} → ${Math.max(0, state.tank.ml - draft.volume)} ml` : ''}`);
+      + `<div class="grid4" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:10px 0">${[['By volume', false], ['By time', true]].map(([l, v]) => `<button class="pill ${!!draft.byTime === v ? 'on' : ''}" data-watermode="${v ? 'time' : 'volume'}">${l}</button>`).join('')}</div>`
+      + `<div class="grid3">${stepper('targetTemperature', tdeg(draft.targetTemperature), 'Temperature', tunit(), true)}${third}${stepper('flow', fx(draft.flow), 'Flow rate', 'ml/s', true)}</div>
+      <div class="grid4">${presets.map(([n, t, v]) => `<button class="preset ${draft.targetTemperature === t && (draft.byTime ? draft.duration : draft.volume) === v ? 'on' : ''}" data-preset="${t},${v}">${n}<small>${tdeg(t)} · ${v} ${draft.byTime ? 's' : 'ml'}</small></button>`).join('')}</div>`
+      + foot(`${info}${state.tank.ml != null ? ` · tank ${state.tank.ml} → ${Math.max(0, state.tank.ml - ml)} ml` : ''}`);
   }
 
   if (kind === 'steam') {
@@ -950,7 +958,8 @@ function bindSheet(el) {
   const heater = el.querySelector('[data-steamheater]');
   if (heater) heater.addEventListener('click', async () => { await actions.setSteamHeater(!heater.classList.contains('on')); renderSheet(); });
   el.querySelectorAll('[data-set]').forEach((b) => b.addEventListener('click', () => { draft[b.dataset.set] = +b.dataset.v; renderSheet(); }));
-  el.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => { const [t, v] = b.dataset.preset.split(',').map(Number); draft.targetTemperature = t; draft.volume = v; renderSheet(); }));
+  el.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => { const [t, v] = b.dataset.preset.split(',').map(Number); draft.targetTemperature = t; draft[draft.byTime ? 'duration' : 'volume'] = v; renderSheet(); }));
+  el.querySelectorAll('[data-watermode]').forEach((b) => b.addEventListener('click', () => { draft.byTime = b.dataset.watermode === 'time'; renderSheet(); }));
   el.querySelectorAll('[data-milk]').forEach((b) => b.addEventListener('click', () => { const [ml, t] = b.dataset.milk.split(',').map(Number); draft.ml = ml; draft.targetC = t; renderSheet(); }));
   const fit = el.querySelector('[data-fit]');
   if (fit) fit.addEventListener('click', () => { draft.duration = +fit.dataset.fit; renderSheet(); });
@@ -1198,7 +1207,7 @@ function bindSheet(el) {
   const save = el.querySelector('[data-save]');
   if (save) save.addEventListener('click', async () => {
     if (kind === 'flush') await actions.saveFlush({ targetTemperature: draft.targetTemperature, flow: draft.flow, duration: draft.duration });
-    if (kind === 'water') await actions.saveHotWater({ targetTemperature: draft.targetTemperature, volume: draft.volume, flow: draft.flow });
+    if (kind === 'water') await actions.saveHotWater({ targetTemperature: draft.targetTemperature, volume: draft.volume, flow: draft.flow, byTime: draft.byTime, duration: draft.duration });
     if (kind === 'steam') {
       savePrefs({ milk: { ml: draft.ml, startC: draft.startC, targetC: draft.targetC } });
       await actions.saveSteam({ targetTemperature: draft.targetTemperature, duration: draft.duration, flow: draft.flow });
