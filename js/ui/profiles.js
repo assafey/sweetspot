@@ -90,7 +90,7 @@ export function renderProfiles(el) {
         ${list.map((r) => { const m = parsed(r).model; return `
           <button class="pitem ${r.id === P.sel ? 'on' : ''}" data-id="${esc(r.id)}">
             <span style="flex:1;min-width:0"><span class="t">${esc(r.profile.title)}</span><span class="d">${m ? esc(phaseLine(m)) : `${(r.profile.steps || []).length} steps`}</span></span>
-            <span class="tag">${kindOf(r) === 'quick' ? 'Quick' : 'Steps'}</span><span class="tag ${own(r) ? 'yours' : ''}">${hiddenTab ? 'Hidden' : own(r) ? 'Yours' : 'Built-in'}</span>${isQuick(r) ? '<span class="qstar" title="Favorite">★</span>' : ''}
+            <span class="tag ${kindOf(r) === 'quick' ? 'kquick' : 'ksteps'}">${kindOf(r) === 'quick' ? 'Quick' : 'Steps'}</span><span class="tag ${own(r) ? 'yours' : ''}">${hiddenTab ? 'Hidden' : own(r) ? 'Yours' : 'Built-in'}</span>${isQuick(r) ? '<span class="qstar" title="Favorite">★</span>' : ''}
           </button>`; }).join('')}
         ${!list.length ? '<div class="empty">No profile matches.</div>' : ''}
       </div>

@@ -123,6 +123,8 @@ def test_edit_a_built_in_quick_profile_save_my_copy_then_save_in_place(app):
     app.mod('ui/profiles.js', OPEN); app.wait(400)
     assert 'Quick' in app.js("[...document.querySelectorAll('.pitem')].find((b) => b.textContent.includes('Gentle')).textContent")
     assert 'Steps' in app.js("[...document.querySelectorAll('.pitem')].find((b) => b.textContent.includes('TurboBloom')).textContent")
+    assert app.js("[...document.querySelectorAll('.pitem')].find((b) => b.textContent.includes('Gentle')).querySelector('.tag').className") == 'tag kquick'
+    assert app.js("[...document.querySelectorAll('.pitem')].find((b) => b.textContent.includes('TurboBloom')).querySelector('.tag').className") == 'tag ksteps'
     row(app, 'Gentle').dblclick(); app.wait(500)
     assert app.view() == 'quick'
     assert app.js("document.querySelector('[data-qe=save]').textContent") == 'Save as my copy'
