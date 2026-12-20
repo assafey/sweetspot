@@ -1,6 +1,6 @@
 // Profiles screen: the list on the left (search, filters), a preview of the
 // tapped profile on the right. Double-tap opens it in the editor; hold opens
-// a menu (edit, duplicate, quick profiles, delete); + New profile starts blank.
+// a menu (edit, duplicate, favorites, delete); + New profile starts blank.
 
 import { state, emit, set } from '../store.js';
 import { api } from '../api.js';
@@ -61,7 +61,7 @@ function previewHtml(r) {
   return `
     <div class="row" style="align-items:flex-start">
       <div style="min-width:0"><div style="font-size:24px;font-weight:700">${esc(p.title)}</div>
-        <div class="faint" style="font-size:13px;margin-top:2px">${own(r) ? 'Yours' : 'Built-in'}${tw ? ` · stops at ${fx(tw)} g` : ''} · ${(p.steps || []).length} steps${isQuick(r) ? ' · quick profile' : ''}</div></div>
+        <div class="faint" style="font-size:13px;margin-top:2px">${own(r) ? 'Yours' : 'Built-in'}${tw ? ` · stops at ${fx(tw)} g` : ''} · ${(p.steps || []).length} steps${isQuick(r) ? ' · favorite' : ''}</div></div>
       <button class="btn primary" data-p="edit">Edit</button>
     </div>
     <div class="card" style="padding:12px 14px 6px"><div class="row" style="justify-content:flex-end;margin-bottom:4px">${LEGEND}</div><div data-p="chart"></div></div>
@@ -85,12 +85,12 @@ export function renderProfiles(el) {
     <section class="plist">
       <div class="ptop">${backButton('data-p="close"')}<h1>Profiles</h1><button class="btn primary" data-p="new" style="margin-left:auto">+ New profile</button></div>
       <input class="input" data-p="q" placeholder="Search profiles" value="${esc(P.q)}" style="height:44px">
-      <span class="seg">${[['all', 'All'], ['yours', 'Yours'], ['builtin', 'Built-in'], ['quick', `Quick (${state.quickProfiles.length})`], ...(state.hiddenProfiles.length ? [['hidden', `Hidden (${state.hiddenProfiles.length})`]] : [])].map(([k, t]) => `<button class="${P.filter === k ? 'on' : ''}" data-f="${k}">${t}</button>`).join('')}</span>
+      <span class="seg">${[['all', 'All'], ['yours', 'Yours'], ['builtin', 'Built-in'], ['quick', `Favorites (${state.quickProfiles.length})`], ...(state.hiddenProfiles.length ? [['hidden', `Hidden (${state.hiddenProfiles.length})`]] : [])].map(([k, t]) => `<button class="${P.filter === k ? 'on' : ''}" data-f="${k}">${t}</button>`).join('')}</span>
       <div class="pitems">
         ${list.map((r) => { const m = parsed(r).model; return `
           <button class="pitem ${r.id === P.sel ? 'on' : ''}" data-id="${esc(r.id)}">
             <span style="flex:1;min-width:0"><span class="t">${esc(r.profile.title)}</span><span class="d">${m ? esc(phaseLine(m)) : `${(r.profile.steps || []).length} steps`}</span></span>
-            <span class="tag">${kindOf(r) === 'quick' ? 'Quick' : 'Steps'}</span><span class="tag ${own(r) ? 'yours' : ''}">${hiddenTab ? 'Hidden' : own(r) ? 'Yours' : 'Built-in'}</span>${isQuick(r) ? '<span class="qstar" title="Quick profile">★</span>' : ''}
+            <span class="tag">${kindOf(r) === 'quick' ? 'Quick' : 'Steps'}</span><span class="tag ${own(r) ? 'yours' : ''}">${hiddenTab ? 'Hidden' : own(r) ? 'Yours' : 'Built-in'}</span>${isQuick(r) ? '<span class="qstar" title="Favorite">★</span>' : ''}
           </button>`; }).join('')}
         ${!list.length ? '<div class="empty">No profile matches.</div>' : ''}
       </div>
@@ -105,7 +105,7 @@ export function renderProfiles(el) {
       ${!hiddenTab && own(menuR) ? (P.confirmDel === menuR.id ? '<button class="danger" data-m="delyes">Confirm</button>' : '<button class="danger" data-m="del">Delete</button>') : ''}
     </div>` : ''}
     ${quickR ? `<div class="pscrim" data-p="scrim"></div><div class="pquick card">
-      <div style="font-size:20px;font-weight:700">Quick profiles are full</div>
+      <div style="font-size:20px;font-weight:700">Favorites are full</div>
       <div class="faint" style="font-size:13px">Choose which slot <b style="color:var(--text)">${esc(quickR.profile.title)}</b> replaces. The one replaced stays in your list.</div>
       <div class="qgrid">${state.quickProfiles.map((id, i) => { const r = state.profiles.find((x) => x.id === id); return `<button data-slot="${i}"><span>${esc(r ? r.profile.title : '–')}</span><span class="faint">${i + 1}</span></button>`; }).join('')}</div>
       <div style="display:flex;justify-content:flex-end"><button class="btn" data-p="qcancel">Cancel</button></div>
@@ -175,10 +175,10 @@ function bind(el) {
     } catch (e) { toast('Could not show: ' + e.message); }
   });
   m('quick', () => {
-    if (state.quickProfiles.length < 6) { actions.setQuickSlot(state.quickProfiles.length, mr.id); P.menu = null; toast('Pinned to quick profiles'); emit(); }
+    if (state.quickProfiles.length < 6) { actions.setQuickSlot(state.quickProfiles.length, mr.id); P.menu = null; toast('Pinned to favorites'); emit(); }
     else { P.quick = mr.id; P.menu = null; emit(); }
   });
-  m('unquick', () => { actions.setQuickSlot(state.quickProfiles.indexOf(mr.id), null); P.menu = null; toast('Unpinned from quick profiles'); emit(); });
+  m('unquick', () => { actions.setQuickSlot(state.quickProfiles.indexOf(mr.id), null); P.menu = null; toast('Unpinned from favorites'); emit(); });
   m('del', () => { P.confirmDel = mr.id; emit(); });
   m('delno', () => { P.confirmDel = null; emit(); });
   m('delyes', async () => {

@@ -169,7 +169,7 @@ Gestures (`js/util.js`):
 
 Where data lives:
 - **On the machine (Decaid)**: coffees, batches, profiles, shots (and their `annotations`), workflow, machine settings.
-- **Decaid's skin store**: `/api/v1/store/sweetspot/<key>` with keys `goals`, `quickProfiles`, `nextGrind`, `maintenance`, `maxTime`.
+- **Decaid's skin store**: `/api/v1/store/sweetspot/<key>` with keys `goals`, `quickProfiles` (the favorites: the six slots on Brew setup; the name stayed so saved data keeps working), `nextGrind`, `maintenance`, `maxTime`.
 - **The tablet's `localStorage`**: `prefs` (store.js), `sweetspot.geminiKey`, `sweetspot.coffeeSort`.
 
 ## Decaid: things learned the hard way

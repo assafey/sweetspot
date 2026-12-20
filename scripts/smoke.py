@@ -103,8 +103,9 @@ async def run(args):
             await pg.click('[data-qe=close]'); await pg.wait_for_timeout(200)
             if await view() == 'quick': await pg.click('[data-qe=close]')  # second tap leaves unsaved
             await pg.locator('.pitem:has-text("TurboBloom")').dblclick(); await wait_view('editor', 10)
-            for i in range(7):
+            for i in range(6):
                 await pg.click(f'[data-sec="{i}"]'); await pg.wait_for_timeout(250); await snap(f'steps-{i + 1}')
+            await pg.click('[data-e=stop]'); await pg.wait_for_timeout(250); await snap('steps-stop')
             await pg.click('[data-e=close]'); await pg.wait_for_timeout(300)
 
         if 'settings' in only:

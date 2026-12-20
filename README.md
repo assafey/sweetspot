@@ -22,7 +22,7 @@ Real screenshots of the app on the demo machine, at the tablet's 1280×800.
 ## What it does
 
 - **Coffee**: a grid of your coffees (search; sort by recent, A–Z or freshest), with days off roast. Picking a coffee loads its last recipe: profile, grind, dose and yield. A new coffee starts empty.
-- **Brew setup**: grind, dose and yield on big drum pickers, quick profiles, shot goals taken from the profile, and a readiness check (group temperature, water, scale).
+- **Brew setup**: grind, dose and yield on big drum pickers, favorite profiles, shot goals taken from the profile, and a readiness check (group temperature, water, scale).
 - **Brew**: live pressure, water flow, flow into the cup and temperature, with the previous shot underneath. Shots start from the group head.
 - **Taste**: the shot against its goals, a rating suggested from the goals, balance, body, notes, and a dial-in hint ("grind finer → 1.2", with a button to use it). You can save with a rating or save without one, or skip this screen in Settings.
 - **Profiles**: a searchable list with a preview. Hold a profile to hide it (it stays on the machine and in your history); the Hidden tab brings it back. You can make a profile step by step (Fill → Pause → Pour → Finish), with an "In plain words" description, or import one from a 4-letter share code.

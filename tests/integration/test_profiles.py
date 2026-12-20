@@ -234,7 +234,8 @@ def test_raw_step_editor_for_a_profile_that_does_not_fit(app):
     assert app.state("!!document.querySelector('[data-tg=ex-pressure].on')") is False
     assert app.state("!!document.querySelector('[data-tg=ex-flow].on')") is True
     # stop at: weight and total time
-    app.click('[data-sec="6"]', 200)
+    app.click('[data-e=stop]', 200)   # one setting for the whole profile
+    assert app.state("document.querySelectorAll('.esec').length") == 0
     app.click('[data-tg=maxOn]', 200)
     assert app.state("!!document.querySelector('[data-st=maxSecs]')") is True
     app.click('[data-e=saveas]', 1000)
@@ -252,7 +253,8 @@ def _editor(app):
 def test_step_editor_walks_every_setting_of_a_step(app):
     _editor(app)
     assert app.view() == 'editor'
-    assert app.state("document.querySelectorAll('.esec').length") == 7
+    assert app.state("document.querySelectorAll('.esec').length") == 6, 'Stop at is not a setting of a step'
+    assert 'Stop the shot at' in app.js("document.querySelector('.estop').textContent")
     app.click('[data-sec="0"]', 100)
     app.click('[data-seg=pump][data-v=pressure]', 200)
     assert 'bar' in app.state("document.querySelectorAll('.esec')[1].textContent")
@@ -269,7 +271,8 @@ def test_step_editor_walks_every_setting_of_a_step(app):
     assert 'water' in app.state("document.querySelectorAll('.esec')[4].textContent")
     app.click('[data-e=next]', 200)   # move on
     app.click('[data-tg=volume]', 200)
-    app.click('[data-e=next]', 200)   # stop at
+    assert app.state("document.querySelector('[data-e=next]')") is None, 'Move on is the last setting of a step'
+    app.click('[data-e=stop]', 200)   # stop at: one setting for the whole profile
     app.click('[data-chip=target_weight]', 200)
     assert app.state("document.querySelector('[data-e=next]')") is None
     app.snap('step-editor-stop')

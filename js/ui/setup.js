@@ -151,7 +151,7 @@ export function renderSetup(el) {
 
       <div class="card quick">
         <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:10px">
-          <div class="row"><span class="label">Quick profiles · ${quick.length} of 6 · double-tap a slot to change it</span>
+          <div class="row"><span class="label">Favorite profiles · ${quick.length} of 6 · double-tap a slot to change it</span>
             <button class="pill" data-act="all-profiles">All profiles</button></div>
           <div class="quick-grid">
             ${quick.map((p, i) => `<button class="qslot ${p.id === state.selectedProfileId ? 'on' : ''}" data-slot="${i}" data-pid="${esc(p.id)}"><span>${esc(p.profile.title)}</span><span class="k">${i + 1}</span></button>`).join('')}

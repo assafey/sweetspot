@@ -681,7 +681,7 @@ const actions2 = {
     if (profileId) q[index] = profileId; else q.splice(index, 1);
     state.quickProfiles = q.filter(Boolean).slice(0, 6);
     emit();
-    try { await api.storeSet('quickProfiles', state.quickProfiles); } catch (e) { toast('Could not save quick profiles'); }
+    try { await api.storeSet('quickProfiles', state.quickProfiles); } catch (e) { toast('Could not save favorites'); }
   },
 
   // settings sheets
