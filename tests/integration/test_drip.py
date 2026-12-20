@@ -10,10 +10,11 @@ def open_calibration(app):
     app.page.wait_for_selector('[data-dripmode]')
 
 
-def test_manual_by_default_and_plus_minus(app):
+def test_automatic_by_default_and_manual_has_plus_minus(app):
     app.open()
     open_calibration(app)
-    assert app.page.locator('[data-dripmode=manual].on').count() == 1
+    assert app.page.locator('[data-dripmode=auto].on').count() == 1
+    app.click('[data-dripmode=manual]')
     assert app.page.locator('[data-sw]').count() == 2
     app.click('[data-sw="0.1"]')
     app.until("true", 1)
@@ -24,7 +25,6 @@ def test_manual_by_default_and_plus_minus(app):
 def test_automatic_hides_steppers_and_adjusts_after_a_shot(app):
     app.open()
     open_calibration(app)
-    app.click('[data-dripmode=auto]')
     assert app.state('prefs.dripAuto') is True
     assert app.page.locator('[data-sw]').count() == 0
     app.snap('drip-auto')
@@ -39,6 +39,7 @@ def test_automatic_hides_steppers_and_adjusts_after_a_shot(app):
 
 def test_manual_leaves_the_value_alone(app):
     app.open()
+    app.js("import('/js/store.js').then(({ savePrefs }) => savePrefs({ dripAuto: false }))")
     before = mult(app)
     app.shot_to_taste()
     assert mult(app) == before
