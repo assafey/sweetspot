@@ -43,10 +43,17 @@ export function battHtml(p, charging) {
 export async function refreshBattery() {
   const el = document.querySelector('#topbar [data-batt]');
   if (!el) return;
-  let cs = null;
-  try { cs = (await api.getSettings()).chargingState; } catch { /* not connected yet: try again soon */ }
-  const p = cs && cs.batteryPercent != null ? Math.round(+cs.batteryPercent) : null;
-  if (p == null || Number.isNaN(p)) { if (!el.hidden) el.hidden = true; if (!cs && !el._retry) el._retry = setTimeout(() => { el._retry = 0; refreshBattery(); }, 3000); return; }
+  let cs = null, answered = false;
+  try { cs = (await api.getSettings()).chargingState; answered = true; } catch { /* not connected yet: try again soon */ }
+  let p = cs && cs.batteryPercent != null ? Math.round(+cs.batteryPercent) : null;
+  if (answered && (p == null || Number.isNaN(p))) {
+    // Decaid answered but gave no reading: ask the browser (Android Chrome / WebView) instead
+    try {
+      const b = navigator.getBattery && await navigator.getBattery();
+      if (b && b.level != null) { p = Math.round(b.level * 100); cs = { usbChargerOn: !!b.charging }; }
+    } catch { /* no battery API */ }
+  }
+  if (p == null || Number.isNaN(p)) { if (!el.hidden) el.hidden = true; if (!answered && !el._retry) el._retry = setTimeout(() => { el._retry = 0; refreshBattery(); }, 3000); return; }
   const html = battHtml(p, !!cs.usbChargerOn), cls = 'batt mono ' + battClass(p);
   if (el._html !== html) { el._html = html; el.innerHTML = html; }
   if (el.className !== cls) el.className = cls;

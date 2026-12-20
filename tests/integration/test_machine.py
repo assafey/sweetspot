@@ -188,3 +188,11 @@ def test_steam_is_stopped_by_the_app_at_the_set_time(app):
             break
         app.wait(100)
     assert app.js("window.__asked.filter((s) => s === 'idle').length") == 1
+
+
+def test_tablet_battery_falls_back_to_the_browser(app):
+    app.open()
+    app.js("import('/js/api.js').then((a) => { a.api.getSettings = () => Promise.resolve({}); navigator.getBattery = () => Promise.resolve({ level: 0.07, charging: true }); })")
+    app.js("import('/js/ui/header.js').then((h) => h.refreshBattery())")
+    app.page.wait_for_function("document.querySelector('#topbar [data-batt]').textContent.includes('7%') && !document.querySelector('#topbar [data-batt]').hidden")
+    assert app.js("document.querySelector('#topbar [data-batt]').classList.contains('low')")
