@@ -179,3 +179,24 @@ def test_tablet_battery_falls_back_to_decaid(app):
     app.js("import('/js/ui/header.js').then((h) => h.refreshBattery())")
     app.page.wait_for_function("document.querySelector('#topbar [data-batt]').textContent === '7%'")
     assert app.js("document.querySelector('#topbar [data-batt]').classList.contains('low')")
+
+
+def test_hot_water_by_time_saves_seconds_and_keeps_volume_as_backstop(app):
+    app.open()
+    app.double('[data-id=water]', 500)
+    assert app.sheet_open()
+    app.click('#sheet [data-watermode=time]', 150)
+    assert 'Time' in app.page.locator('#sheet .grid3 .label').nth(1).inner_text()
+    app.click('#sheet [data-preset="85,12"]', 150)
+    assert 'in 12 s' in app.js("document.getElementById('sheet').textContent")
+    app.page.locator('#sheet .btn.primary').last.click()
+    app.until("state.workflow.hotWaterData.duration === 12", 5)
+    assert app.state('state.workflow.hotWaterData.volume') == 500
+    assert app.state("import('/js/store.js').then((s) => s.prefs.waterMode)") == 'time'
+    # reopening shows time mode; switching back restores the saved volume and a time backstop longer than the pour
+    app.double('[data-id=water]', 500)
+    assert 'on' in app.js("document.querySelector('#sheet [data-watermode=time]').className")
+    app.click('#sheet [data-watermode=volume]', 150)
+    app.page.locator('#sheet .btn.primary').last.click()
+    app.until("state.workflow.hotWaterData.volume < 500", 5)
+    assert app.state('state.workflow.hotWaterData.duration') > 10 / 4  # longer than the pour itself

@@ -688,8 +688,12 @@ const actions2 = {
   async saveFlush({ targetTemperature, flow, duration }) {
     await saveWorkflow({ rinseData: { ...((state.workflow || {}).rinseData || {}), targetTemperature, flow, duration } }, 'Flush settings saved');
   },
-  async saveHotWater({ targetTemperature, volume, flow }) {
-    await saveWorkflow({ hotWaterData: { ...((state.workflow || {}).hotWaterData || {}), targetTemperature, volume, flow } }, 'Hot water settings saved');
+  // The machine stops hot water at the volume or the time, whichever comes first, so the one
+  // we don't use is set to a backstop that never gets there first (the time is one byte: max 255).
+  async saveHotWater({ targetTemperature, volume, flow, byTime = false, duration = 20 }) {
+    savePrefs({ waterMode: byTime ? 'time' : 'volume', waterVolume: volume });
+    const send = byTime ? { volume: 500, duration } : { volume, duration: Math.min(255, Math.ceil(volume / flow * 1.5) + 5) };
+    await saveWorkflow({ hotWaterData: { ...((state.workflow || {}).hotWaterData || {}), targetTemperature, flow, ...send } }, 'Hot water settings saved');
   },
   // the steam heater is on when its set point is above 0 (Decaid writes 0 °C to the machine to switch it off)
   async setSteamHeater(on) {
