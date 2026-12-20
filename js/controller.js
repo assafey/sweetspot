@@ -11,6 +11,7 @@ import { startScaleWatch } from './scales.js';
 import { onSteamSnapshot } from './ui/steamlive.js';
 import { loadMaint, countShot, countWater, markDone } from './maint.js';
 import { loadMaxTimes, maxTimeFor } from './maxtime.js';
+import { dripCorrection } from './drip.js';
 import { cleanTags, newTagId } from './tags.js';
 
 const KIND_TO_STATE = { flush: 'flush', water: 'hotWater', steam: 'steam' };
@@ -308,10 +309,12 @@ function finishShot() {
   state.shot = null;
   if (!shot || shot.samples.length < 10) return;
   const ctx = (state.workflow && state.workflow.context) || {};
+  const stoppedForTime = !!shot.stoppedForTime, baseWeight = shot.baseWeight || 0;
   const finished = { id: null, samples: shot.samples, metrics: metrics(shot.samples, ctx), context: { ...ctx }, profile: state.workflow && state.workflow.profile && state.workflow.profile.title, profileData: state.workflow && state.workflow.profile };
   const prev = state.previousShot;
   state.lastShot = { ...finished, previous: prev };
   countShot();
+  if (prefs.dripAuto) autoDrip(finished, stoppedForTime, baseWeight);
   // the suggested grind has been used now
   if (state.selectedBeanId && state.nextGrind[state.selectedBeanId] != null) {
     const ng = { ...state.nextGrind }; delete ng[state.selectedBeanId]; state.nextGrind = ng;
@@ -333,6 +336,28 @@ function finishShot() {
       emit();
     } catch { /* keep going without an id */ }
   }, 1500);
+}
+
+// Settings → Machine → Calibration → Stop early for drips → Automatic:
+// after a weight-stopped shot, move Decaid's multiplier toward zero overshoot.
+async function autoDrip(shot, stoppedForTime, baseWeight) {
+  try {
+    // The drips keep falling after the machine leaves the shot, so watch the scale
+    // for a few more seconds (the cup may be lifted off sooner).
+    let yieldG = shot.metrics && shot.metrics.yield;
+    for (let i = 0; i < 16 && yieldG != null && state.scale.connected; i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      const w = state.scale.weight - baseWeight;
+      if (w < yieldG - 1) break; // cup lifted
+      yieldG = Math.max(yieldG, w);
+    }
+    const cfg = await api.getSettings();
+    const r = dripCorrection({ samples: shot.samples, yieldG, target: shot.context.targetYield, current: cfg.weightFlowMultiplier, stoppedForTime });
+    if (!r) return;
+    if (r.next !== cfg.weightFlowMultiplier) await api.setSettings({ weightFlowMultiplier: r.next });
+    savePrefs({ dripLast: { over: +r.over.toFixed(1), mult: r.next } });
+    if (r.next !== cfg.weightFlowMultiplier) toast(`Drip stop adjusted to ${r.next.toFixed(1)} s`);
+  } catch { /* leave the setting as it is */ }
 }
 
 // Visualizer (Decaid's visualizer.reaplugin): is it on and signed in, and

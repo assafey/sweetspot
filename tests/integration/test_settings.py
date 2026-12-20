@@ -98,6 +98,7 @@ def test_battery_and_calibration(app):
     app.page.locator('[data-charge]').last.click(); app.wait(600)
     app.page.locator('.toggle[data-charge]').first.click(); app.wait(600)
     settings(app, 'machine', 'CALIBRATION')
+    app.page.locator("[data-dripmode=manual]").click(); app.wait(150)
     app.page.locator('[data-sw="0.1"]').click(); app.wait(500)
     app.page.locator('[data-fc="0.01"]').click(); app.wait(500)
     app.page.locator('[data-pref=tankOffsetMm][data-dir="1"]').click(); app.wait(300)
