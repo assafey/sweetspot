@@ -537,3 +537,5 @@ button.npcard:active { border-color: var(--cream); }
 .esecs .efield { flex-shrink: 0; margin-bottom: 4px; }
 .esecs { gap: 5px; }
 .esec { min-height: 46px; }
+.estepitem.estop { margin-top: 6px; }
+.estepitem.estop .n { background: var(--cream); color: var(--ink); }

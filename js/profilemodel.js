@@ -307,12 +307,10 @@ export function timeline(steps, phases = []) {
     const k = s.pump === 'pressure' ? 'pressure' : 'flow';
     const v = val(s);
     const seg = { phase: phases[i] || '', kind: k === 'flow' && v === 0 ? 'off' : k, v0: s.transition === 'smooth' ? prev[k] : v, v1: v, secs: d, temp: n(s.temperature, 92) };
-    if (seg.kind === 'off') { seg.decay0 = prev.pressure || 4; seg.decay1 = ex ? ex.value : 2; }
     const lim = limitOf(s);
     if (lim) seg.cap = [k === 'pressure' ? 'flow' : 'pressure', lim];
     out.push(seg);
     prev = { ...prev, [k]: v };
-    if (seg.kind === 'off') prev.pressure = seg.decay1;
     // what the uncontrolled value is when the step ends, if the exit tells us
     if (ex && ex.type === 'pressure' && k !== 'pressure') prev.pressure = ex.value;
     if (ex && ex.type === 'flow' && k !== 'flow') prev.flow = ex.value;

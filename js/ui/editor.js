@@ -9,8 +9,8 @@ import { maxTimeFor, setMaxTime } from '../maxtime.js';
 import { withEditor } from '../quickmodel.js';
 import { selectAfterSave } from './profiles.js';
 
-const SECS = ['type', 'target', 'limit', 'change', 'temp', 'move', 'stop'];
-const E = { rec: null, p: null, sel: 0, sec: 0, dirty: false, saving: false, prevView: 'setup', confirmDel: false, menu: null, spot: null, confirmStep: false, maxOn: false, maxSecs: 45 };
+const SECS = ['type', 'target', 'limit', 'change', 'temp', 'move'];
+const E = { rec: null, p: null, sel: 0, sec: 0, stop: false, dirty: false, saving: false, prevView: 'setup', confirmDel: false, menu: null, spot: null, confirmStep: false, maxOn: false, maxSecs: 45 };
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const NEW_STEP = () => ({ name: 'New step', pump: 'pressure', pressure: 9, flow: 2, seconds: 10, temperature: 93, sensor: 'coffee', transition: 'fast', volume: 0, weight: null, exit: null, limiter: null });
@@ -21,6 +21,7 @@ export function openEditor(profileId, sec = 0) {
   const rec = state.profiles.find((p) => p.id === (profileId || state.selectedProfileId)) || state.profiles[0];
   load(rec);
   E.sec = Math.min(SECS.length - 1, Math.max(0, sec));
+  E.stop = sec >= SECS.length; // one past the last setting of a step: the profile's stop settings
   set({ view: 'editor' });
 }
 
@@ -36,13 +37,13 @@ function load(rec) {
   E.rec = rec || null;
   E.p = rec ? clone(rec.profile) : { title: 'New profile', author: '', notes: '', beverage_type: 'espresso', steps: [NEW_STEP()], target_weight: 36, target_volume: 0, target_volume_count_start: 0, tank_temperature: 0 };
   E.p.steps = (E.p.steps || []).map((s) => ({ ...NEW_STEP(), ...s, pump: s.pump || (s.pressure != null ? 'pressure' : 'flow') }));
-  E.sel = 0; E.dirty = false; E.confirmDel = false; E.menu = null; E.confirmStep = false;
+  E.sel = 0; E.stop = false; E.dirty = false; E.confirmDel = false; E.menu = null; E.confirmStep = false;
   const mx = maxTimeFor(E.p.title); E.maxOn = !!mx; E.maxSecs = mx || 45;
 }
 
 const own = () => E.rec && !E.rec.isDefault && !(E.rec.metadata && E.rec.metadata.builtIn);
 
-export function editorKey() { return JSON.stringify([E.rec && E.rec.id, E.p, E.sel, E.sec, E.dirty, E.saving, E.confirmDel, E.menu, E.confirmStep, E.maxOn, E.maxSecs, state.profiles.length]); }
+export function editorKey() { return JSON.stringify([E.rec && E.rec.id, E.p, E.sel, E.sec, E.stop, E.dirty, E.saving, E.confirmDel, E.menu, E.confirmStep, E.maxOn, E.maxSecs, state.profiles.length]); }
 
 // ---------- big preview: target pressure (green) / flow (blue) / temperature (red) ----------
 function preview(p, sel) {
@@ -107,11 +108,24 @@ function sectionRows(s) {
     ['Change', s.transition === 'smooth' ? 'Ramp' : 'Jump'],
     ['Temperature', `${fx(s.temperature)}° · ${s.sensor === 'water' ? 'water' : 'coffee'}`],
     ['Move on', `${moves} on`],
-    ['Stop at', stopText()],
   ];
 }
 
 const cond = (label, on, tgKey, ctrl, locked) => `<div class="econd ${on ? 'on' : ''}">${tog(tgKey, on, locked ? 'disabled' : '')}<span class="el">${label}</span>${on ? ctrl : ''}</div>`;
+
+// The stop settings are one for the whole profile, not per step.
+function stopDetail() {
+  let title = '', hint = '', body = '';
+    title = 'Stop the shot at'; hint = 'The whole shot ends at the first one reached. One setting for the whole profile.';
+    const tw = +E.p.target_weight || 0;
+    body = `<div class="estops"><div class="etile"><b>Weight in the cup</b>${stepper('target_weight', tw, 'g', 0.5)}
+        ${chips('target_weight', [2, 2.5, 3].map((r) => [Math.round(dose() * r * 10) / 10, `1:${r}`]), tw)}</div>
+      <div class="etile"><b>Total time</b><span class="erowc"><span class="faint">Use a limit</span>${tog('maxOn', E.maxOn)}</span>${E.maxOn ? stepper('maxSecs', E.maxSecs, 's', 1, 0) : ''}</div></div>
+      <div class="faint" style="font-size:12px;text-align:center">The time limit is kept by Sweetspot, so it only works while Sweetspot is running.</div>`;
+  return `<div class="edetail"><h2>${title}</h2><div class="faint" style="font-size:14px;margin-top:2px">${hint}</div>
+    <div class="ebody">${body}</div>
+    <div style="display:flex;justify-content:flex-end;min-height:48px"><span class="faint" style="font-size:13px;align-self:center">Save when you are done.</span></div></div>`;
+}
 
 function detail(s) {
   const flow = isFlow(s), sec = SECS[E.sec], next = SECS[E.sec + 1];
@@ -143,13 +157,6 @@ function detail(s) {
       ${cond('Weight in the cup', +s.weight > 0, 'weight', stepper('weight', s.weight, 'g', 0.5))}${cond('Volume pumped', +s.volume > 0, 'volume', stepper('volume', s.volume, 'ml', 5, 0))}
       ${cond('Time', true, 'time', stepper('seconds', s.seconds, 's', 1, 0), true)}</div>
       <div class="faint" style="font-size:12px;text-align:center">The machine checks one pressure or flow condition per step, so turning one on turns the other off.</div>`;
-  } else {
-    title = 'Stop the shot at'; hint = 'The whole shot ends at the first one reached. Same in every step.';
-    const tw = +E.p.target_weight || 0;
-    body = `<div class="estops"><div class="etile"><b>Weight in the cup</b>${stepper('target_weight', tw, 'g', 0.5)}
-        ${chips('target_weight', [2, 2.5, 3].map((r) => [Math.round(dose() * r * 10) / 10, `1:${r}`]), tw)}</div>
-      <div class="etile"><b>Total time</b><span class="erowc"><span class="faint">Use a limit</span>${tog('maxOn', E.maxOn)}</span>${E.maxOn ? stepper('maxSecs', E.maxSecs, 's', 1, 0) : ''}</div></div>
-      <div class="faint" style="font-size:12px;text-align:center">The time limit is kept by Sweetspot, so it only works while Sweetspot is running.</div>`;
   }
   return `<div class="edetail"><h2>${title}</h2><div class="faint" style="font-size:14px;margin-top:2px">${hint}</div>
     <div class="ebody">${body}</div>
@@ -168,12 +175,13 @@ export function renderEditor(el) {
       <label class="efield"><span class="label">Name</span><input class="input" data-e="title" value="${esc(p.title)}"></label>
       <div class="label" style="margin-top:4px">Steps</div>
       <div class="elist">
-        ${p.steps.map((x, i) => `<button class="estepitem ${i === E.sel ? 'on' : ''}" data-step="${i}">
+        ${p.steps.map((x, i) => `<button class="estepitem ${i === E.sel && !E.stop ? 'on' : ''}" data-step="${i}">
           <span class="n">${i + 1}</span>
           <span style="min-width:0;flex:1"><span class="t">${esc(x.name || 'Step ' + (i + 1))}</span>
             <span class="m"><span style="color:${x.pump === 'pressure' ? 'var(--green)' : 'var(--blue, #4c9bff)'}">${x.pump === 'pressure' ? fx(x.pressure) + ' bar' : fx(x.flow) + ' ml/s'}</span> · ${fx(x.seconds, 0)} s · ${fx(x.temperature)}°${x.exit ? ' · exit' : ''}</span></span>
         </button>`).join('')}
         <button class="eadd" data-e="add"><span class="n">+</span>Add step</button>
+        <button class="estepitem estop ${E.stop ? 'on' : ''}" data-e="stop"><span class="n">■</span><span style="min-width:0;flex:1"><span class="t">Stop the shot at</span><span class="m">${esc(stopText())} · for the whole profile</span></span></button>
       </div>
       ${menuStep ? `<div class="pscrim" data-e="scrim"></div><div class="pmenu" style="top:${E.spot.top}px;left:${E.spot.left}px">
         <button data-m="dup">Duplicate</button>
@@ -182,10 +190,10 @@ export function renderEditor(el) {
     </section>
     <section class="emain">
       <div class="card" style="padding:12px 14px 6px">${preview(p, E.sel)}</div>
-      <div class="card epanel">
+      ${E.stop ? `<div class="card epanel" style="grid-template-columns:minmax(0,1fr)">${stopDetail()}</div>` : `<div class="card epanel">
         <div class="esecs"><label class="efield"><input class="input" data-e="sname" value="${esc(s.name || '')}" placeholder="Step name (Step ${E.sel + 1})" aria-label="Step name"></label>${sectionRows(s).map(([n, v], i) => `<button class="esec ${i === E.sec ? 'on' : ''}" data-sec="${i}"><span><span class="k">${i + 1}</span><b>${n}</b></span><span class="v mono">${esc(v)}</span></button>`).join('')}</div>
         ${detail(s)}
-      </div>
+      </div>`}
       <div class="row" style="margin-top:auto">
         <span class="faint" style="font-size:12px">${E.dirty ? 'Unsaved changes' : own() ? 'Your profile · Save updates it' : E.rec ? 'Built-in profile · saving makes your own copy' : 'New profile · Save creates it'}</span>
         <span style="display:flex;gap:10px;align-items:center">
@@ -212,14 +220,15 @@ function bind(el) {
     E.leaveArmed = false; set({ view: E.prevView === 'editor' || E.prevView === 'quick' ? 'profiles' : E.prevView });
   });
   const sname = el.querySelector('[data-e="sname"]');
-  sname.addEventListener('change', () => { s.name = sname.value.trim(); change(); });
+  if (sname) sname.addEventListener('change', () => { s.name = sname.value.trim(); change(); });
   const title = el.querySelector('[data-e="title"]');
   title.addEventListener('change', () => { E.p.title = title.value.trim() || 'Untitled'; change(); });
   el.querySelectorAll('[data-step]').forEach((b) => gestures(b, {
-    tap: () => { E.sel = +b.dataset.step; menuOff(); emit(); },
-    longPress: () => { E.sel = +b.dataset.step; E.menu = E.sel; E.confirmStep = false; E.spot = menuSpot(b, el.querySelector('.esteps')); emit(); },
+    tap: () => { E.sel = +b.dataset.step; E.stop = false; menuOff(); emit(); },
+    longPress: () => { E.sel = +b.dataset.step; E.stop = false; E.menu = E.sel; E.confirmStep = false; E.spot = menuSpot(b, el.querySelector('.esteps')); emit(); },
   }));
-  on('add', () => { const n = { ...NEW_STEP(), temperature: s ? s.temperature : 93 }; E.p.steps.push(n); E.sel = E.p.steps.length - 1; E.sec = 0; change(); });
+  on('add', () => { const n = { ...NEW_STEP(), temperature: s ? s.temperature : 93 }; E.p.steps.push(n); E.sel = E.p.steps.length - 1; E.sec = 0; E.stop = false; change(); });
+  on('stop', () => { E.stop = true; menuOff(); emit(); });
   on('scrim', () => { menuOff(); emit(); });
   const m = (k, fn) => { const b = el.querySelector(`[data-m="${k}"]`); if (b) b.addEventListener('click', fn); };
   m('dup', () => { const i = E.menu, a = E.p.steps; a.splice(i + 1, 0, { ...clone(a[i]), name: a[i].name + ' copy' }); E.sel = i + 1; menuOff(); change(); });

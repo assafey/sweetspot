@@ -156,7 +156,8 @@ test('timeline shortens conditional steps and tracks the pressure a flow fill en
   assert.equal(segs.length, 5);
   assert.equal(segs[0].secs, 6);
   assert.equal(segs[1].kind, 'off');
-  assert.equal(segs[1].decay0, 4);
+  assert.equal(segs[1].v1, 0, 'a flow of 0 is drawn at 0, as set');
+  assert.equal(segs[1].v0, 0);
   assert.equal(segs[2].secs, 2.5);
   assert.equal(segs[3].v0, 2);
   assert.equal(segs[4].secs, 30);

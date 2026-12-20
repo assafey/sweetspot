@@ -542,7 +542,7 @@ function renderSheet() {
 
   if (kind === 'pickProfile') {
     const slot = opts.slot;
-    const title = slot == null ? 'All profiles' : `Quick slot ${slot + 1}`;
+    const title = slot == null ? 'All profiles' : `Favorite slot ${slot + 1}`;
     const q = draft.q.trim().toLowerCase();
     const list = state.profiles.filter((p) => !q || `${p.profile.title} ${p.profile.author || ''}`.toLowerCase().includes(q));
     html = head(title, slot == null ? 'Tap a profile to use it for this shot.' : 'Pick the profile for this slot. It is also used for this shot.')
@@ -550,7 +550,7 @@ function renderSheet() {
           ${icon.search}<input data-q placeholder="Search ${state.profiles.length} profiles" aria-label="Search profiles" value="${esc(draft.q)}" style="flex:1;border:0;background:transparent;outline:none;color:var(--text);font-size:15px;height:44px"></label>
       <div class="list">${list.map((p) => `<button data-pick="${esc(p.id)}" class="${p.id === state.selectedProfileId ? 'on' : ''}"><span>${esc(p.profile.title)}</span><span class="faint" style="font-size:12px">${esc(p.profile.author || '')}</span></button>`).join('')
         || `<div class="empty">${q ? 'No profile matches your search.' : 'No profiles found on the machine.'}</div>`}</div>
-      ${slot != null && slot < state.quickProfiles.length ? '<div class="row"><button class="btn" data-clear>Remove from quick slots</button><button class="btn" data-x>Cancel</button></div>' : ''}`;
+      ${slot != null && slot < state.quickProfiles.length ? '<div class="row"><button class="btn" data-clear>Remove from favorites</button><button class="btn" data-x>Cancel</button></div>' : ''}`;
   }
 
   if (kind === 'settings') {

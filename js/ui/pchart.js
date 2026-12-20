@@ -28,7 +28,7 @@ export function profileChart(segs, W, H, hi) {
     o.push(`<text x="${(X(a) + X(b)) / 2}" y="${H - 8}" fill="${!hi || hi === ph ? col : '#6F6862'}" font-size="12" font-weight="600" text-anchor="middle">${ph}</text>`);
   }
   // One continuous target trace: green where the pump holds a pressure, blue
-  // where it holds a flow, purple dashed where it is off (bloom). Every step
+  // where it holds a flow, purple dashed where the pump is set to 0 flow (bloom): drawn at 0, as configured. Every step
   // joins the one before it: a solid riser when the same target jumps, a thin
   // grey dashed riser where control switches between pressure and flow.
   const COL = { pressure: '#3DDC97', flow: '#4C9BFF', off: '#A78BFA' };
@@ -37,12 +37,12 @@ export function profileChart(segs, W, H, hi) {
   t = 0;
   segs.forEach((s, i) => {
     const x0 = X(t), x1 = X(t + s.secs);
-    const y0 = s.kind === 'off' ? Y(s.decay0) : Y(s.v0), y1 = s.kind === 'off' ? Y(s.decay1) : Y(s.v1);
+    const y0 = Y(s.v0), y1 = Y(s.v1);
     if (last && Math.abs(last.y - y0) > 0.5) {
       const same = last.kind === s.kind;
       lines.push(`<path d="M${x0} ${last.y}L${x0} ${y0}" stroke="${same ? COL[s.kind] : '#8A817A'}" stroke-width="${same ? 3 : 1.6}" ${same ? 'stroke-linecap="round"' : 'stroke-dasharray="3 4"'} fill="none"/>`);
     }
-    if (s.kind === 'off') lines.push(`<path d="M${x0} ${y0} Q${(x0 + x1) / 2} ${y1} ${x1} ${y1}" stroke="${COL.off}" stroke-width="2.4" stroke-dasharray="5 4" fill="none"/>`);
+    if (s.kind === 'off') lines.push(`<path d="M${x0} ${y0}L${x1} ${y1}" stroke="${COL.off}" stroke-width="2.4" stroke-dasharray="5 4" fill="none"/>`);
     else lines.push(`<path d="M${x0} ${y0}L${x1} ${y1}" stroke="${COL[s.kind]}" stroke-width="3" fill="none" stroke-linecap="round"/>`);
     if (s.cap) o.push(`<path d="M${x0} ${Y(s.cap[1])}L${x1} ${Y(s.cap[1])}" stroke="${COL[s.cap[0]]}" stroke-width="1.2" stroke-dasharray="2 4" opacity=".8"/>`);
     tp += `${i ? 'L' : 'M'}${x0} ${YT(s.temp)}L${x1} ${YT(s.temp)}`;
