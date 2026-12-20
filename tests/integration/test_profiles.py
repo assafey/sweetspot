@@ -57,20 +57,40 @@ def test_pin_when_quick_profiles_are_full_replaces_a_slot(app):
     assert app.state("state.quickProfiles.includes(state.profiles.find((r) => r.profile.title === 'TurboBloom').id)")
 
 
-def test_new_profile_from_scratch_needs_a_name(app):
+def test_new_quick_profile_needs_a_name_and_is_saved_as_a_pressure_profile(app):
+    app.open()
+    app.mod('ui/profiles.js', OPEN); app.wait(400)
+    app.click('[data-p=new]', 300)
+    assert app.js("[...document.querySelectorAll('#sheet .npcard b')].map((b) => b.textContent)") == ['Quick', 'Steps', 'From a code']
+    app.click('[data-np-quick]', 500)
+    assert app.view() == 'quick'
+    assert app.js("document.querySelector('[data-qe=save]').textContent") == 'Save'
+    app.click('[data-qe=save]', 300)
+    assert 'name' in app.toast()
+    app.page.fill('[data-qe=title]', 'Morning')
+    app.page.press('[data-qe=title]', 'Tab')
+    app.click('[data-qk=flow]', 200)
+    app.click('[data-qe=save]', 1200)
+    assert app.view() == 'profiles'
+    assert 'Morning' in titles(app)
+    assert app.state("state.profiles.find((r) => r.profile.title === 'Morning').profile.type") == 'flow'
+    assert 'Quick' in app.js("document.querySelector('.pitem.on').textContent")
+
+
+def test_new_steps_profile_is_saved_as_an_advanced_profile(app):
     app.open()
     app.mod('ui/profiles.js', OPEN); app.wait(400)
     app.click('[data-p=new]', 300)
     app.click('[data-np-scratch]', 500)
-    assert app.view() == 'pedit'
-    app.click('[data-go=Review]', 300)
-    app.click('[data-save=new]', 300)
-    assert 'name' in app.toast()
-    app.page.fill('.wtitle [data-title]', 'Morning')
-    app.page.press('.wtitle [data-title]', 'Tab')
-    app.click('[data-save=new]', 1200)
+    assert app.view() == 'editor'
+    app.page.fill('[data-e=title]', 'Steps one')
+    app.page.press('[data-e=title]', 'Tab')
+    assert app.js("document.querySelector('[data-e=saveas]').textContent") == 'Save'
+    app.click('[data-e=saveas]', 1200)
+    assert app.state("state.profiles.find((r) => r.profile.title === 'Steps one').profile.type") == 'advanced'
+    app.click('[data-e=close]', 300)
     assert app.view() == 'profiles'
-    assert 'Morning' in titles(app)
+    assert 'Steps' in app.js("[...document.querySelectorAll('.pitem')].find((b) => b.textContent.includes('Steps one')).textContent")
 
 
 def test_new_profile_from_a_code(app):
@@ -95,38 +115,90 @@ def test_new_profile_from_a_code(app):
     app.wait_text('Code expired')
 
 
-def test_edit_a_built_in_and_save_my_copy_with_a_time_limit(app):
+def test_edit_a_built_in_quick_profile_save_my_copy_then_save_in_place(app):
     app.open()
     app.mod('ui/profiles.js', OPEN); app.wait(400)
-    row(app, 'TurboBloom').dblclick(); app.wait(500)
-    assert app.view() == 'pedit'
-    app.click('[data-go=Pour]', 300)
-    app.click('[data-v="pour.shape"][data-val=flat]', 300)
-    app.click('[data-go=Finish]', 300)
-    app.click('[data-t="finish.maxOn"]', 300)
-    app.click('[data-go=Review]', 300)
-    app.page.fill('.wizard [data-notes]', 'testing')
-    app.page.press('.wizard [data-notes]', 'Tab')
-    app.click('[data-save=new]', 1200)
-    assert 'TurboBloom (mine)' in titles(app)
-    assert 'Never longer than' in app.js("document.querySelector('.ppreview').textContent")
-    # edit my copy and save in place, renamed
-    row(app, 'TurboBloom (mine)').dblclick(); app.wait(500)
-    app.page.fill('.wtitle [data-title]', 'Turbo flat')
-    app.page.press('.wtitle [data-title]', 'Tab')
-    app.click('[data-go=Review]', 300)
-    app.click('[data-save=update]', 1200)
-    assert 'Turbo flat' in titles(app)
+    assert 'Quick' in app.js("[...document.querySelectorAll('.pitem')].find((b) => b.textContent.includes('Gentle')).textContent")
+    assert 'Steps' in app.js("[...document.querySelectorAll('.pitem')].find((b) => b.textContent.includes('TurboBloom')).textContent")
+    row(app, 'Gentle').dblclick(); app.wait(500)
+    assert app.view() == 'quick'
+    assert app.js("document.querySelector('[data-qe=save]').textContent") == 'Save as my copy'
+    app.page.fill('[data-q="hold.level"]', '7'); app.wait(200)
+    assert app.js("document.querySelector('[data-qv=\"hold.level\"]').textContent") == '7.0 bar'
+    app.click('[data-qe=save]', 1200)
+    assert 'Gentle and sweet (mine)' in titles(app)
+    n = len(titles(app))
+    saved = app.state("state.profiles.find((r) => r.profile.title === 'Gentle and sweet (mine)').profile")
+    assert saved['type'] == 'pressure' and [s['name'] for s in saved['steps']] == ['preinfusion', 'forced rise', 'rise and hold', 'decline']
+    assert saved['steps'][2]['pressure'] == 7
+    # my copy: Save updates it in place, renamed
+    row(app, 'Gentle and sweet (mine)').dblclick(); app.wait(500)
+    assert app.js("document.querySelector('[data-qe=save]').textContent") == 'Save'
+    app.page.fill('[data-qe=title]', 'Gentle flat')
+    app.page.press('[data-qe=title]', 'Tab')
+    app.click('[data-qe=save]', 1200)
+    assert 'Gentle flat' in titles(app) and 'Gentle and sweet (mine)' not in titles(app)
+    assert len(titles(app)) == n
+
+
+def test_quick_editor_sliders_temperatures_and_pressure_or_flow(app):
+    app.open()
+    app.mod('ui/profiles.js', OPEN); app.wait(400)
+    row(app, 'Gentle').dblclick(); app.wait(500)
+    labels = lambda: app.js("[...document.querySelectorAll('.qphase .qlabel span:first-child')].map((e) => e.textContent)")
+    assert 'Limit flow' in labels() and 'Pressure' in labels()
+    app.click('[data-qk=flow]', 300)
+    assert 'Limit pressure' in labels() and 'Limit flow' not in labels()
+    assert 'flow (ml/s)' in app.js("document.querySelector('[data-qchart]').textContent")
+    app.click('[data-qk=pressure]', 300)
+    # one temperature for the whole phase; the thermometer moves all three together
+    app.click('[data-qt="1"][data-d="0.5"]', 200)
+    assert app.js("[...document.querySelectorAll('[data-qtv]')].map((e) => e.textContent)") == ['88.0°', '88.5°', '88.0°']
+    app.click('[data-qall="1"]', 300)
+    assert app.js("[...document.querySelectorAll('[data-qtv]')].map((e) => e.textContent)") == ['89.0°', '89.5°', '89.0°']
+    assert 'All phases' in app.toast()
+    app.page.fill('[data-q="hold.limit"]', '0'); app.wait(200)
+    assert app.js("document.querySelector('[data-qv=\"hold.limit\"]').textContent") == 'off'
+    app.snap('quick-editor')
+
+
+def test_dragging_a_quick_slider_survives_the_machine_updating_the_page(app):
+    app.open()
+    app.mod('ui/profiles.js', OPEN); app.wait(400)
+    row(app, 'Gentle').dblclick(); app.wait(500)
+    s = app.page.locator('[data-q="pre.secs"]')
+    box = s.bounding_box()
+    app.js("window._slider = document.querySelector('[data-q=\"pre.secs\"]')")
+    app.page.mouse.move(box['x'] + box['width'] * 0.33, box['y'] + box['height'] / 2)
+    app.page.mouse.down()
+    app.page.mouse.move(box['x'] + box['width'] * 0.8, box['y'] + box['height'] / 2, steps=6)
+    app.js("import('/js/store.js').then((s) => s.emit())"); app.wait(400)   # something else redraws the screen mid-drag
+    assert app.js("document.querySelector('[data-q=\"pre.secs\"]') === window._slider"), 'the slider under the finger was rebuilt'
+    app.page.mouse.up(); app.wait(300)
+    assert int(app.js("document.querySelector('[data-q=\"pre.secs\"]').value")) > 30
+    assert 'Unsaved' in app.js("document.querySelector('.quick .row:last-child .faint').textContent")
+
+
+def test_hold_menu_edit_opens_the_right_editor(app):
+    app.open()
+    app.mod('ui/profiles.js', OPEN); app.wait(400)
+    app.hold(row(app, 'Gentle'))
+    app.click('[data-m=edit]', 500)
+    assert app.view() == 'quick'
+    app.click('[data-qe=close]', 400)
+    app.hold(row(app, 'TurboBloom'))
+    app.click('[data-m=edit]', 500)
+    assert app.view() == 'editor'
 
 
 def test_leaving_the_editor_with_changes_asks_twice(app):
     app.open()
     app.mod('ui/profiles.js', OPEN); app.wait(400)
     row(app, 'Gentle').dblclick(); app.wait(500)
-    app.page.locator('[data-n="fill.flow"]').last.click(); app.wait(200)
-    app.click('[data-w=back]', 200)
-    assert app.view() == 'pedit'
-    app.click('[data-w=back]', 300)
+    app.click('[data-qt="0"][data-d="0.5"]', 200)
+    app.click('[data-qe=close]', 200)
+    assert app.view() == 'quick'
+    app.click('[data-qe=close]', 300)
     assert app.view() == 'profiles'
 
 
@@ -136,9 +208,6 @@ def test_raw_step_editor_for_a_profile_that_does_not_fit(app):
     app.click('[data-f=all]', 200)
     rec = app.state("state.profiles.find((r) => /Londinium|GAS Balance/.test(r.profile.title)).profile.title")
     row(app, rec).dblclick(); app.wait(600)
-    assert app.view() in ('editor', 'pedit')
-    if app.view() == 'pedit':
-        app.click('[data-go=Review]', 300); app.click('[data-raw]', 500)
     assert app.view() == 'editor'
     n = app.state("document.querySelectorAll('.estepitem').length")
     app.click('[data-e=add]', 200)

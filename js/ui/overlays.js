@@ -8,7 +8,8 @@ import { TAG_COLORS } from '../tags.js';
 import { steamCurve } from '../steam.js';
 import { openHistory } from './history.js';
 import { openProfiles, selectAfterSave } from './profiles.js';
-import { openWizard } from './wizard.js';
+import { openQuick } from './quick.js';
+import { openNewEditor } from './editor.js';
 import { shareCodeFor, importCode, PLUGIN_SOURCE } from '../share.js';
 import { ITEMS, maint, progress, markDone, setPlan, fmtUsed } from '../maint.js';
 import { scales, refreshScales, searchScales, connectScale, disconnectScale, forgetScale } from '../scales.js';
@@ -109,7 +110,7 @@ function openSettings(opts = {}) {
 }
 function closeSettings() {
   pageEl = null;
-  set({ view: ['settings', 'profiles', 'pedit', 'editor'].includes(settingsPrev) ? 'setup' : settingsPrev });
+  set({ view: ['settings', 'profiles', 'quick', 'editor'].includes(settingsPrev) ? 'setup' : settingsPrev });
 }
 export const settingsKey = () => JSON.stringify(['settings', update.checking, update.installing, update.latest, update.error, update.lastChecked]);
 export function renderSettingsPage(el) {
@@ -502,9 +503,10 @@ function renderSheet() {
   }
 
   if (kind === 'newProfile') {
-    html = head('New profile', 'Build one step by step, or bring in a profile someone shared with you.')
+    html = head('New profile', 'Pick an editor, or bring in a profile someone shared with you.')
       + `<div class="npgrid">
-          <button class="npcard" data-np-scratch><b>From scratch</b><span class="faint">Fill, pause, pour and finish, one step at a time.</span><span class="go-arrow">›</span></button>
+          <button class="npcard" data-np-quick><b>Quick</b><span class="faint">Three simple phases: preinfuse, hold, decline. The quickest way to a good shot.</span><span class="go-arrow">›</span></button>
+          <button class="npcard" data-np-scratch><b>Steps</b><span class="faint">Full control: any number of steps, each with its own target, limit and exit.</span><span class="go-arrow">›</span></button>
           <div class="npcard"><b>From a code</b><span class="faint">The 4-letter share code from Sweetspot, DYE or Visualizer.</span>
             <div style="display:flex;gap:10px;margin-top:6px"><input class="input mono" data-np-code maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="ABCD" value="${esc(draft.code)}" style="font-size:28px;letter-spacing:.3em;text-transform:uppercase;height:58px;width:180px;text-align:center">
               <button class="btn primary" data-np-import ${draft.busy || draft.code.trim().length !== 4 ? 'disabled' : ''} style="height:58px;padding:0 24px">${draft.busy ? '<span class="spin"></span> Importing…' : 'Import'}</button></div>
@@ -1110,7 +1112,9 @@ function bindSheet(el) {
   const sr = el.querySelector('[data-share-retry]');
   if (sr) sr.addEventListener('click', () => { Object.assign(draft, { started: false, error: null, manual: false, msg: 'Getting a code…' }); renderSheet(); });
   const nps = el.querySelector('[data-np-scratch]');
-  if (nps) nps.addEventListener('click', () => { closeAll(); openWizard(null, null); });
+  if (nps) nps.addEventListener('click', () => { closeAll(); openNewEditor(); });
+  const npq = el.querySelector('[data-np-quick]');
+  if (npq) npq.addEventListener('click', () => { closeAll(); openQuick(null, 'pressure'); });
   const npv = el.querySelector('[data-np-vis]');
   if (npv) npv.addEventListener('click', () => openSheet('settings', { tab: 'app', sec: 'VISUALIZER' }));
   const npc = el.querySelector('[data-np-code]');

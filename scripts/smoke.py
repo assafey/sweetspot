@@ -19,7 +19,7 @@ A full run takes ~1.5 minutes (one simulated shot is ~30 s).
 import argparse, asyncio, os, sys
 from playwright.async_api import async_playwright
 
-STEPS = ['load', 'coffee', 'brew', 'taste', 'history', 'profiles', 'wizard', 'settings', 'keyboard']
+STEPS = ['load', 'coffee', 'brew', 'taste', 'history', 'profiles', 'editors', 'settings', 'keyboard']
 
 # Read app state straight from the modules (same objects the app uses).
 VIEW = "import('/js/store.js').then(s => s.state.view)"
@@ -87,7 +87,7 @@ async def run(args):
             await hold(pg.locator('.hitem').first); await snap('history-menu')
             await pg.click('[data-h=scrim]'); await pg.click('[data-h=close]')
 
-        if 'profiles' in only or 'wizard' in only:
+        if 'profiles' in only or 'editors' in only:
             await menu('[data-editor]'); await wait_view('profiles', 10)
             await snap('profiles')
             await hold(pg.locator('.pitem:visible').nth(2)); await snap('profiles-menu')
@@ -95,13 +95,17 @@ async def run(args):
             await pg.click('[data-p=new]'); await pg.wait_for_timeout(300); await snap('new-profile-modal')
             await pg.click('#sheet [data-x]')
 
-        if 'wizard' in only:
-            await pg.locator('.pitem:has-text("TurboBloom")').dblclick(); await wait_view('pedit', 10)
-            for ph in ['Fill', 'Pause', 'Pour', 'Finish', 'Review']:
-                await pg.click(f'[data-go={ph}]'); await pg.wait_for_timeout(250); await snap('editor-' + ph.lower())
-            await pg.click('[data-w=back]'); await pg.wait_for_timeout(200)
-            if await view() == 'pedit': await pg.click('[data-w=back]')  # second tap leaves unsaved
-            await pg.click('[data-p=close]'); await pg.wait_for_timeout(300)
+        if 'editors' in only:
+            # Quick editor (Gentle and sweet is a Pressure profile), then the Steps editor (TurboBloom), a section at a time
+            await pg.locator('.pitem:has-text("Gentle")').dblclick(); await wait_view('quick', 10)
+            await snap('quick-pressure')
+            await pg.click('[data-qk=flow]'); await pg.wait_for_timeout(250); await snap('quick-flow')
+            await pg.click('[data-qe=close]'); await pg.wait_for_timeout(200)
+            if await view() == 'quick': await pg.click('[data-qe=close]')  # second tap leaves unsaved
+            await pg.locator('.pitem:has-text("TurboBloom")').dblclick(); await wait_view('editor', 10)
+            for i in range(7):
+                await pg.click(f'[data-sec="{i}"]'); await pg.wait_for_timeout(250); await snap(f'steps-{i + 1}')
+            await pg.click('[data-e=close]'); await pg.wait_for_timeout(300)
 
         if 'settings' in only:
             await menu('[data-sheet=settings]'); await wait_view('settings', 10)

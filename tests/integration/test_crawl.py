@@ -68,17 +68,20 @@ def test_crawl_profiles(demo):
     assert demo.crawl(go, '#view', limit=60) >= 1
 
 
-# every phase of a new profile and of a busy one; only the Pour phase of the other shapes
-EDITOR = [(t, ph) for t in ('new', 'TurboBloom') for ph in ('Fill', 'Pause', 'Pour', 'Finish', 'Review')] + \
-         [(t, 'Pour') for t in ('Adaptive v3', 'Gagn', 'Cremina', 'D-Flow', 'Rao')] + [('Adaptive v3', 'Pause'), ('Cremina', 'Pause')]
+# the Quick editor on a new Pressure and a new Flow profile, and on a real one
+QUICK = [('new', "m.openQuick(null, 'pressure')"), ('flow', "m.openQuick(null, 'flow')"),
+         ('Gentle', "import('/js/store.js').then((s) => m.openQuick(s.state.profiles.find((r) => /Gentle/.test(r.profile.title))))")]
 
 
-@pytest.mark.parametrize('title,phase', EDITOR)
-def test_crawl_profile_editor(demo, title, phase):
-    open_rec = ("m.openWizard(null, null)" if title == 'new' else
-                f"(async () => {{ const s = await import('/js/store.js'); const p = await import('/js/ui/profiles.js'); p.openRecord(s.state.profiles.find((r) => r.profile.title.includes('{title}'))); }})()")
-    go = reset_to(demo, f"import('/js/ui/wizard.js').then((m) => {open_rec}).then(() => new Promise((r) => setTimeout(r, 150))).then(() => {{ const b = document.querySelector('[data-go={phase}]'); b && b.click(); }})")
-    assert demo.crawl(go, '#view', skip=('[data-raw]',)) >= 1
+@pytest.mark.parametrize('name,call', QUICK, ids=[q[0] for q in QUICK])
+def test_crawl_quick_editor(demo, name, call):
+    go = reset_to(demo, f"import('/js/ui/quick.js').then((m) => {call}).then(() => new Promise((r) => setTimeout(r, 150)))")
+    assert demo.crawl(go, '#view') >= 1
+
+
+def test_crawl_new_steps_profile(demo):
+    go = reset_to(demo, "import('/js/ui/editor.js').then((m) => m.openNewEditor())")
+    assert demo.crawl(go, '#view') >= 1
 
 
 @pytest.mark.parametrize('sec', range(7))

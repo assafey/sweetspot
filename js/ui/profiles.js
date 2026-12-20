@@ -9,7 +9,8 @@ import { esc, fx, toast, gestures, backButton, menuSpot } from '../util.js';
 import { maxTimeFor, setMaxTime } from '../maxtime.js';
 import { fromProfile, toProfile, describe, phaseLine, timeline, stepPhases } from '../profilemodel.js';
 import { profileChart, LEGEND, BANDS } from './pchart.js';
-import { openWizard } from './wizard.js';
+import { openQuick } from './quick.js';
+import { profileKind } from '../quickmodel.js';
 import { openSheet } from './overlays.js';
 import { openEditor } from './editor.js';
 
@@ -22,7 +23,7 @@ export function openProfiles() {
   if (!P.sel || !state.profiles.find((r) => r.id === P.sel)) P.sel = (state.profiles.find((r) => r.id === state.selectedProfileId) || state.profiles[0] || {}).id || null;
   set({ view: 'profiles' });
 }
-export const closeProfiles = () => set({ view: P.prevView && P.prevView !== 'profiles' && P.prevView !== 'pedit' && P.prevView !== 'editor' ? P.prevView : 'setup' });
+export const closeProfiles = () => set({ view: P.prevView && P.prevView !== 'profiles' && P.prevView !== 'quick' && P.prevView !== 'editor' ? P.prevView : 'setup' });
 
 const pool = () => [...state.profiles, ...state.hiddenProfiles];
 const own = (r) => r && !r.isDefault;
@@ -34,11 +35,17 @@ function parsed(r) {
   return cache.get(key);
 }
 
+const kinds = new Map();
+export function kindOf(r) {
+  const key = r.id + ':' + JSON.stringify(r.profile).length;
+  if (!kinds.has(key)) kinds.set(key, profileKind(r.profile));
+  return kinds.get(key);
+}
+
+// A Quick profile (Decent's simple Pressure or Flow type) opens in the Quick editor, every other profile in Steps.
 export function openRecord(r) {
   if (!r) return;
-  const { model, reason } = parsed(r);
-  if (model) openWizard(r, model);
-  else { toast(`Opening in the step editor: ${reason}`, 4000); openEditor(r.id); }
+  if (kindOf(r) === 'quick') openQuick(r); else openEditor(r.id);
 }
 
 export function profilesKey() {
@@ -91,7 +98,7 @@ export function renderProfiles(el) {
         ${list.map((r) => { const m = parsed(r).model; return `
           <button class="pitem ${r.id === P.sel ? 'on' : ''}" data-id="${esc(r.id)}">
             <span style="flex:1;min-width:0"><span class="t">${esc(r.profile.title)}</span><span class="d">${m ? esc(phaseLine(m)) : 'Raw steps'}</span></span>
-            <span class="tag ${own(r) ? 'yours' : ''}">${hiddenTab ? 'Hidden' : own(r) ? 'Yours' : 'Built-in'}</span>${isQuick(r) ? '<span class="qstar" title="Quick profile">★</span>' : ''}
+            <span class="tag">${kindOf(r) === 'quick' ? 'Quick' : 'Steps'}</span><span class="tag ${own(r) ? 'yours' : ''}">${hiddenTab ? 'Hidden' : own(r) ? 'Yours' : 'Built-in'}</span>${isQuick(r) ? '<span class="qstar" title="Quick profile">★</span>' : ''}
           </button>`; }).join('')}
         ${!list.length ? '<div class="empty">No profile matches.</div>' : ''}
       </div>
