@@ -81,6 +81,20 @@ const SEC_DESC = {
 function refreshSettings() {
   if (state.view === 'settings' && pageEl && sheet().hidden) { current = { kind: 'settings', opts: {} }; renderSheet(); }
 }
+// Settings → Machine → Calibration → Stop early for drips: by hand, or adjusted after every shot
+function dripRow(row, sw) {
+  const auto = prefs.dripAuto, last = prefs.dripLast;
+  const seg = (on, key, label) => `<button class="pill ${on ? 'on' : ''}" data-dripmode="${key}" style="height:36px;min-width:96px">${label}</button>`;
+  const desc = auto
+    ? `After every shot, the app compares the weight with the target and adjusts this by itself${last ? ` · last shot ${last.over > 0 ? '+' : ''}${fx(last.over)} g, now ${fx(sw)} s` : ` · now ${fx(sw)} s`}`
+    : `Stops this many seconds of flow before the target, so the drips land on target · now ${fx(sw)} s`;
+  const ctl = auto
+    ? `<span class="mono" style="min-width:64px;text-align:center">${fx(sw)} s</span>`
+    : `<span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-sw="-0.1" aria-label="Less">−</button><span class="mono" style="min-width:64px;text-align:center">${fx(sw)} s</span><button class="sbtn sm" data-sw="0.1" aria-label="More">+</button></span>`;
+  return row('Stop early for drips', desc, `<span style="display:flex;gap:8px;align-items:center">${seg(!auto, 'manual', 'Manual')}${seg(auto, 'auto', 'Automatic')}</span>`)
+    + `<div style="display:flex;justify-content:flex-end;padding:0 0 10px">${ctl}</div>`;
+}
+
 function openSettings(opts = {}) {
   if (state.shot) return;
   if (opts.tab) settingsTab = opts.tab;
@@ -563,7 +577,7 @@ function renderSheet() {
           + ITEMS.map(mrow).join('')
           + row('Prepare for transport', 'Pushes the water out of the machine with air (air purge), so it can be moved or shipped without water inside', '<button class="btn" data-transport>Start</button>')
           + group('CALIBRATION')
-          + (sw != null ? row('Stop early for drips', `Stops this many seconds of flow before the target, so the drips land on target · now ${fx(sw)} s`, `<span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-sw="-0.1" aria-label="Less">−</button><span class="mono" style="min-width:64px;text-align:center">${fx(sw)} s</span><button class="sbtn sm" data-sw="0.1" aria-label="More">+</button></span>`) : '')
+          + (sw != null ? dripRow(row, sw) : '')
           + (cal && cal.flowMultiplier != null ? row('Flow calibration', 'If a shot weighs more than the machine says it poured, raise this; if less, lower it. 1.00 is factory.', `<span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-fc="-0.01" aria-label="Lower">−</button><span class="mono" style="min-width:64px;text-align:center">${(+cal.flowMultiplier).toFixed(2)}</span><button class="sbtn sm" data-fc="0.01" aria-label="Higher">+</button></span>`) : '')
           + row('Tank level correction', `Machine reads ${state.tank.mm != null ? fx(state.tank.mm) + ' mm' : '–'} → ${state.tank.ml != null ? state.tank.ml + ' ml' : '–'}`, num('tankOffsetMm', prefs.tankOffsetMm, ' mm'))
           + group('SLEEP')
@@ -983,6 +997,7 @@ function bindSheet(el) {
   el.querySelectorAll('[data-seg]').forEach((b) => b.addEventListener('click', () => { savePrefs({ [b.dataset.seg]: b.dataset.v }); renderSheet(); }));
   const fwb = el.querySelector('[data-fwcheck]');
   if (fwb) fwb.addEventListener('click', checkFirmware);
+  el.querySelectorAll('[data-dripmode]').forEach((b) => b.addEventListener('click', () => { savePrefs({ dripAuto: b.dataset.dripmode === 'auto' }); renderSheet(); }));
   el.querySelectorAll('[data-tog]').forEach((b) => b.addEventListener('click', () => { savePrefs({ [b.dataset.tog]: !prefs[b.dataset.tog] }); renderSheet(); }));
   el.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { settingsTab = b.dataset.tab; if (settingsTab === 'machine') loadMachineCfg(); else loadVis(); renderSheet(); }));
   const mre = el.querySelector('[data-mreload]');

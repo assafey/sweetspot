@@ -72,6 +72,8 @@ const defaults = {
   autoSwitchScale: true, // connect another known scale when this one's battery is low or it drops out
   scaleLowBattery: 15,   // % at which to switch
   steamTempOn: 150,      // °C the steam heater goes back to when it is switched on again
+  dripAuto: false,       // Stop early for drips: adjust it by itself after every shot
+  dripLast: null,        // { over: g the last shot went over the target, mult: seconds it was set to }
   tempUnit: 'C',         // C | F, how temperatures are shown (the app and Decaid always use °C)
   saver: 'paintings',    // while the machine sleeps: off (screen off) | clock | paintings
   saverTheme: 'vangogh', // which set of paintings (see THEMES in saver.js)

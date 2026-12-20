@@ -109,18 +109,31 @@ export function createDemo() {
     } else if (run && run.kind === 'espresso') {
       const t = (now - run.t0) / 1000 * SPEED - PREP;
       m.state = 'espresso';
+      if (run.drip) {
+        // after the stop the cup still gets the flow that was already on its way
+        const step = Math.min(run.drip.left, 0.1 * SPEED);
+        weight += run.drip.flow * step; run.drip.left -= step;
+        m.substate = 'pouringDone'; m.pressure = 0; m.flow = 0;
+        run.samples.push({ t, pressure: 0, flow: 0, mix, weight });
+        if (run.drip.left <= 0) {
+          const shot = makeShot(run.drip.t);
+          shots.unshift(shot);
+          run = null;
+          m.state = 'idle'; m.substate = 'idle';
+          tankMm = Math.max(0, tankMm - 1.6);
+        }
+      } else {
       m.substate = t < 7 ? 'preinfusion' : 'pouring';
       m.pressure = lerp(P, t) + (Math.random() - .5) * .08;
       m.flow = lerp(F, t) + (Math.random() - .5) * .08;
       mix = lerp(T, t);
       weight += lerp(W, t) * 0.1 * SPEED;
       run.samples.push({ t, pressure: m.pressure, flow: m.flow, mix, weight });
-      if (weight >= (workflow.context.targetYield || 36) - 0.4 || t > 45) {
-        const shot = makeShot(t);
-        shots.unshift(shot);
-        run = null;
-        m.state = 'idle'; m.substate = 'idle'; m.pressure = 0; m.flow = 0;
-        tankMm = Math.max(0, tankMm - 1.6);
+      // like Decaid: stop when the weight plus `weightFlowMultiplier` seconds of flow reaches the target;
+      // the cup still gets about 1.6 s of flow (valve closing, drips), so the default overshoots a little
+      if (weight + lerp(W, t) * (dset.weightFlowMultiplier ?? 1) >= (workflow.context.targetYield || 36) || t > 45) {
+        run.drip = { left: 1.6, flow: lerp(W, t), t };
+      }
       }
     } else if (run && now < run.until) {
       m.state = run.kind; m.substate = 'pouring';
