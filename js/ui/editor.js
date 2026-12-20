@@ -22,9 +22,17 @@ export function openEditor(profileId, sec = 0) {
   set({ view: 'editor' });
 }
 
+// A new profile in the Steps editor: one blank step, saved as a new profile.
+export function openNewEditor() {
+  if (state.shot) return;
+  E.prevView = state.view === 'editor' ? E.prevView : state.view;
+  load(null); E.dirty = true; E.sec = 0;
+  set({ view: 'editor' });
+}
+
 function load(rec) {
   E.rec = rec || null;
-  E.p = rec ? clone(rec.profile) : { title: 'My profile', author: '', notes: '', beverage_type: 'espresso', steps: [NEW_STEP()], target_weight: 36, target_volume: 0, target_volume_count_start: 0, tank_temperature: 0 };
+  E.p = rec ? clone(rec.profile) : { title: 'New profile', author: '', notes: '', beverage_type: 'espresso', steps: [NEW_STEP()], target_weight: 36, target_volume: 0, target_volume_count_start: 0, tank_temperature: 0 };
   E.p.steps = (E.p.steps || []).map((s) => ({ ...NEW_STEP(), ...s, pump: s.pump || (s.pressure != null ? 'pressure' : 'flow') }));
   E.sel = 0; E.dirty = false; E.confirmDel = false; E.menu = null; E.confirmStep = false;
   const mx = maxTimeFor(E.p.title); E.maxOn = !!mx; E.maxSecs = mx || 45;
@@ -176,12 +184,11 @@ export function renderEditor(el) {
         ${detail(s)}
       </div>
       <div class="row" style="margin-top:auto">
-        <span class="faint" style="font-size:12px">${E.dirty ? 'Unsaved changes' : own() ? 'Your profile' : E.rec ? 'Built-in profile · saving makes your own copy' : 'New profile'}</span>
+        <span class="faint" style="font-size:12px">${E.dirty ? 'Unsaved changes' : own() ? 'Your profile · Save updates it' : E.rec ? 'Built-in profile · saving makes your own copy' : 'New profile · Save creates it'}</span>
         <span style="display:flex;gap:10px;align-items:center">
           ${own() && !E.dirty ? (E.confirmDel ? '<span style="color:var(--coral);font-size:13px">Delete this profile?</span><button class="btn" data-e="delno">Keep</button><button class="btn" style="background:var(--coral);color:#fff" data-e="delyes">Delete</button>' : '<button class="btn" data-e="pdel">Delete profile</button>') : ''}
           ${E.dirty ? '<button class="btn" data-e="revert">Undo changes</button>' : ''}
-          ${own() ? `<button class="btn" data-e="save" ${E.dirty && !E.saving ? '' : 'disabled'}>Save</button>` : ''}
-          <button class="btn primary" data-e="saveas" ${E.saving ? 'disabled' : ''}>Save as new</button>
+          ${own() ? `<button class="btn primary" data-e="save" ${E.dirty && !E.saving ? '' : 'disabled'}>Save</button>` : `<button class="btn primary" data-e="saveas" ${E.saving ? 'disabled' : ''}>${E.rec ? 'Save as my copy' : 'Save'}</button>`}
         </span>
       </div>
     </section>
@@ -199,7 +206,7 @@ function bind(el) {
   const menuOff = () => { E.menu = null; E.confirmStep = false; };
   on('close', () => {
     if (E.dirty && !E.leaveArmed) { E.leaveArmed = true; toast('Unsaved changes. Tap Back again to leave without saving.', 4000); setTimeout(() => { E.leaveArmed = false; }, 4000); return; }
-    E.leaveArmed = false; set({ view: E.prevView === 'editor' || E.prevView === 'pedit' ? 'profiles' : E.prevView });
+    E.leaveArmed = false; set({ view: E.prevView === 'editor' || E.prevView === 'quick' ? 'profiles' : E.prevView });
   });
   const title = el.querySelector('[data-e="title"]');
   title.addEventListener('change', () => { E.p.title = title.value.trim() || 'Untitled'; change(); });
@@ -263,7 +270,7 @@ function bind(el) {
 
 async function save(asNew) {
   E.saving = true; emit();
-  const profile = clone(E.p);
+  const profile = { ...clone(E.p), type: 'advanced' };
   if (asNew && E.rec && profile.title === E.rec.profile.title) profile.title += ' (mine)';
   try {
     const rec = asNew ? await api.createProfile({ profile, parentId: E.rec ? E.rec.id : undefined }) : await api.updateProfile(E.rec.id, { profile });

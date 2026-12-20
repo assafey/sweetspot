@@ -260,7 +260,7 @@ class App:
         // controls of the same kind (same tag, attributes and class) share a handler: tap one of each,
         // except where a data value says what the control does (data-go=Pour, data-sec=AI, …)
         const keyAttrs = [...el.attributes].filter((a) => !['data-crawl', 'style', 'aria-label', 'title', 'value', 'placeholder'].includes(a.name))
-          .map((a) => /^data-(act|action|go|sec|tab|view|id|kind|mode|sort|filter|nudge|seg|st|v)$/.test(a.name) ? a.name + '=' + a.value : a.name).sort().join(' ');
+          .map((a) => /^data-(act|action|go|sec|tab|view|id|kind|mode|sort|filter|nudge|seg|st|v|tg|chip|q|qk|qt|qall)$/.test(a.name) ? a.name + '=' + a.value : a.name).sort().join(' ');
         return { tag: el.tagName, type: el.type || '', label, kind: el.tagName + ' ' + el.className.replace(/\\bon\\b/, '').trim() + ' ' + keyAttrs };
     }"""
 
