@@ -343,7 +343,9 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 .pitem .t { display: block; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pitem .d { display: block; font-size: 12px; color: var(--muted); }
 .tag { font-size: 11px; padding: 3px 8px; border-radius: 99px; background: var(--surface-2); color: var(--muted); flex-shrink: 0; }
-.tag.yours { background: rgba(61,220,151,.13); color: var(--green); }
+.tag.yours { background: rgba(245,165,36,.14); color: var(--amber); }
+.tag.kquick { background: rgba(61,220,151,.13); color: var(--green); }
+.tag.ksteps { background: rgba(76,155,255,.14); color: var(--blue); }
 .qstar { color: var(--amber); font-size: 14px; }
 .ppreview { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; overflow: auto; }
 .pcards { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
