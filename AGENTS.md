@@ -184,7 +184,8 @@ Where data lives:
 - **Profiles**:
   - The JSON is DE1 v2: `steps[]` with `pump` (flow|pressure), `transition` (fast|smooth), `exit{type,condition,value}`, `limiter{value,range}`, and so on. Values may be strings.
   - `profilemodel.js` turns 54 of Decaid's 94 built-ins into phases for the Profiles preview and its plain-words text.
-  - **Two editors.** A profile with `type` `pressure` or `flow` whose steps have the shape Decent's own app generates opens in the **Quick** editor (`quickmodel.js`, `ui/quick.js`). Every other profile (`type` `advanced`) opens in the **Steps** editor (`ui/editor.js`). `profileKind()` decides; the list shows a Quick or Steps tag. Quick saves `type` pressure/flow, Steps saves `advanced`.
+  - **Two editors.** A profile whose steps have the shape Decent's own app generates for its simple Pressure or Flow type opens in the **Quick** editor (`quickmodel.js`, `ui/quick.js`). Every other profile opens in the **Steps** editor (`ui/editor.js`). `profileKind()` decides; the list shows a Quick or Steps tag.
+  - **Decaid does not keep the profile `type` field** (its Profile model has no such field, so a stored profile comes back without it). So the shape of the steps decides, never `type`; `type` is only a hint when present (`advanced` is never Quick). The demo drops `type` too, so tests see what the real machine sends. The cost: a Steps profile that happens to have the Quick shape opens in Quick.
   - D-Flow (Damian Brakel's plugin, titles start `D-Flow / `) is a plain advanced profile here, so it opens in Steps.
   - In Quick, the thermometer moves every phase's temperature by the same amount, as in Decent's app (`change_espresso_temperature`).
   - Save updates your own profile; a built-in one saves as your copy; a new one is created.

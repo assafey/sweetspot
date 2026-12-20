@@ -73,7 +73,9 @@ def test_new_quick_profile_needs_a_name_and_is_saved_as_a_pressure_profile(app):
     app.click('[data-qe=save]', 1200)
     assert app.view() == 'profiles'
     assert 'Morning' in titles(app)
-    assert app.state("state.profiles.find((r) => r.profile.title === 'Morning').profile.type") == 'flow'
+    # Decaid keeps no `type`: the steps alone make it a Flow Quick profile again
+    assert app.state("state.profiles.find((r) => r.profile.title === 'Morning').profile.type") is None
+    assert app.state("state.profiles.find((r) => r.profile.title === 'Morning').profile.steps.some((s) => s.name === 'hold' && s.pump === 'flow')")
     assert 'Quick' in app.js("document.querySelector('.pitem.on').textContent")
 
 
@@ -87,9 +89,9 @@ def test_new_steps_profile_is_saved_as_an_advanced_profile(app):
     app.page.press('[data-e=title]', 'Tab')
     assert app.js("document.querySelector('[data-e=saveas]').textContent") == 'Save'
     app.click('[data-e=saveas]', 1200)
-    assert app.state("state.profiles.find((r) => r.profile.title === 'Steps one').profile.type") == 'advanced'
     app.click('[data-e=close]', 300)
     assert app.view() == 'profiles'
+    assert 'Steps one' in titles(app)
     assert 'Steps' in app.js("[...document.querySelectorAll('.pitem')].find((b) => b.textContent.includes('Steps one')).textContent")
 
 
@@ -129,7 +131,7 @@ def test_edit_a_built_in_quick_profile_save_my_copy_then_save_in_place(app):
     assert 'Gentle and sweet (mine)' in titles(app)
     n = len(titles(app))
     saved = app.state("state.profiles.find((r) => r.profile.title === 'Gentle and sweet (mine)').profile")
-    assert saved['type'] == 'pressure' and [s['name'] for s in saved['steps']] == ['preinfusion', 'forced rise', 'rise and hold', 'decline']
+    assert 'type' not in saved and [s['name'] for s in saved['steps']] == ['preinfusion', 'forced rise', 'rise and hold', 'decline']
     assert saved['steps'][2]['pressure'] == 7
     # my copy: Save updates it in place, renamed
     row(app, 'Gentle and sweet (mine)').dblclick(); app.wait(500)

@@ -31,9 +31,17 @@ export function switchKind(m, kind) {
 const exitOver = (s) => s.exit && s.exit.type === 'pressure' && s.exit.condition === 'over';
 const limitOf = (s) => (s.limiter && n(s.limiter.value) > 0 ? n(s.limiter.value) : 0);
 
+// Decaid does not keep the `type` field, so a real profile arrives without it: then the shape of the steps
+// decides (Pressure first, then Flow). A `type` that is there is respected ("advanced" is never Quick).
 export function parseQuick(profile) {
-  const kind = profile && (profile.type === 'pressure' || profile.type === 'flow') ? profile.type : null;
-  if (!kind || !Array.isArray(profile.steps) || !profile.steps.length) return null;
+  if (!profile || !Array.isArray(profile.steps) || !profile.steps.length) return null;
+  const t = profile.type;
+  if (t === 'pressure' || t === 'flow') return parseAs(profile, t);
+  if (t) return null;
+  return parseAs(profile, 'pressure') || parseAs(profile, 'flow');
+}
+
+function parseAs(profile, kind) {
   const steps = profile.steps;
   const m = blankQuick(kind);
   m.title = profile.title || ''; m.notes = profile.notes || ''; m.weight = n(profile.target_weight, 0);
