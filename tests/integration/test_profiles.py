@@ -140,16 +140,79 @@ def test_raw_step_editor_for_a_profile_that_does_not_fit(app):
     if app.view() == 'pedit':
         app.click('[data-go=Review]', 300); app.click('[data-raw]', 500)
     assert app.view() == 'editor'
+    n = app.state("document.querySelectorAll('.estepitem').length")
     app.click('[data-e=add]', 200)
+    assert app.state("document.querySelectorAll('.estepitem').length") == n + 1
+    # move on: weight on, then four taps of +0.5
+    app.click('[data-sec="5"]', 200)
+    app.click('[data-tg=weight]', 200)
+    start = app.state("document.querySelector('[data-st=weight]').parentElement.querySelector('.mono').textContent")
+    assert start.startswith('36.0')
     for _ in range(4):
         app.click('[data-st=weight][data-d="0.5"]', 100)
-    assert app.state("document.querySelector('[data-st=weight]').parentElement.textContent") == '−2.0 g+'
-    app.click('[data-e=dup]', 200)
-    app.click('[data-e=up]', 200)
-    app.click('[data-e=down]', 200)
-    app.click('[data-e=del]', 200)
+    assert app.state("document.querySelector('[data-st=weight]').parentElement.querySelector('.mono').textContent").startswith('38.0')
+    # turning on a flow condition turns the pressure one off
+    app.click('[data-tg=ex-pressure]', 200)
+    app.click('[data-tg=ex-flow]', 200)
+    assert app.state("!!document.querySelector('[data-tg=ex-pressure].on')") is False
+    assert app.state("!!document.querySelector('[data-tg=ex-flow].on')") is True
+    # stop at: weight and total time
+    app.click('[data-sec="6"]', 200)
+    app.click('[data-tg=maxOn]', 200)
+    assert app.state("!!document.querySelector('[data-st=maxSecs]')") is True
     app.click('[data-e=saveas]', 1000)
     app.click('[data-e=close]', 400)
+
+
+def _editor(app):
+    app.open()
+    app.mod('ui/profiles.js', OPEN); app.wait(400)
+    app.click('[data-f=all]', 200)
+    app.mod('ui/editor.js', "import('/js/store.js').then((s) => m.openEditor(s.state.profiles.find((r) => /Londinium|GAS Balance/.test(r.profile.title)).id))")
+    app.wait(400)
+
+
+def test_step_editor_walks_every_setting_of_a_step(app):
+    _editor(app)
+    assert app.view() == 'editor'
+    assert app.state("document.querySelectorAll('.esec').length") == 7
+    app.click('[data-sec="0"]', 100)
+    app.click('[data-seg=pump][data-v=pressure]', 200)
+    assert 'bar' in app.state("document.querySelectorAll('.esec')[1].textContent")
+    app.click('[data-e=next]', 200)   # target
+    app.click('[data-st=pressure][data-d="0.1"]', 100)
+    app.click('[data-e=next]', 200)   # limit (flow limit for a pressure step)
+    app.click('[data-tg=limit]', 200)
+    assert 'max' in app.state("document.querySelectorAll('.esec')[2].textContent")
+    app.click('[data-e=next]', 200)   # change
+    app.click('[data-seg=transition][data-v=smooth]', 200)
+    assert 'Ramp' in app.state("document.querySelectorAll('.esec')[3].textContent")
+    app.click('[data-e=next]', 200)   # temperature
+    app.click('[data-seg=sensor][data-v=water]', 200)
+    assert 'water' in app.state("document.querySelectorAll('.esec')[4].textContent")
+    app.click('[data-e=next]', 200)   # move on
+    app.click('[data-tg=volume]', 200)
+    app.click('[data-e=next]', 200)   # stop at
+    app.click('[data-chip=target_weight]', 200)
+    assert app.state("document.querySelector('[data-e=next]')") is None
+    app.snap('step-editor-stop')
+
+
+def test_step_editor_hold_menu_and_add_row(app):
+    _editor(app)
+    n = app.state("document.querySelectorAll('.estepitem').length")
+    assert app.state("document.querySelector('.eadd').previousElementSibling.classList.contains('estepitem')"), 'Add step sits right under the last step'
+    app.hold('.estepitem[data-step="1"]')
+    assert app.js("[...document.querySelectorAll('.pmenu button')].map((b) => b.textContent)") == ['Duplicate', 'Up', 'Down', 'Delete']
+    app.click('[data-m=dup]', 200)
+    assert app.state("document.querySelectorAll('.estepitem').length") == n + 1
+    app.hold('.estepitem[data-step="2"]')
+    app.click('[data-m=up]', 200)
+    app.hold('.estepitem[data-step="1"]')
+    app.click('[data-m=del]', 200)
+    assert app.js("document.querySelector('.pmenu .danger').textContent") == 'Confirm'
+    app.click('[data-m=delyes]', 200)
+    assert app.state("document.querySelectorAll('.estepitem').length") == n
 
 
 def test_hide_and_show_a_profile(app):

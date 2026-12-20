@@ -81,8 +81,9 @@ def test_crawl_profile_editor(demo, title, phase):
     assert demo.crawl(go, '#view', skip=('[data-raw]',)) >= 1
 
 
-def test_crawl_raw_step_editor(demo):
-    go = reset_to(demo, "Promise.all([import('/js/ui/editor.js'), import('/js/store.js')]).then(([e, s]) => e.openEditor(s.state.profiles.find((r) => /Londinium|GAS/.test(r.profile.title)).id))")
+@pytest.mark.parametrize('sec', range(7))
+def test_crawl_raw_step_editor(demo, sec):
+    go = reset_to(demo, f"Promise.all([import('/js/ui/editor.js'), import('/js/store.js')]).then(([e, s]) => e.openEditor(s.state.profiles.find((r) => /Londinium|GAS/.test(r.profile.title)).id, {sec}))")
     assert demo.crawl(go, '#view') >= 1
 
 
