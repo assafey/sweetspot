@@ -82,3 +82,14 @@ test('the curve has a piece for each phase', () => {
   assert.equal(quickCurve(blankQuick('flow')).segs[0].pts[0][1], 4);
   assert.equal(quickCurve({ ...blankQuick('pressure'), pre: { secs: 0, flow: 1, exitP: 1 }, hold: { secs: 0, level: 6, limit: 0 }, decline: { secs: 0, to: 4 } }).total, 20);
 });
+
+test('a profile from Decaid has no type: the shape of its steps decides', () => {
+  const strip = (p) => { const { type, ...rest } = p; return rest; };
+  assert.equal(profileKind(strip(byTitle(/Gentle/))), 'quick');
+  assert.equal(parseQuick(strip(byTitle(/Gentle/))).kind, 'pressure');
+  const flow = strip(toQuickProfile({ ...blankQuick('flow'), title: 'F' }));
+  assert.equal(parseQuick(flow).kind, 'flow');
+  assert.equal(profileKind(strip(byTitle(/D-Flow/))), 'steps');
+  assert.equal(profileKind(strip(byTitle(/Rao/))), 'steps');
+  assert.equal(profileKind(byTitle(/Rao/)), 'steps');
+});
