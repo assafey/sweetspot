@@ -7,8 +7,8 @@ import { api } from '../api.js';
 import { actions } from '../controller.js';
 import { esc, fx, toast, gestures, backButton, menuSpot } from '../util.js';
 import { maxTimeFor, setMaxTime } from '../maxtime.js';
-import { fromProfile, toProfile, describe, phaseLine, timeline, stepPhases } from '../profilemodel.js';
-import { profileChart, LEGEND, BANDS } from './pchart.js';
+import { fromProfile, toProfile, phaseLine, timeline, stepPhases, stepsInWords } from '../profilemodel.js';
+import { profileChart, LEGEND } from './pchart.js';
 import { openQuick } from './quick.js';
 import { profileKind } from '../quickmodel.js';
 import { openSheet } from './overlays.js';
@@ -54,17 +54,10 @@ export function profilesKey() {
 
 function previewHtml(r) {
   if (!r) return '<div class="empty" style="margin:auto">No profile selected.</div>';
-  const { model, reason } = parsed(r);
-  const p = r.profile;
+  const p = r.profile, { model } = parsed(r);
   const segs = model ? timeline(toProfile(model).steps, stepPhases(model)) : timeline(p.steps || []);
-  const words = model ? describe({ ...model, finish: { ...model.finish, maxOn: !!maxTimeFor(r.profile.title), maxSecs: maxTimeFor(r.profile.title) } }).map(([, t]) => t).join(' ') : `This profile has ${(p.steps || []).length} steps that don't fit the phases (${esc(reason)}). It opens in the step editor.`;
+  const words = stepsInWords(p, maxTimeFor(p.title)).map(esc).join('<br>');
   const tw = +p.target_weight || 0;
-  const cards = model ? [
-    ['Fill', model.fill.on ? `${model.fill.mode === 'flow' ? fx(model.fill.flow) + ' ml/s' : fx(model.fill.pressure) + ' bar'}${model.fill.exitPressure.on ? ' until ' + fx(model.fill.exitPressure.v) + ' bar' : ''}` : 'Off'],
-    ['Pause', model.pause.on ? { soak: `Soak ${fx(model.pause.pressure)} bar`, bloom: `Bloom${model.pause.exitBelowOn !== false ? ' until ' + fx(model.pause.exitBelow) + ' bar' : ' ' + fx(model.pause.secs) + ' s'}`, compress: `Compress until ${fx(model.pause.flowUnder)} ml/s` }[model.pause.kind] : 'Off'],
-    ['Pour', phaseLine({ ...model, fill: { on: false }, pause: { on: false } })],
-    ['Finish', [tw ? `${fx(tw)} g` : '', model.finish.volumeOn ? `${fx(model.finish.volume)} ml` : '', maxTimeFor(r.profile.title) ? `${maxTimeFor(r.profile.title)} s` : ''].filter(Boolean).join(' or ') || 'Stop by hand'],
-  ] : [];
   return `
     <div class="row" style="align-items:flex-start">
       <div style="min-width:0"><div style="font-size:24px;font-weight:700">${esc(p.title)}</div>
@@ -72,7 +65,6 @@ function previewHtml(r) {
       <button class="btn primary" data-p="edit">Edit</button>
     </div>
     <div class="card" style="padding:12px 14px 6px"><div class="row" style="justify-content:flex-end;margin-bottom:4px">${LEGEND}</div><div data-p="chart"></div></div>
-    ${cards.length ? `<div class="pcards">${cards.map(([k, v]) => `<div class="pcard2" style="border-top-color:${BANDS[k]}"><b>${k}</b><span>${esc(v)}</span></div>`).join('')}</div>` : ''}
     <div class="card" style="padding:14px 16px;font-size:15px;line-height:1.6"><div class="label" style="margin-bottom:4px">IN PLAIN WORDS</div>${words}</div>
     <script type="application/json" data-p="segs">${JSON.stringify(segs).replace(/</g, '\\u003c')}</script>`;
 }
@@ -97,7 +89,7 @@ export function renderProfiles(el) {
       <div class="pitems">
         ${list.map((r) => { const m = parsed(r).model; return `
           <button class="pitem ${r.id === P.sel ? 'on' : ''}" data-id="${esc(r.id)}">
-            <span style="flex:1;min-width:0"><span class="t">${esc(r.profile.title)}</span><span class="d">${m ? esc(phaseLine(m)) : 'Raw steps'}</span></span>
+            <span style="flex:1;min-width:0"><span class="t">${esc(r.profile.title)}</span><span class="d">${m ? esc(phaseLine(m)) : `${(r.profile.steps || []).length} steps`}</span></span>
             <span class="tag">${kindOf(r) === 'quick' ? 'Quick' : 'Steps'}</span><span class="tag ${own(r) ? 'yours' : ''}">${hiddenTab ? 'Hidden' : own(r) ? 'Yours' : 'Built-in'}</span>${isQuick(r) ? '<span class="qstar" title="Quick profile">★</span>' : ''}
           </button>`; }).join('')}
         ${!list.length ? '<div class="empty">No profile matches.</div>' : ''}

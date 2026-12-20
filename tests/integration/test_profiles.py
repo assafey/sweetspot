@@ -90,8 +90,7 @@ def test_new_steps_profile_is_saved_as_an_advanced_profile(app):
     app.page.press('[data-e=title]', 'Tab')
     assert app.js("document.querySelector('[data-e=saveas]').textContent") == 'Save'
     app.click('[data-e=saveas]', 1200)
-    app.click('[data-e=close]', 300)
-    assert app.view() == 'profiles'
+    assert app.view() == 'profiles', 'Save leaves the editor for the profile list'
     assert 'Steps one' in titles(app)
     assert app.state("state.profiles.find((r) => r.profile.title === 'Steps one').metadata.editor") == 'steps'
     assert 'Steps' in app.js("[...document.querySelectorAll('.pitem')].find((b) => b.textContent.includes('Steps one')).textContent")
@@ -128,7 +127,7 @@ def test_edit_a_built_in_quick_profile_save_my_copy_then_save_in_place(app):
     assert app.view() == 'quick'
     assert app.js("document.querySelector('[data-qe=save]').textContent") == 'Save as my copy'
     app.page.fill('[data-q="hold.level"]', '7'); app.wait(200)
-    assert app.js("document.querySelector('[data-qv=\"hold.level\"]').textContent") == '7.0 bar'
+    assert app.js("document.querySelector('[data-qn=\"hold.level\"]').value") == '7.0'
     app.click('[data-qe=save]', 1200)
     assert 'Gentle and sweet (mine)' in titles(app)
     n = len(titles(app))
@@ -157,12 +156,12 @@ def test_quick_editor_sliders_temperatures_and_pressure_or_flow(app):
     app.click('[data-qk=pressure]', 300)
     # one temperature for the whole phase; the thermometer moves all three together
     app.click('[data-qt="1"][data-d="0.5"]', 200)
-    assert app.js("[...document.querySelectorAll('[data-qtv]')].map((e) => e.textContent)") == ['88.0°', '88.5°', '88.0°']
+    assert app.js("[...document.querySelectorAll('[data-qtn]')].map((e) => e.value)") == ['88.0', '88.5', '88.0']
     app.click('[data-qall="1"]', 300)
-    assert app.js("[...document.querySelectorAll('[data-qtv]')].map((e) => e.textContent)") == ['89.0°', '89.5°', '89.0°']
+    assert app.js("[...document.querySelectorAll('[data-qtn]')].map((e) => e.value)") == ['89.0', '89.5', '89.0']
     assert 'All phases' in app.toast()
     app.page.fill('[data-q="hold.limit"]', '0'); app.wait(200)
-    assert app.js("document.querySelector('[data-qv=\"hold.limit\"]').textContent") == 'off'
+    assert app.js("document.querySelector('[data-qu=\"hold.limit\"]').textContent") == 'off'
     app.snap('quick-editor')
 
 
@@ -219,11 +218,16 @@ def test_raw_step_editor_for_a_profile_that_does_not_fit(app):
     # move on: weight on, then four taps of +0.5
     app.click('[data-sec="5"]', 200)
     app.click('[data-tg=weight]', 200)
-    start = app.state("document.querySelector('[data-st=weight]').parentElement.querySelector('.mono').textContent")
-    assert start.startswith('36.0')
+    assert app.js("document.querySelector('[data-sn=weight]').value") == '36.0'
     for _ in range(4):
         app.click('[data-st=weight][data-d="0.5"]', 100)
-    assert app.state("document.querySelector('[data-st=weight]').parentElement.querySelector('.mono').textContent").startswith('38.0')
+    assert app.js("document.querySelector('[data-sn=weight]').value") == '38.0'
+    # or tap the number and type it
+    app.page.fill('[data-sn=weight]', '41.5'); app.page.press('[data-sn=weight]', 'Tab'); app.wait(200)
+    assert app.js("document.querySelector('[data-sn=weight]').value") == '41.5'
+    app.page.fill('[data-sn=weight]', '999'); app.page.press('[data-sn=weight]', 'Tab'); app.wait(200)
+    assert app.js("document.querySelector('[data-sn=weight]').value") == '200.0', 'a typed value is held to the allowed range'
+    app.page.fill('[data-sn=weight]', '38'); app.page.press('[data-sn=weight]', 'Tab'); app.wait(200)
     # turning on a flow condition turns the pressure one off
     app.click('[data-tg=ex-pressure]', 200)
     app.click('[data-tg=ex-flow]', 200)
@@ -234,7 +238,7 @@ def test_raw_step_editor_for_a_profile_that_does_not_fit(app):
     app.click('[data-tg=maxOn]', 200)
     assert app.state("!!document.querySelector('[data-st=maxSecs]')") is True
     app.click('[data-e=saveas]', 1000)
-    app.click('[data-e=close]', 400)
+    assert app.view() == 'profiles'
 
 
 def _editor(app):
@@ -330,3 +334,61 @@ def test_a_profile_saved_from_the_steps_editor_stays_in_steps_even_if_it_has_the
       await (await import('/js/controller.js')).actions.reloadProfiles(); }""")
     app.wait(500)
     assert 'Steps' in app.js("[...document.querySelectorAll('.pitem')].find((b) => b.textContent.includes('Gentle')).textContent")
+
+
+def _drag_dot(app, i, dx, dy):
+    c = app.page.locator(f'[data-qh="{i}"]').bounding_box()
+    x, y = c['x'] + c['width'] / 2, c['y'] + c['height'] / 2
+    app.page.mouse.move(x, y); app.page.mouse.down()
+    app.page.mouse.move(x + dx / 2, y + dy / 2, steps=4)
+    mid = app.js("document.querySelector('[data-qchart] svg').textContent")
+    app.page.mouse.move(x + dx, y + dy, steps=4)
+    app.page.mouse.up(); app.wait(200)
+    return mid
+
+
+def test_dragging_the_dots_on_the_quick_chart_sets_times_and_values(app):
+    app.open()
+    app.mod('ui/profiles.js', OPEN); app.wait(400)
+    row(app, 'Gentle').dblclick(); app.wait(500)
+    val = lambda p: float(app.js(f"document.querySelector('[data-q=\"{p}\"]').value"))
+    assert [val('pre.secs'), val('hold.level'), val('hold.secs'), val('decline.secs'), val('decline.to')] == [20, 6, 16, 30, 4]
+    # dot 3: end of the hold. Right makes the hold longer, down lowers the pressure level
+    mid = _drag_dot(app, 2, 60, 25)
+    assert 'For' in mid and 'bar' in mid, 'the value shows while dragging'
+    assert val('hold.secs') > 16 and val('hold.level') < 6
+    assert 'Unsaved' in app.js("document.querySelector('.quick .row:last-child .faint').textContent")
+    # the slider label follows the chart
+    assert app.js("document.querySelector('[data-qn=\"hold.level\"]').value") == f"{val('hold.level'):.1f}"
+    # dot 4: end of the decline. Up raises where it ends
+    _drag_dot(app, 3, 0, -20)
+    assert val('decline.to') > 4
+    # dot 1: end of preinfusion. Left makes it shorter
+    _drag_dot(app, 0, -60, 0)
+    assert val('pre.secs') < 20
+    # dot 2: start of the hold changes the hold pressure level too
+    lvl = val('hold.level')
+    _drag_dot(app, 1, 0, -20)
+    assert val('hold.level') > lvl
+    app.snap('quick-drag')
+
+
+def test_every_step_can_have_a_name_and_the_quick_editor_takes_typed_numbers(app):
+    _editor(app)
+    assert app.view() == 'editor'
+    app.page.fill('[data-e=sname]', 'Bloom'); app.page.press('[data-e=sname]', 'Tab'); app.wait(200)
+    assert 'Bloom' in app.js("document.querySelector('.estepitem.on').textContent")
+    assert app.state("state.view") == 'editor'
+    app.click('[data-e=close]', 300)
+    app.click('[data-e=close]', 300)
+    app.mod('ui/profiles.js', OPEN); app.wait(300)
+    row(app, 'Gentle').dblclick(); app.wait(500)
+    app.page.fill('[data-qn="hold.level"]', '8.4'); app.page.press('[data-qn="hold.level"]', 'Tab'); app.wait(300)
+    assert app.js("document.querySelector('[data-q=\"hold.level\"]').value") == '8.4'
+    app.page.fill('[data-qn="weight"]', '44'); app.page.press('[data-qn="weight"]', 'Tab'); app.wait(300)
+    assert app.js("document.querySelector('[data-q=weight]').value") == '44'
+    app.page.fill('[data-qtn="1"]', '91.5'); app.page.press('[data-qtn="1"]', 'Tab'); app.wait(300)
+    assert app.js("[...document.querySelectorAll('[data-qtn]')].map((e) => e.value)") == ['88.0', '91.5', '88.0']
+    app.page.fill('[data-qn="hold.limit"]', '0'); app.page.press('[data-qn="hold.limit"]', 'Tab'); app.wait(300)
+    assert app.js("document.querySelector('[data-qu=\"hold.limit\"]').textContent") == 'off'
+    app.snap('quick-typed')
