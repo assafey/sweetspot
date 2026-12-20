@@ -75,6 +75,7 @@ def test_new_quick_profile_needs_a_name_and_is_saved_as_a_pressure_profile(app):
     assert 'Morning' in titles(app)
     # Decaid keeps no `type`: the steps alone make it a Flow Quick profile again
     assert app.state("state.profiles.find((r) => r.profile.title === 'Morning').profile.type") is None
+    assert app.state("state.profiles.find((r) => r.profile.title === 'Morning').metadata.editor") == 'quick'
     assert app.state("state.profiles.find((r) => r.profile.title === 'Morning').profile.steps.some((s) => s.name === 'hold' && s.pump === 'flow')")
     assert 'Quick' in app.js("document.querySelector('.pitem.on').textContent")
 
@@ -92,6 +93,7 @@ def test_new_steps_profile_is_saved_as_an_advanced_profile(app):
     app.click('[data-e=close]', 300)
     assert app.view() == 'profiles'
     assert 'Steps one' in titles(app)
+    assert app.state("state.profiles.find((r) => r.profile.title === 'Steps one').metadata.editor") == 'steps'
     assert 'Steps' in app.js("[...document.querySelectorAll('.pitem')].find((b) => b.textContent.includes('Steps one')).textContent")
 
 
@@ -316,3 +318,15 @@ def test_hiding_a_pinned_profile_unpins_it(app):
     app.click('[data-m=hide]', 700)
     assert quick_id not in app.state('state.quickProfiles')
     assert quick_id in app.state('state.hiddenProfiles.map((r) => r.id)')
+
+
+def test_a_profile_saved_from_the_steps_editor_stays_in_steps_even_if_it_has_the_quick_shape(app):
+    app.open()
+    app.mod('ui/profiles.js', OPEN); app.wait(400)
+    # Gentle and sweet has the Quick shape: open it in Steps through its record, mark it as saved there
+    app.page.evaluate("""async () => { const s = await import('/js/store.js'); const a = await import('/js/api.js');
+      const r = s.state.profiles.find((x) => x.profile.title.startsWith('Gentle'));
+      await a.api.updateProfile(r.id, { profile: r.profile, metadata: { editor: 'steps' } });
+      await (await import('/js/controller.js')).actions.reloadProfiles(); }""")
+    app.wait(500)
+    assert 'Steps' in app.js("[...document.querySelectorAll('.pitem')].find((b) => b.textContent.includes('Gentle')).textContent")

@@ -71,7 +71,11 @@ function parseAs(profile, kind) {
   return m;
 }
 
-export const profileKind = (profile) => (parseQuick(profile) ? 'quick' : 'steps');
+// metadata: the profile record's `metadata`. Sweetspot writes `editor` there on every save; "steps" wins over the shape.
+export const profileKind = (profile, metadata) => (metadata && metadata.editor === 'steps' ? 'steps' : parseQuick(profile) ? 'quick' : 'steps');
+
+// What to send as `metadata` with a saved profile: keeps what the record has and says which editor saved it.
+export const withEditor = (rec, editor) => ({ ...((rec && rec.metadata) || {}), editor });
 
 const step = (name, pump, value, seconds, temp, o = {}) => ({
   name, pump, transition: o.smooth ? 'smooth' : 'fast', temperature: r1(temp), sensor: 'coffee', seconds: r1(seconds), volume: 0, weight: 0,

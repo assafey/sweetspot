@@ -1,7 +1,7 @@
 // Quick profiles: the simple Pressure and Flow profiles of the Decent app.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blankQuick, switchKind, parseQuick, profileKind, quickSteps, toQuickProfile, quickCurve } from '../../js/quickmodel.js';
+import { blankQuick, switchKind, parseQuick, profileKind, withEditor, quickSteps, toQuickProfile, quickCurve } from '../../js/quickmodel.js';
 import { realProfiles, byTitle, step, profile } from './helpers.mjs';
 
 test('the real "Gentle and sweet" is a Quick pressure profile', () => {
@@ -92,4 +92,14 @@ test('a profile from Decaid has no type: the shape of its steps decides', () => 
   assert.equal(profileKind(strip(byTitle(/D-Flow/))), 'steps');
   assert.equal(profileKind(strip(byTitle(/Rao/))), 'steps');
   assert.equal(profileKind(byTitle(/Rao/)), 'steps');
+});
+
+test('the editor saved in the record metadata wins over the shape', () => {
+  const g = byTitle(/Gentle/);
+  assert.equal(profileKind(g, { editor: 'steps' }), 'steps');
+  assert.equal(profileKind(g, { editor: 'quick' }), 'quick');
+  assert.equal(profileKind(g, {}), 'quick');
+  assert.equal(profileKind(byTitle(/Rao/), { editor: 'quick' }), 'steps'); // a shape that doesn't fit never opens in Quick
+  assert.deepEqual(withEditor({ metadata: { tags: ['x'] } }, 'quick'), { tags: ['x'], editor: 'quick' });
+  assert.deepEqual(withEditor(null, 'steps'), { editor: 'steps' });
 });
