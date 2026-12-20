@@ -141,6 +141,9 @@ def test_raw_step_editor_for_a_profile_that_does_not_fit(app):
         app.click('[data-go=Review]', 300); app.click('[data-raw]', 500)
     assert app.view() == 'editor'
     app.click('[data-e=add]', 200)
+    for _ in range(4):
+        app.click('[data-st=weight][data-d="0.5"]', 100)
+    assert app.state("document.querySelector('[data-st=weight]').parentElement.textContent") == '−2.0 g+'
     app.click('[data-e=dup]', 200)
     app.click('[data-e=up]', 200)
     app.click('[data-e=down]', 200)

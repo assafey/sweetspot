@@ -116,6 +116,7 @@ export function renderEditor(el) {
             ${s.exit ? stepper('exitValue', s.exit.value, s.exit.type === 'pressure' ? 'bar' : 'ml/s', 0.1) : ''}</div>
           <div class="erow"><span>${s.pump === 'pressure' ? 'Max flow' : 'Max pressure'}</span>${s.limiter ? stepper('limit', s.limiter.value, s.pump === 'pressure' ? 'ml/s' : 'bar', 0.1) : '<button class="pill" data-e="limon">Add a limit</button>'}${s.limiter ? '<button class="linkbtn" data-e="limoff">remove</button>' : ''}</div>
           <div class="erow"><span>Or after volume</span>${stepper('volume', s.volume || 0, 'ml', 5, 0)}</div>
+          <div class="erow"><span>Or at weight in the cup</span>${stepper('weight', s.weight || 0, 'g', 0.5)}</div>
         </div></div>` : ''}
       <div class="row" style="margin-top:auto">
         <span class="faint" style="font-size:12px">${E.dirty ? 'Unsaved changes' : own() ? 'Your profile' : E.rec ? 'Built-in profile · saving makes your own copy' : 'New profile'}</span>
@@ -165,7 +166,7 @@ function bind(el) {
   }));
   el.querySelectorAll('[data-st]').forEach((b) => b.addEventListener('click', () => {
     const k = b.dataset.st, d = +b.dataset.d;
-    const lim = { pressure: [0, 12], flow: [0, 10], seconds: [0, 127], temperature: [70, 105], exitValue: [0, 12], limit: [0, 12], volume: [0, 1000], target_weight: [0, 200] };
+    const lim = { pressure: [0, 12], flow: [0, 10], seconds: [0, 127], temperature: [70, 105], exitValue: [0, 12], limit: [0, 12], volume: [0, 1000], weight: [0, 200], target_weight: [0, 200] };
     const cl = (v) => Math.min(lim[k][1], Math.max(lim[k][0], r1(v)));
     if (k === 'target_weight') E.p.target_weight = cl((+E.p.target_weight || 0) + d);
     else if (k === 'exitValue') s.exit.value = cl(+s.exit.value + d);
