@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import path from 'node:path';
 import { fakeFetch, ROOT } from './helpers.mjs';
 import * as client from '../../js/api.js';
-import { geminiKey, readBag, readText, readLink, readTextWeb, testKey, toForm } from '../../js/gemini.js';
+import { geminiKey, readBag, readText, readLink, testKey, toForm } from '../../js/gemini.js';
 import * as up from '../../js/updater.js';
 import * as sc from '../../js/scales.js';
 import { state, prefs } from '../../js/store.js';
@@ -360,41 +360,17 @@ test('scales: switches by itself when the scale drops out or its battery is low,
   }
 });
 
-test('Gemini: one short call finds the coffee on the web, and falls back to the plain read', async () => {
+test('Gemini: the text read is quick: no thinking, and the next model after a short wait', async () => {
   geminiKey.set('AIzaTESTKEY1234');
-  const calls = [];
-  const reply = (o, chunks = []) => ({ candidates: [{ content: { parts: [{ text: 'ok ' + JSON.stringify(o) }] }, groundingMetadata: { groundingChunks: chunks } }] });
-  globalThis.fetch = fakeFetch((url, init) => {
-    if (url.includes('/models?')) return { models: [{ name: 'models/gemini-flash-latest', supportedGenerationMethods: ['generateContent'] }] };
-    calls.push(JSON.parse(init.body));
-    return reply({ name: 'Geisha El Diviso', roaster: "Father's", region: 'Huila', altitudeMin: 1800, tastingNotes: ['jasmine'], fromWeb: ['region', 'altitudeMin', 'tastingNotes', 'bogus'] },
-      [{ web: { uri: 'https://a.example/1', title: 'a.example' } }, { web: { uri: 'https://a.example/2', title: 'a.example' } }, {}]);
-  });
-  const r = await readTextWeb('fathers geisha el diviso');
-  assert.equal(calls.length, 1);
-  assert.ok(calls[0].tools[0].google_search);
-  assert.equal(calls[0].generationConfig.thinkingConfig.thinkingBudget, 0);
-  assert.deepEqual(r._web.sort(), ['altitude', 'notes', 'region']);
-  assert.deepEqual(r._sources, [{ title: 'a.example', url: 'https://a.example/1' }]);
-  // no search answer: the plain fast read is used
-  calls.length = 0;
+  const bodies = [];
   globalThis.fetch = fakeFetch((url, init) => {
     if (url.includes('/models?')) return { models: [] };
-    const b = JSON.parse(init.body); calls.push(b);
-    return b.tools ? { candidates: [{ content: { parts: [{ text: 'no idea' }] } }] } : { candidates: [{ content: { parts: [{ text: JSON.stringify({ name: 'Plain' }) }] } }] };
+    const b = JSON.parse(init.body); bodies.push(b);
+    if (b.generationConfig.thinkingConfig && bodies.length === 1) return { status: 400, body: { error: { message: 'Thinking can not be turned off for this model' } } };
+    return { candidates: [{ content: { parts: [{ text: JSON.stringify({ name: 'Quick' }) }] } }] };
   });
-  const p = await readTextWeb('x');
-  assert.equal(p.name, 'Plain');
-  assert.deepEqual(p._web, undefined);
-  assert.equal(calls.length, 2);
-  // the search has its own quota (free tier): the plain read still answers
-  globalThis.fetch = fakeFetch((url, init) => {
-    if (url.includes('/models?')) return { models: [] };
-    return JSON.parse(init.body).tools ? { status: 429, body: { error: { message: 'Quota exceeded for grounding, limit: 0' } } }
-      : { candidates: [{ content: { parts: [{ text: JSON.stringify({ name: 'Said only' }) }] } }] };
-  });
-  assert.equal((await readTextWeb('x')).name, 'Said only');
-  // a bad key is reported, not hidden by the fallback
-  globalThis.fetch = fakeFetch((url) => url.includes('/models?') ? { models: [] } : { status: 400, body: { error: { message: 'API key not valid' } } });
-  await assert.rejects(readTextWeb('x'), /key is not valid/);
+  assert.equal((await readText('fathers geisha')).name, 'Quick');
+  assert.equal(bodies.length, 2);
+  assert.equal(bodies[0].generationConfig.thinkingConfig.thinkingBudget, 0);
+  assert.equal(bodies[1].generationConfig.thinkingConfig, undefined); // retried without it
 });

@@ -85,32 +85,6 @@ def test_say_it_fills_the_form(app):
     assert app.page.input_value('[data-f=name]') == 'Kenya Kiambu'
 
 
-def test_say_it_fills_missing_fields_from_the_web(app):
-    app.open()
-    app.gemini_key()
-    app.js(OPEN_ADD)
-    app.page.fill('[data-say]', 'PARTIAL Kenya Kiambu from Test Roasters')
-    app.click('[data-read-say]', 3500)
-    assert app.page.input_value('[data-f=name]') == 'Kenya Kiambu'
-    assert app.page.input_value('[data-f=region]') == 'Kiambu'          # from the web
-    assert app.page.input_value('[data-f=notes]') == 'blackcurrant, rhubarb'
-    assert app.page.input_value('[data-f=country]') == 'Kenya'          # said, never overwritten
-    assert app.page.input_value('[data-f=roastDate]') != '2026-12-01'   # the roast date is never taken from the web
-    app.wait_text('filled in from the web')
-    app.wait_text('testroasters.example')
-    assert app.page.locator('[data-f=region]').evaluate('e => getComputedStyle(e).borderColor') != app.page.locator('[data-f=country]').evaluate('e => getComputedStyle(e).borderColor')
-
-
-def test_a_failed_web_search_still_fills_what_was_said(app):
-    app.open()
-    app.gemini_key()
-    app.js(OPEN_ADD)
-    app.page.fill('[data-say]', 'WEBFAIL Kenya Kiambu from Test Roasters')
-    app.click('[data-read-say]', 3500)
-    assert app.page.input_value('[data-f=name]') == 'Kenya Kiambu'   # the plain read answered instead
-    assert app.page.locator('text=filled in from the web').count() == 0
-
-
 def test_gemini_failure_shows_the_reason_and_retry_works(app):
     app.open()
     app.gemini_key()

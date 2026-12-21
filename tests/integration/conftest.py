@@ -85,15 +85,6 @@ def _fake_gemini(route):
     url = route.request.url
     if '/models?' in url:
         return route.fulfill(json={'models': [{'name': 'models/gemini-flash-latest', 'supportedGenerationMethods': ['generateContent']}]})
-    body = route.request.post_data or ''
-    if 'google_search' in body:  # text + web lookup in one call
-        if 'WEBFAIL' in body:
-            return route.fulfill(status=400, json={'error': {'message': 'search is down'}})
-        if 'PARTIAL' in body:  # said: name, roaster, country; the page adds the rest
-            web = {'name': 'Kenya Kiambu', 'roaster': 'Test Roasters', 'country': 'Kenya', 'region': 'Kiambu', 'producer': 'Gatina farm',
-                   'tastingNotes': ['blackcurrant', 'rhubarb'], 'fromWeb': ['region', 'producer', 'tastingNotes']}
-            return route.fulfill(json={'candidates': [{'content': {'parts': [{'text': json.dumps(web)}]},
-                                                       'groundingMetadata': {'groundingChunks': [{'web': {'uri': 'https://x.example/a', 'title': 'testroasters.example'}}]}}]})
     return route.fulfill(json={'candidates': [{'content': {'parts': [{'text': json.dumps(GEMINI_BAG)}]}}]})
 
 
