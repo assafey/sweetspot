@@ -5,22 +5,31 @@ def mult(app):
     return app.js("import('/js/api.js').then(({ api }) => api.getSettings()).then((s) => s.weightFlowMultiplier)")
 
 
+def until_mult(app, want, secs=3):
+    """The setting is saved by an async call: wait until the machine has the value."""
+    for _ in range(int(secs * 20)):
+        if mult(app) == want:
+            return
+        app.page.wait_for_timeout(50)
+    assert mult(app) == want
+
+
 def open_calibration(app):
     app.js("import('/js/ui/overlays.js').then((o) => o.openSheet('settings', { tab: 'machine', sec: 'CALIBRATION' }))")
     app.page.wait_for_selector('[data-dripmode]')
 
 
-def test_manual_at_zero_by_default_and_it_can_go_below_zero(app):
+def test_manual_at_half_a_second_by_default_and_it_can_go_below_zero(app):
     app.open()
     open_calibration(app)
     assert app.page.locator('[data-dripmode=manual].on').count() == 1
     assert app.page.locator('[data-sw]').count() == 2
-    assert mult(app) == 0
+    assert mult(app) == 0.5
     app.click('[data-sw="0.1"]')
-    app.until("true", 1)
-    assert mult(app) == 0.1
-    app.click('[data-sw="-0.1"]'); app.click('[data-sw="-0.1"]')
-    app.until("true", 1)
+    until_mult(app, 0.6)
+    for want in (0.5, 0.4, 0.3, 0.2, 0.1, 0.0, -0.1):  # one tap at a time: the row redraws after each
+        app.click('[data-sw="-0.1"]')
+        until_mult(app, want)
     assert mult(app) == -0.1                            # negative: stop after the target
     assert '-0.1 s' in app.page.inner_text('#view, #sheet')
     app.snap('drip-manual')
