@@ -387,6 +387,13 @@ test('Gemini: one short call finds the coffee on the web, and falls back to the 
   assert.equal(p.name, 'Plain');
   assert.deepEqual(p._web, undefined);
   assert.equal(calls.length, 2);
+  // the search has its own quota (free tier): the plain read still answers
+  globalThis.fetch = fakeFetch((url, init) => {
+    if (url.includes('/models?')) return { models: [] };
+    return JSON.parse(init.body).tools ? { status: 429, body: { error: { message: 'Quota exceeded for grounding, limit: 0' } } }
+      : { candidates: [{ content: { parts: [{ text: JSON.stringify({ name: 'Said only' }) }] } }] };
+  });
+  assert.equal((await readTextWeb('x')).name, 'Said only');
   // a bad key is reported, not hidden by the fallback
   globalThis.fetch = fakeFetch((url) => url.includes('/models?') ? { models: [] } : { status: 400, body: { error: { message: 'API key not valid' } } });
   await assert.rejects(readTextWeb('x'), /key is not valid/);
