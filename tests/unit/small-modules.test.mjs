@@ -300,12 +300,14 @@ import { dripCorrection } from '../../js/drip.js';
     assert.equal(dripCorrection(shot(-0.8)).next, 0.8);
     assert.equal(dripCorrection(shot(0.2)).next, 1.0);
   });
-  test('drip: ignores time stops, manual stops, slow flow; stays in 0–3', () => {
+  test('drip: ignores time stops, manual stops, slow flow; stays in −3 to 3', () => {
     assert.equal(dripCorrection(shot(2, 2, { stoppedForTime: true })), null);
     assert.equal(dripCorrection(shot(-10)), null);
     assert.equal(dripCorrection(shot(2, 0.2)).next, 1.0);
     assert.equal(dripCorrection(shot(2, 2, { current: 3 })).next, 3);
-    assert.equal(dripCorrection(shot(-2, 2, { current: 0 })).next, 0);
+    assert.equal(dripCorrection(shot(-2, 2, { current: -3 })).next, -3);
+    assert.equal(dripCorrection(shot(-2, 2, { current: 0 })).next, -0.3); // below 0 is allowed: stop after the target
+    assert.ok(!Object.is(dripCorrection(shot(0.8, 2, { current: -0.4 })).next, -0));
     assert.equal(dripCorrection(shot(2, 2, { target: 0 })), null);
   });
 }

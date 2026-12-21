@@ -89,7 +89,7 @@ function dripRow(row, sw) {
   const seg = (on, key, label) => `<button class="pill ${on ? 'on' : ''}" data-dripmode="${key}" style="height:36px;min-width:96px">${label}</button>`;
   const desc = auto
     ? `After every shot, the app compares the weight with the target and adjusts this by itself${last ? ` · last shot ${last.over > 0 ? '+' : ''}${fx(last.over)} g, now ${fx(sw)} s` : ` · now ${fx(sw)} s`}`
-    : `Stops this many seconds of flow before the target, so the drips land on target · now ${fx(sw)} s`;
+    : `Stops this many seconds of flow before the target, so the drips land on target. Below 0 it stops after the target · now ${fx(sw)} s`;
   const ctl = auto
     ? `<span class="mono" style="min-width:64px;text-align:center">${fx(sw)} s</span>`
     : `<span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-sw="-0.1" aria-label="Less">−</button><span class="mono" style="min-width:64px;text-align:center">${fx(sw)} s</span><button class="sbtn sm" data-sw="0.1" aria-label="More">+</button></span>`;
@@ -1154,7 +1154,7 @@ function bindSheet(el) {
     catch (e) { toast('The machine did not start it: ' + e.message, 5000); }
   });
   el.querySelectorAll('[data-sw]').forEach((b) => b.addEventListener('click', () => {
-    const v = +clamp((machineCfg.s.weightFlowMultiplier || 0) + +b.dataset.sw, 0, 3).toFixed(1);
+    const v = +clamp((machineCfg.s.weightFlowMultiplier || 0) + +b.dataset.sw, -3, 3).toFixed(1) + 0;
     machineCfg.s.weightFlowMultiplier = v; renderSheet();
     machineDo(() => api.setSettings({ weightFlowMultiplier: v }));
   }));

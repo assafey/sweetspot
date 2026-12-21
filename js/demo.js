@@ -46,7 +46,7 @@ export function createDemo() {
   const devs = [{ id: 'sc1', name: 'Felicita Arc', type: 'scale', state: 'connected' }, { id: 'sc2', name: 'Decent Scale', type: 'scale', state: 'disconnected' }];
   const vis = { loaded: false, pw: '', s: { AutoUpload: true, LengthThreshold: 5, BackSync: false } };
   const cal = { flow: 1.0 };
-  const dset = { chargingMode: 'longevity', weightFlowMultiplier: 1.0 };
+  const dset = { chargingMode: 'longevity', weightFlowMultiplier: 0 };
   const presence = { userPresenceEnabled: true, sleepTimeoutMinutes: 30, keepAwakeUntil: null, schedules: [{ id: 'w1', time: '07:00', daysOfWeek: [1, 2, 3, 4, 5], enabled: true, keepAwakeFor: 120 }] };
   const store = new Map([['quickProfiles', PROFILES.slice(0, 5).map((p) => p.id)]]);
   const beans = [
