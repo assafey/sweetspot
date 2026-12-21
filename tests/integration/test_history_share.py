@@ -81,6 +81,19 @@ def test_share_asks_to_sign_in_again_when_the_plugin_has_no_login(app):
     assert app.page.locator('.sharecode span').count() == 0
 
 
+def test_share_updates_an_old_share_plugin_that_has_no_login_settings(app):
+    app.open()
+    app.connect_visualizer()
+    # the 0.1 plugin: installed, but its manifest has no Username/Password settings
+    app.js("import('/js/api.js').then(async (a) => { await a.api.installPluginRelease('x/y', 'z'); window.__installs = 0; const list = a.api.listPlugins, inst = a.api.installPluginRelease; a.api.installPluginRelease = (...r) => { window.__installs++; return inst(...r); }; a.api.listPlugins = async () => (await list()).map((p) => window.__installs ? p : { ...p, settings: undefined }); })")
+    app.wait(1200)
+    open_history(app)
+    app.hold(app.page.locator('.hitem').first)
+    app.click('[data-h=share]', 3500)
+    assert app.js('window.__installs') == 1
+    assert app.page.locator('.sharecode span').count() == 4
+
+
 def test_upload_failure_is_reported(app):
     app.open()
     app.connect_visualizer()
