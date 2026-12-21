@@ -76,8 +76,6 @@ const defaults = {
   autoSwitchScale: true, // connect another known scale when this one's battery is low or it drops out
   scaleLowBattery: 15,   // % at which to switch
   steamTempOn: 150,      // °C the steam heater goes back to when it is switched on again
-  stepAhead: false,     // Start steps early: skip to the next profile step a moment before its exit is reached
-  stepLead: 0.6,        // seconds ahead for that, learned from how long the machine takes to change step
   dripAuto: false,       // Stop early for drips: Manual (you set the seconds) or Automatic (adjusted by itself after every shot)
   dripLast: null,        // { over: g the last shot went over the target, mult: seconds it was set to }
   tempUnit: 'C',         // C | F, how temperatures are shown (the app and Decaid always use °C)

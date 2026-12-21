@@ -611,7 +611,6 @@ function renderSheet() {
           + row('Prepare for transport', 'Pushes the water out of the machine with air (air purge), so it can be moved or shipped without water inside', '<button class="btn" data-transport>Start</button>')
           + group('CALIBRATION')
           + (sw != null ? dripRow(row, sw) : '')
-          + row('Start steps early', `Moves to the next step a moment before its pressure, flow or cup-weight exit is reached, going by how fast the value is changing · ${prefs.stepAhead ? 'on' : 'off'}`, tog('stepAhead'))
           + (cal && cal.flowMultiplier != null ? row('Flow calibration', 'If a shot weighs more than the machine says it poured, raise this; if less, lower it. 1.00 is factory.', `<span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-fc="-0.01" aria-label="Lower">−</button><span class="mono" style="min-width:64px;text-align:center">${(+cal.flowMultiplier).toFixed(2)}</span><button class="sbtn sm" data-fc="0.01" aria-label="Higher">+</button></span>`) : '')
           + row('Tank level correction', `Machine reads ${state.tank.mm != null ? fx(state.tank.mm) + ' mm' : '–'} → ${state.tank.ml != null ? state.tank.ml + ' ml' : '–'}`, num('tankOffsetMm', prefs.tankOffsetMm, ' mm'))
           + group('SLEEP')
