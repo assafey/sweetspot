@@ -151,7 +151,7 @@ export function renderSetup(el) {
         </div>
       </div>
 
-      <div class="card quick">
+      <div class="card favs">
         <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:10px">
           <div class="row"><span class="label">Favorite profiles · ${quick.length} of 6 · double-tap a slot to change it</span>
             <button class="pill" data-act="all-profiles">All profiles</button></div>

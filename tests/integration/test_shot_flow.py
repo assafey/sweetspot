@@ -253,3 +253,17 @@ def test_grinder_rpm_steps_by_100_and_is_kept_per_coffee(app):
     app.click('[data-dial-done]', 600)
     assert app.state('Object.values(state.grindRpm)[0]') == 1400
     assert '1400' in app.page.locator('.dial-3 .card .label button').first.inner_text()
+
+
+def test_brew_setup_layout_fits_the_screen(app):
+    # Regression: the favorites card shared the Quick editor's class, stacking the preview
+    # below the slots and pushing "Continue to brew" off the bottom.
+    app.open()
+    app.click('[data-bean]', 1200)
+    app.settle()
+    box = app.js("""(() => { const r = (s) => document.querySelector(s).getBoundingClientRect();
+      const g = r('.favs .quick-grid'), p = r('.favs svg, .favs [style*="dashed"]'), c = r('[data-act="continue"]');
+      return { sideBySide: p.left > g.right - 1, bottom: c.bottom }; })()""")
+    assert box['sideBySide']
+    assert box['bottom'] <= 800
+    app.snap('setup-layout')
