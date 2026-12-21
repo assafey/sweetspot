@@ -70,6 +70,17 @@ def test_share_when_visualizer_has_no_code(app):
     app.wait_text('Visualizer answered HTTP 404')
 
 
+def test_share_asks_to_sign_in_again_when_the_plugin_has_no_login(app):
+    app.open()
+    app.connect_visualizer()
+    app.js("import('/js/api.js').then((a) => { const get = a.api.pluginSettings; a.api.pluginSettings = async (id) => id === 'sweetspot-visualizer.reaplugin' ? { Password: { isSet: false } } : get(id); })")
+    open_history(app)
+    app.hold(app.page.locator('.hitem').first)
+    app.click('[data-h=share]', 3000)
+    app.wait_text('Sharing signs in to Visualizer')
+    assert app.page.locator('.sharecode span').count() == 0
+
+
 def test_upload_failure_is_reported(app):
     app.open()
     app.connect_visualizer()

@@ -85,6 +85,18 @@ def _fake_gemini(route):
     url = route.request.url
     if '/models?' in url:
         return route.fulfill(json={'models': [{'name': 'models/gemini-flash-latest', 'supportedGenerationMethods': ['generateContent']}]})
+    body = route.request.post_data or ''
+    if 'google_search' in body and 'Web fail coffee' in body:
+        return route.fulfill(status=400, json={'error': {'message': 'search is down'}})
+    if 'google_search' in body:  # the web lookup: only what is missing, with its sources
+        web = {'region': 'Kiambu', 'producer': 'Gatina farm', 'tastingNotes': ['blackcurrant', 'rhubarb']}
+        return route.fulfill(json={'candidates': [{'content': {'parts': [{'text': json.dumps(web)}]},
+                                                   'groundingMetadata': {'groundingChunks': [{'web': {'uri': 'https://x.example/a', 'title': 'testroasters.example'}}]}}]})
+    if 'PARTIAL' in body:
+        GEMINI_BAG_NAME = 'Web fail coffee' if 'WEBFAIL' in body else GEMINI_BAG['name']  # a short sentence: only the name, roaster and country were said
+        part = {k: GEMINI_BAG[k] for k in ('name', 'roaster', 'country')}
+        part['name'] = GEMINI_BAG_NAME
+        return route.fulfill(json={'candidates': [{'content': {'parts': [{'text': json.dumps(part)}]}}]})
     return route.fulfill(json={'candidates': [{'content': {'parts': [{'text': json.dumps(GEMINI_BAG)}]}}]})
 
 

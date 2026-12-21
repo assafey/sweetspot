@@ -2,13 +2,41 @@
   "id": "sweetspot-visualizer.reaplugin",
   "author": "Assaf Grimberg",
   "name": "Sweetspot Visualizer",
-  "description": "Used by the Sweetspot skin: gets a Visualizer share code for a shot, so a friend can import its profile.",
-  "version": "0.1.0",
+  "description": "Used by the Sweetspot skin: signs in to Visualizer and gets a share code for a shot, so a friend can import its profile.",
+  "version": "0.2.0",
   "apiVersion": 1,
-  "permissions": ["log", "api"],
-  "settings": {},
+  "permissions": [
+    "log",
+    "api"
+  ],
+  "settings": {
+    "Username": {
+      "type": "string",
+      "label": "Visualizer email",
+      "description": "The email you sign in to visualizer.coffee with. Sweetspot fills this in when you sign in to Visualizer in its settings."
+    },
+    "Password": {
+      "type": "string",
+      "secure": true,
+      "label": "Visualizer password",
+      "description": "Stored encrypted by Decaid. Sweetspot fills this in when you sign in to Visualizer in its settings."
+    }
+  },
   "api": [
-    { "id": "status", "type": "http", "data": {} },
-    { "id": "share", "type": "http", "data": { "visualizerId": { "type": "string", "description": "Visualizer shot id" } } }
+    {
+      "id": "status",
+      "type": "http",
+      "data": {}
+    },
+    {
+      "id": "share",
+      "type": "http",
+      "data": {
+        "visualizerId": {
+          "type": "string",
+          "description": "Visualizer shot id"
+        }
+      }
+    }
   ]
 }
