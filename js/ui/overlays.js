@@ -430,7 +430,7 @@ function renderSheet() {
           <div data-dd style="font-size:15px;color:${d === 0 ? 'var(--muted)' : 'var(--amber)'}">${d === 0 ? 'Unchanged' : `Was ${fmt(draft.orig)} · ${d > 0 ? '+' : ''}${d.toFixed(1)} ${d > 0 ? 'coarser' : 'finer'}`}</div>
           <div style="display:flex;gap:10px"><button class="btn" data-nudge-d="-0.1">− 0.1 finer</button><button class="btn" data-nudge-d="0.1">+ 0.1 coarser</button></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">${chips}</div>
-          ${state.selectedBeanId ? `<div style="display:flex;align-items:center;gap:14px"><span class="label" style="min-width:90px">Grinder speed</span><button class="sbtn" data-rpm="-100" aria-label="Slower">−</button><span class="mono" data-rpmv style="font-size:36px;min-width:150px;text-align:center">${draft.rpm == null ? '–' : draft.rpm} <small style="font-size:15px">rpm</small></span><button class="sbtn" data-rpm="100" aria-label="Faster">+</button></div>` : ''}
+          ${state.selectedBeanId ? `<div style="display:flex;align-items:center;gap:14px"><span class="label" style="min-width:90px">Grinder speed</span><button class="sbtn" data-rpm="-50" aria-label="Slower">−</button><span class="mono" data-rpmv style="font-size:36px;min-width:150px;text-align:center">${draft.rpm == null ? '–' : draft.rpm} <small style="font-size:15px">rpm</small></span><button class="sbtn" data-rpm="50" aria-label="Faster">+</button></div>` : ''}
           <div style="margin-top:auto;display:flex;gap:10px"><button class="btn primary" data-dial-done style="padding:0 34px">Done</button><button class="btn" data-x>Cancel</button></div>
         </div>
         <div style="position:relative">

@@ -243,16 +243,16 @@ def test_brew_timer_stops_at_pouring_done(app):
     app.until("document.querySelector('[data-live=time]')?.textContent.startsWith('20')")
 
 
-def test_grinder_rpm_steps_by_100_and_is_kept_per_coffee(app):
+def test_grinder_rpm_steps_by_50_and_is_kept_per_coffee(app):
     app.open()
     pick_first(app)
     assert '–' in app.page.locator('.dial-3 .card .label button').first.inner_text()
     app.click('.dial-3 .card .label button', 400)   # the chip opens the grind sheet
-    app.click('[data-rpm="100"]', 200)
-    app.click('[data-rpm="100"]', 200)
+    app.click('[data-rpm="50"]', 200)
+    app.click('[data-rpm="50"]', 200)
     app.click('[data-dial-done]', 600)
-    assert app.state('Object.values(state.grindRpm)[0]') == 1400
-    assert '1400' in app.page.locator('.dial-3 .card .label button').first.inner_text()
+    assert app.state('Object.values(state.grindRpm)[0]') == 1300
+    assert '1300' in app.page.locator('.dial-3 .card .label button').first.inner_text()
 
 
 def test_brew_setup_layout_fits_the_screen(app):
