@@ -16,6 +16,8 @@ import { scales, refreshScales, searchScales, connectScale, disconnectScale, for
 import { drawDrum, dragSurface, fmt } from './dials.js';
 import { THEMES, knownThemes, probeThemes } from '../saver.js';
 import { update, updateAvailable, checkForUpdate, installUpdate, REPO } from '../updater.js';
+import { newSession, phoneUrl, receivePhotos } from '../phonescan.js';
+import { qrSvg } from '../qr.js';
 import { geminiKey, readBag, readLink, readText, searchCoffee, toForm, testKey } from '../gemini.js';
 
 const scrim = () => document.getElementById('scrim');
@@ -24,6 +26,7 @@ const drawer = () => document.getElementById('drawer');
 
 export function closeAll() {
   stopCamera();
+  stopScanPoll();
   scrim().hidden = true;
   sheet().hidden = true;
   drawer().hidden = true;
@@ -198,7 +201,7 @@ export function openSheet(kind, opts = {}) {
     const t = state.coffeeTags.tags.find((x) => x.id === opts.tagId);
     draft = { name: t ? t.name : '', color: t ? t.color : TAG_COLORS[0], confirm: false };
   }
-  if (kind === 'scanCoffee') draft = { photos: opts.photos || [], busy: false, error: null };
+  if (kind === 'scanCoffee') draft = { photos: opts.photos || [], busy: false, error: null, mode: opts.mode || 'phone', sid: newSession(), url: undefined, seenAt: 0 };
   if (kind === 'aiProgress') draft = opts.job;
   if (kind === 'geminiKey') draft = { key: '' };
   if (kind === 'grindDial' || kind === 'doseDrum' || kind === 'yieldDrum') {
@@ -368,23 +371,38 @@ function renderSheet() {
 
   if (kind === 'scanCoffee') {
     const n = draft.photos.length;
-    html = head('Scan the bag', 'Hold the bag up to the front camera. Take up to 3 photos: front, back and the label with the roast date.')
-      + `<div style="display:grid;grid-template-columns:minmax(0,1fr) 180px;gap:16px">
-        <div class="subcard" style="padding:0;overflow:hidden;position:relative;height:425px;background:#000">
-          <video data-cam autoplay playsinline muted style="width:100%;height:100%;object-fit:cover;transform:scaleX(-1)"></video>
-          <div data-cam-msg class="faint" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;font-size:14px">Starting the camera…</div>
-        </div>
-        <div style="display:flex;flex-direction:column;gap:10px;justify-content:space-between">
+    const phoneMode = draft.mode === 'phone';
+    const slots = `<div style="display:flex;flex-direction:column;gap:10px;justify-content:space-between">
           ${[0, 1, 2].map((i) => draft.photos[i]
             ? `<div style="position:relative;aspect-ratio:4/3;border-radius:12px;overflow:hidden"><img src="${draft.photos[i]}" alt="Photo ${i + 1}" style="width:100%;height:100%;object-fit:cover"><button class="close" data-del="${i}" aria-label="Remove photo ${i + 1}" style="position:absolute;top:6px;right:6px;width:36px;height:36px">${icon.close}</button></div>`
             : `<div style="aspect-ratio:4/3;border-radius:12px;border:1px dashed var(--line-2);display:flex;align-items:center;justify-content:center;color:var(--faint);font-size:13px">Photo ${i + 1}</div>`).join('')}
-        </div>
-      </div>
+        </div>`;
+    const main = phoneMode
+      ? `<div class="subcard scanqr">
+          <div class="qrbox" data-qr>${draft.url ? qrSvg(draft.url) : ''}</div>
+          <div class="qrtext">
+            <b>Scan with your phone</b>
+            ${draft.url === null
+              ? '<div class="faint">The tablet has no Wi‑Fi address to share. Connect it to Wi‑Fi, or use the tablet camera.</div>'
+              : `<div class="faint">Point your phone's camera at this code, take up to 3 photos of the bag and tap Upload. The phone must be on the same Wi‑Fi as the tablet.</div>
+                 <div class="mono faint" style="font-size:12px;word-break:break-all">${esc(draft.url || '')}</div>
+                 <div data-scan-wait style="color:${n ? 'var(--green)' : 'var(--amber)'}">${n ? `Got ${n} photo${n > 1 ? 's' : ''} from the phone` : 'Waiting for photos…'}</div>`}
+          </div>
+        </div>`
+      : `<div class="subcard" style="padding:0;overflow:hidden;position:relative;height:425px;background:#000">
+          <video data-cam autoplay playsinline muted style="width:100%;height:100%;object-fit:cover;transform:scaleX(-1)"></video>
+          <div data-cam-msg class="faint" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;font-size:14px">Starting the camera…</div>
+        </div>`;
+    html = head('Scan the bag', phoneMode ? 'Take up to 3 photos with your phone: front, back and the label with the roast date.' : 'Hold the bag up to the front camera. Take up to 3 photos: front, back and the label with the roast date.')
+      + `<div style="display:grid;grid-template-columns:minmax(0,1fr) 180px;gap:16px">${main}${slots}</div>
       ${draft.error ? `<div class="warnbox">${esc(draft.error)}</div>` : ''}
       <div class="row">
         <button class="btn" data-manual>Type it in instead</button>
+        ${phoneMode ? '' : '<button class="btn" data-mode="phone">Use the phone</button>'}
         <span style="display:flex;gap:10px">
-          <button class="btn" data-snap ${n >= 3 || draft.busy ? 'disabled style="opacity:.4"' : ''}>${icon.camera}Take photo ${n < 3 ? n + 1 : ''}</button>
+          ${phoneMode
+            ? '<button class="btn" data-mode="tablet">Use the tablet camera</button>'
+            : `<button class="btn" data-snap ${n >= 3 || draft.busy ? 'disabled style="opacity:.4"' : ''}>${icon.camera}Take photo ${n < 3 ? n + 1 : ''}</button>`}
           <button class="btn primary" data-read ${!n ? 'disabled style="opacity:.5"' : ''}>Read ${n > 1 ? n + ' photos' : 'photo'}</button>
         </span>
       </div>`;
@@ -719,7 +737,7 @@ function renderSheet() {
   el.innerHTML = html;
   if (keep) el.querySelector('.scontent').scrollTop = keep;
   bindSheet(el);
-  if (kind === 'scanCoffee') attachCamera(el);
+  if (kind === 'scanCoffee') { if (draft.mode === 'tablet') attachCamera(el); else startScanPoll(); }
   if (kind === 'grindDial' || kind === 'doseDrum' || kind === 'yieldDrum') mountDial(el, kind);
   if (kind === 'shareShot' && !draft.started) runShare();
   if (kind === 'geminiTest' && !draft.started) {
@@ -932,6 +950,28 @@ async function attachCamera(el) {
   }
 }
 
+// Phone mode: show the QR code, then look every 1.5 s for photos the phone left in the store.
+let scanPoll = null;
+function stopScanPoll() { if (scanPoll) clearInterval(scanPoll); scanPoll = null; }
+function startScanPoll() {
+  if (draft.url === undefined) {
+    const d = draft;
+    phoneUrl(d.sid).then((u) => { d.url = u; if (current && current.kind === 'scanCoffee' && draft === d && d.mode === 'phone') renderSheet(); });
+  }
+  if (scanPoll) return;
+  const d = draft;
+  let busy = false;
+  scanPoll = setInterval(async () => {
+    if (busy) return;
+    if (!current || current.kind !== 'scanCoffee' || draft !== d || d.mode !== 'phone') { stopScanPoll(); return; }
+    busy = true;
+    try {
+      const got = await receivePhotos(d.sid, d.seenAt);
+      if (got && draft === d && d.mode === 'phone') { d.seenAt = got.at; d.photos = got.photos; d.error = null; stopScanPoll(); runAi('bag', { photos: got.photos.slice() }); } // the phone's Upload is the go-ahead: no second tap
+    } catch { /* try again on the next tick */ } finally { busy = false; }
+  }, 1500);
+}
+
 function stopCamera() {
   if (stream) stream.getTracks().forEach((t) => t.stop());
   stream = null;
@@ -1050,10 +1090,11 @@ function bindSheet(el) {
     renderSheet();
   });
   el.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => { draft.photos.splice(+b.dataset.del, 1); renderSheet(); }));
+  el.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { stopCamera(); stopScanPoll(); draft.mode = b.dataset.mode; draft.error = null; renderSheet(); }));
   const manual = el.querySelector('[data-manual]');
-  if (manual) manual.addEventListener('click', () => { stopCamera(); openSheet('addCoffee'); });
+  if (manual) manual.addEventListener('click', () => { stopCamera(); stopScanPoll(); openSheet('addCoffee'); });
   const read = el.querySelector('[data-read]');
-  if (read) read.addEventListener('click', () => { stopCamera(); runAi('bag', { photos: draft.photos.slice() }); });
+  if (read) read.addEventListener('click', () => { stopCamera(); stopScanPoll(); runAi('bag', { photos: draft.photos.slice() }); });
   // Gemini key
   const keySave = el.querySelector('[data-key-save]');
   if (keySave) keySave.addEventListener('click', () => {

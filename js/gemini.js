@@ -38,11 +38,17 @@ const SCHEMA = {
   },
 };
 
-const PROMPT = `These are photos of one bag of coffee beans (front, back, label).
+const today = () => new Date().toISOString().slice(0, 10);
+
+// The prompt carries today's date: without it the model guessed the year of a
+// date like "15.12.26" or "15/12" from its training data (2024).
+export const bagPrompt = (now = today()) => `These are photos of one bag of coffee beans (front, back, label).
 Read what is printed and fill in the fields. Rules:
 - Copy names as printed; do not invent anything that is not on the bag.
 - Leave a field empty when it is not shown. Translate field values to English, but keep proper names as written.
 - Dates: return the ROAST date (not best-before) as YYYY-MM-DD. If only a best-before date is shown, leave roastDate empty.
+- Today is ${now}. Copy the year exactly as printed: a two-digit year such as 26 means 2026, so 15.12.26 is 2026-12-15. Never replace a printed year with another one. If no year is printed, use the most recent such date that is not after today.
+- Dates on bags are usually day first (DD/MM/YY or DD.MM.YY).
 - If the bag is in Hebrew or another language, still read it.
 - List in "unsure" any field you guessed or could not read clearly.`;
 
@@ -135,7 +141,7 @@ export async function readBag(photos, onStep = () => {}) {
     contents: [{
       role: 'user',
       parts: [
-        { text: PROMPT },
+        { text: bagPrompt() },
         ...photos.map((d) => ({ inlineData: { mimeType: 'image/jpeg', data: d.split(',')[1] } })),
       ],
     }],
@@ -287,8 +293,21 @@ export async function testKey(onResult) {
 }
 
 // Turn Gemini's answer into the coffee form's fields.
+// A roast date cannot be in the future: if the model put the year wrong that
+// way, the same day in an earlier year is the likely one.
+export function cleanRoastDate(d, now = today()) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d || '')) return '';
+  if (d <= now) return d;
+  const y = +now.slice(0, 4);
+  for (let year = +d.slice(0, 4) - 1; year >= y - 1; year--) {
+    const c = `${year}${d.slice(4)}`;
+    if (c <= now) return c;
+  }
+  return d;
+}
+
 export function toForm(r = {}) {
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(r.roastDate || '') ? r.roastDate : '';
+  const date = cleanRoastDate(r.roastDate);
   return {
     name: r.name || '',
     roaster: r.roaster || '',

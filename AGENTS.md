@@ -133,6 +133,7 @@ Ways to drive the demo yourself in Playwright (see `scripts/smoke.py`):
 index.html           app shell: #header #view #sheet #drawer #scrim #sleep #banner
 css/sweetspot.css    all styles; colour variables at the top
 manifest.json        skin manifest (version is stamped by the release workflow)
+js/boot.js           entry: the skin (main.js), or the phone's photo page (ui/phone.js) when opened with `?phone=<id>`
 js/main.js           view map + render loop, screen fit (zoom), sleep screen, keyboard-bar init
 js/store.js          state (one object) + prefs (localStorage); set() / emit() re-render on the next frame
 js/controller.js     boot, live streams, shot recording/metrics, all user actions (`actions.*`), Visualizer status/upload
@@ -142,6 +143,7 @@ js/profilemodel.js   DE1 profile steps ⇄ phases model (Fill/Pause/Pour/Finish)
 js/quickmodel.js     Quick profiles: Decent's simple Pressure and Flow types ⇄ preinfuse / hold / decline + weight
 js/goals.js          shot goals (from profile + user overrides) and the dial-in logic
 js/share.js          Visualizer share codes (via our plugin) and import from a code
+js/qr.js phonescan.js   the QR code, and Scan the bag with the phone: the tablet's QR opens `/?phone=<id>` on the phone, which leaves its photos in the skin store (`scan-<id>-<n>`) for the tablet to read
 js/maint.js maxtime.js scales.js steam.js tank.js updater.js gemini.js saver.js   one feature each (saver.js: the sleep screen; its paintings are css/saver/<theme>/saver-1..5.jpg with themes vangogh, ukiyoe, deco, 16:10, under 600 KB each; a theme shows in Settings only when its images exist)
 js/ui/*.js           one file per screen: header, setup (coffee + brew setup), brew, taste, history,
                      profiles, quick (the Quick editor: Decent's simple Pressure and Flow profiles), editor (the Steps editor), steamlive, overlays (menu,
