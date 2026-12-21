@@ -12,6 +12,13 @@ export const tunit = () => (useF() ? '°F' : '°C');
 export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 export const round = (v, step) => Math.round(v / step) * step;
 
+// A date as "Dec 3, 2026". Takes 'YYYY-MM-DD' or a full ISO time (read as that calendar day, whatever the time zone).
+export function fmtDate(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+  if (!m) return '';
+  return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
 export function daysSince(iso) {
   if (!iso) return null;
   const d = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);

@@ -563,3 +563,6 @@ button.npcard:active { border-color: var(--cream); }
 #phone .ph-up { height: 56px; }
 #phone .ph-up:disabled { opacity: .5; }
 #phone .ph-note { text-align: center; font-size: 13px; }
+/* A date field shows "Dec 3, 2026"; the real date input sits invisibly on top and opens the picker */
+.datefield { position: relative; display: flex; align-items: center; }
+.datefield input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
