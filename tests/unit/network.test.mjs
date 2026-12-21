@@ -25,6 +25,15 @@ test('resetScaleTimer calls the scale timer reset endpoint', async () => {
   assert.ok(f.calls.some((c) => c.url.endsWith('/api/v1/scale/timer/reset') && c.init.method === 'PUT'));
 });
 
+test('setRefillLevel posts the new refill level to the machine', async () => {
+  const f = fakeFetch(() => ({ status: 200, body: {} }));
+  globalThis.fetch = f;
+  await client.api.setRefillLevel(12);
+  const c = f.calls.find((x) => x.url.endsWith('/api/v1/machine/waterLevels'));
+  assert.equal(c.init.method, 'POST');
+  assert.deepEqual(JSON.parse(c.init.body), { refillLevel: 12 });
+});
+
 test('Decaid client: every REST call goes to the right method and path, errors carry status', async () => {
   const live = client.api;
   globalThis.fetch = fakeFetch((url, init) => {
