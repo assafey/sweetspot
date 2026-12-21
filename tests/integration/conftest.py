@@ -112,6 +112,12 @@ class App:
         self.cdp.send('Profiler.enable')
         self.cdp.send('Profiler.startPreciseCoverage', {'callCount': True, 'detailed': True})
 
+    def second(self, suffix='second'):
+        """Another page in the same browser (e.g. the phone), with coverage and error checks of its own."""
+        other = App(self.page.context.new_page(), self.base, f'{self.name}-{suffix}')
+        self.others = getattr(self, 'others', []) + [other]
+        return other
+
     # -- coverage: taken before every navigation (a new document drops the old scripts) and at the end
     def take_coverage(self):
         try:
@@ -336,6 +342,8 @@ def app(browser, base_url, request):
     page = ctx.new_page()
     a = App(page, base_url, request.node.name.replace('[', '-').replace(']', ''))
     yield a
-    a.take_coverage()
+    for x in [a] + getattr(a, 'others', []):
+        x.take_coverage()
     ctx.close()
-    assert not a.errors, 'JavaScript errors:\n' + '\n'.join(a.errors)
+    errs = [e for x in [a] + getattr(a, 'others', []) for e in x.errors]
+    assert not errs, 'JavaScript errors:\n' + '\n'.join(errs)

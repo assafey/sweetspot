@@ -101,7 +101,7 @@ def test_crawl_settings(demo, tab, sec):
 
 SHEETS = [
     ('flush', '{}'), ('water', '{}'), ('steam', '{}'), ('addCoffee', '{}'), ('pickProfile', '{}'), ('pickProfile', '{ slot: 0 }'),
-    ('grindDial', '{}'), ('doseDrum', '{}'), ('yieldDrum', '{}'), ('geminiKey', '{}'), ('geminiTest', '{}'), ('visLogin', '{}'),
+    ('grindDial', '{}'), ('doseDrum', '{}'), ('yieldDrum', '{}'), ('geminiKey', '{}'), ('scanCoffee', '{}'), ('scanCoffee', "{ mode: 'tablet' }"), ('geminiTest', '{}'), ('visLogin', '{}'),
     ('maintStart', "{ key: 'backflush' }"), ('maintStart', "{ key: 'descale' }"), ('transport', '{}'), ('newProfile', '{}'),
     ('tag', "{ back: { kind: 'addCoffee', opts: {}, draft: { name: '', tagId: '' } } }"),
 ]

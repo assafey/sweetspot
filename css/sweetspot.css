@@ -541,3 +541,25 @@ button.npcard:active { border-color: var(--cream); }
 .esec { min-height: 46px; }
 .estepitem.estop { margin-top: 6px; }
 .estepitem.estop .n { background: var(--cream); color: var(--ink); }
+
+/* Scan the bag: the QR code for the phone (tablet) and the phone's own photo page */
+.scanqr { flex-direction: row; align-items: center; gap: 40px; padding: 0 48px; height: 425px; }
+.qrbox { width: 230px; height: 230px; flex-shrink: 0; border-radius: 14px; overflow: hidden; background: var(--cream); }
+.qrtext { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+.qrtext b { font-size: 22px; }
+.qrtext .faint { font-size: 15px; line-height: 1.5; }
+#phone { position: fixed; inset: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 20px 16px 28px; box-sizing: border-box; background: var(--bg); color: var(--text); max-width: 520px; margin: 0 auto; }
+#phone .ph-head { display: flex; justify-content: space-between; align-items: baseline; }
+#phone h1 { margin: 0; font-size: 26px; font-weight: 700; }
+#phone .ph-cam { position: relative; flex: 1; min-height: 260px; border-radius: 18px; background: var(--surface); border: 1.5px solid var(--cream); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 20px; cursor: pointer; }
+#phone .ph-cam b { font-size: 20px; }
+#phone .ph-cam.off { border-color: var(--line-2); opacity: .6; }
+#phone .ph-cam input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+#phone .ph-thumbs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+#phone .ph-thumb { position: relative; aspect-ratio: 3 / 4; border-radius: 12px; overflow: hidden; background: var(--surface); }
+#phone .ph-thumb.empty { background: none; border: 1px dashed var(--line-2); }
+#phone .ph-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#phone .ph-thumb .close { position: absolute; top: 4px; right: 4px; width: 44px; height: 44px; background: #14100ccc; }
+#phone .ph-up { height: 56px; }
+#phone .ph-up:disabled { opacity: .5; }
+#phone .ph-note { text-align: center; font-size: 13px; }

@@ -163,6 +163,7 @@ export function createDemo() {
   return {
     mode: 'demo',
     machineState: () => ok({ state: { state: m.state, substate: m.substate } }),
+    info: () => ok({ version: 'demo', localIp: '192.168.1.23' }),
     machineInfo: () => ok({ model: 'DE1XL', GHC: true, version: 'demo' }),
     requestState: (s) => {
       if (s === 'idle') { run = null; m.state = 'idle'; m.substate = 'idle'; m.pressure = 0; m.flow = 0; return ok({}); }
@@ -237,8 +238,9 @@ export function createDemo() {
     addSchedule: (x) => { const s = { id: 'w' + Date.now(), enabled: true, daysOfWeek: [], ...x }; presence.schedules.push(s); return ok(s); },
     updateSchedule: (id, p) => { const s = presence.schedules.find((y) => y.id === id); Object.assign(s, p); if (p.keepAwakeFor === 0) delete s.keepAwakeFor; return ok(s); },
     deleteSchedule: (id) => { presence.schedules = presence.schedules.filter((y) => y.id !== id); return ok({}); },
-    storeGet: (k) => ok(store.has(k) ? store.get(k) : null),
-    storeSet: (k, v) => { store.set(k, v); return ok(v); },
+    // `scan-` keys (photos from the phone page) live in localStorage, so a second demo page can hand them over
+    storeGet: (k) => ok(k.startsWith('scan-') ? JSON.parse(localStorage.getItem('demo.store.' + k) || 'null') : store.has(k) ? store.get(k) : null),
+    storeSet: (k, v) => { if (k.startsWith('scan-')) localStorage.setItem('demo.store.' + k, JSON.stringify(v)); else store.set(k, v); return ok(v); },
     onMachine: (fn) => sub(listeners.machine, fn),
     onScale: (fn) => sub(listeners.scale, fn, () => ({ status: 'connected' })),
     onWaterLevels: (fn) => sub(listeners.water, fn, () => ({ currentLevel: tankMm, refillLevel: refillMm })),

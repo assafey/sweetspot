@@ -59,6 +59,7 @@ const live = {
   mode: 'live',
   // machine
   machineState: () => request('GET', '/api/v1/machine/state'),
+  info: () => request('GET', '/api/v1/info'),
   machineInfo: () => request('GET', '/api/v1/machine/info'),
   requestState: (s) => request('PUT', `/api/v1/machine/state/${s}`),
   waterLevels: () => request('GET', '/api/v1/machine/waterLevels', undefined, 6000),
