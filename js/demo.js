@@ -166,7 +166,6 @@ export function createDemo() {
     machineInfo: () => ok({ model: 'DE1XL', GHC: true, version: 'demo' }),
     requestState: (s) => {
       if (s === 'idle') { run = null; m.state = 'idle'; m.substate = 'idle'; m.pressure = 0; m.flow = 0; return ok({}); }
-      if (s === 'skipStep') return ok({}); // the demo shot follows its own curve
       if (s === 'espresso') { run = { kind: 'espresso', t0: Date.now(), samples: [] }; return ok({}); }
       const secs = s === 'flush' ? workflow.rinseData.duration : s === 'hotWater' ? Math.min(workflow.hotWaterData.volume / workflow.hotWaterData.flow, workflow.hotWaterData.duration || 1e9) : workflow.steamSettings.duration || 60;
       run = { kind: s, t0: Date.now(), until: Date.now() + secs * 1000 / SPEED };
