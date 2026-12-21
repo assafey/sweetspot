@@ -71,7 +71,7 @@ export function createDemo() {
 
   const shots = [];
   const m = { state: 'idle', substate: 'idle', pressure: 0, flow: 0, group: 78, steamT: 150 };
-  let weight = 0, tankMm = 12, run = null; // run: { kind, t0, until }
+  let weight = 0, tankMm = 12, refillMm = 8, run = null; // run: { kind, t0, until }
 
   // one finished shot for the "previous shot" overlay
   shots.push(makeShot(22, -3600));
@@ -155,7 +155,7 @@ export function createDemo() {
     });
     emit(listeners.scale, { timestamp: new Date().toISOString(), weight: weight + (Math.random() - .5) * .02, batteryLevel: 80 });
   }, 100);
-  setInterval(() => emit(listeners.water, { currentLevel: tankMm, refillLevel: 8 }), 1000);
+  setInterval(() => emit(listeners.water, { currentLevel: tankMm, refillLevel: refillMm }), 1000);
 
   const sub = (set, fn, first) => { set.add(fn); if (first) setTimeout(() => fn(first()), 50); return { close: () => set.delete(fn) }; };
   const ok = (v) => new Promise((r) => setTimeout(() => r(structuredClone(v)), 60));
@@ -171,7 +171,8 @@ export function createDemo() {
       run = { kind: s, t0: Date.now(), until: Date.now() + secs * 1000 / SPEED };
       return ok({});
     },
-    waterLevels: () => ok({ currentLevel: tankMm, refillLevel: 8 }),
+    setRefillLevel: (v) => { refillMm = v; emit(listeners.water, { currentLevel: tankMm, refillLevel: refillMm }); return ok({}); },
+    waterLevels: () => ok({ currentLevel: tankMm, refillLevel: refillMm }),
     tare: () => { weight = 0; return ok({}); },
     resetScaleTimer: () => ok({}),
     getWorkflow: () => ok(workflow),
@@ -240,7 +241,7 @@ export function createDemo() {
     storeSet: (k, v) => { store.set(k, v); return ok(v); },
     onMachine: (fn) => sub(listeners.machine, fn),
     onScale: (fn) => sub(listeners.scale, fn, () => ({ status: 'connected' })),
-    onWaterLevels: (fn) => sub(listeners.water, fn, () => ({ currentLevel: tankMm, refillLevel: 8 })),
+    onWaterLevels: (fn) => sub(listeners.water, fn, () => ({ currentLevel: tankMm, refillLevel: refillMm })),
     onAppEvents: (fn) => sub(listeners.app, fn, () => ({ event: 'workflow.snapshot', data: { workflow } })),
     // demo only: the real machine starts shots from the group head
     simulateShot: () => { run = { kind: 'espresso', t0: Date.now(), samples: [] }; },

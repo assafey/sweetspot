@@ -110,3 +110,13 @@ def test_minimum_water_never_below_200(app):
     for _ in range(8):
         app.page.locator('[data-pref=minTankMl][data-dir="-1"]').click()
     assert app.js("import('/js/store.js').then((s) => s.prefs.minTankMl)") == 200
+
+
+def test_refill_at_setting(app):
+    app.open()
+    settings(app, 'machine', 'CALIBRATION')
+    app.page.locator('[data-refill="1"]').click()
+    app.until("import('/js/api.js').then((a) => a.api.waterLevels()).then((w) => w.refillLevel === 9)")
+    for _ in range(4):
+        app.page.locator('[data-refill="-1"]').click()
+    app.until("import('/js/api.js').then((a) => a.api.waterLevels()).then((w) => w.refillLevel === 5)")

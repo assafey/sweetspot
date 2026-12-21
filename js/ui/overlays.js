@@ -613,6 +613,7 @@ function renderSheet() {
           + (sw != null ? dripRow(row, sw) : '')
           + (cal && cal.flowMultiplier != null ? row('Flow calibration', 'If a shot weighs more than the machine says it poured, raise this; if less, lower it. 1.00 is factory.', `<span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-fc="-0.01" aria-label="Lower">−</button><span class="mono" style="min-width:64px;text-align:center">${(+cal.flowMultiplier).toFixed(2)}</span><button class="sbtn sm" data-fc="0.01" aria-label="Higher">+</button></span>`) : '')
           + row('Tank level correction', `Machine reads ${state.tank.mm != null ? fx(state.tank.mm) + ' mm' : '–'} → ${state.tank.ml != null ? state.tank.ml + ' ml' : '–'}`, num('tankOffsetMm', prefs.tankOffsetMm, ' mm'))
+          + (state.tank.refillMm != null ? row('Refill at', 'The machine asks for water below this level · saved on the machine', `<span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-refill="-1" aria-label="Lower">−</button><span class="mono" style="min-width:84px;text-align:center">${Math.round(state.tank.refillMm)} mm</span><button class="sbtn sm" data-refill="1" aria-label="Higher">+</button></span>`) : '')
           + group('SLEEP')
           + row('Sleep when idle', on ? `Goes to sleep after ${p.sleepTimeoutMinutes} min with no use${awake}` : 'Off · the machine stays warm until you tap Sleep', `<button class="toggle ${on ? 'on' : ''}" data-msleep aria-label="Sleep when idle"></button>`)
           + (on ? row('Idle time before sleep', 'Any touch on this screen or use of the machine restarts it', `<span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-mto="-1" aria-label="Shorter">−</button><span class="mono" style="min-width:84px;text-align:center">${p.sleepTimeoutMinutes} min</span><button class="sbtn sm" data-mto="1" aria-label="Longer">+</button></span>`) : '')
@@ -1157,6 +1158,11 @@ function bindSheet(el) {
     const v = +clamp((machineCfg.s.weightFlowMultiplier || 0) + +b.dataset.sw, -3, 3).toFixed(1) + 0;
     machineCfg.s.weightFlowMultiplier = v; renderSheet();
     machineDo(() => api.setSettings({ weightFlowMultiplier: v }));
+  }));
+  el.querySelectorAll('[data-refill]').forEach((b) => b.addEventListener('click', () => {
+    const v = clamp(Math.round(state.tank.refillMm) + +b.dataset.refill, 3, 70);
+    state.tank = { ...state.tank, refillMm: v }; renderSheet();
+    machineDo(() => api.setRefillLevel(v));
   }));
   el.querySelectorAll('[data-fc]').forEach((b) => b.addEventListener('click', () => {
     const v = +clamp(+machineCfg.cal.flowMultiplier + +b.dataset.fc, 0.5, 1.5).toFixed(2);

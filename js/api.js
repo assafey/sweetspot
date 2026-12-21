@@ -62,6 +62,7 @@ const live = {
   machineInfo: () => request('GET', '/api/v1/machine/info'),
   requestState: (s) => request('PUT', `/api/v1/machine/state/${s}`),
   waterLevels: () => request('GET', '/api/v1/machine/waterLevels', undefined, 6000),
+  setRefillLevel: (refillLevel) => request('POST', '/api/v1/machine/waterLevels', { refillLevel }),
   tare: () => request('PUT', '/api/v1/scale/tare'),
   resetScaleTimer: () => request('PUT', '/api/v1/scale/timer/reset'),
   // workflow = profile + dose/grind/coffee + steam/hot water/rinse settings
