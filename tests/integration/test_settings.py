@@ -102,3 +102,11 @@ def test_battery_and_calibration(app):
     app.page.locator('[data-sw="0.1"]').click(); app.wait(500)
     app.page.locator('[data-fc="0.01"]').click(); app.wait(500)
     app.page.locator('[data-pref=tankOffsetMm][data-dir="1"]').click(); app.wait(300)
+
+
+def test_minimum_water_never_below_200(app):
+    app.open()
+    settings(app, 'app', 'BREWING')
+    for _ in range(8):
+        app.page.locator('[data-pref=minTankMl][data-dir="-1"]').click()
+    assert app.js("import('/js/store.js').then((s) => s.prefs.minTankMl)") == 200

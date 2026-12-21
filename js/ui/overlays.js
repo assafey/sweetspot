@@ -1,6 +1,6 @@
 // Side menu, sheets (Flush, Hot water, Steam, coffee, pickers, share code, new profile…) and the Settings page.
 
-import { state, prefs, savePrefs, set } from '../store.js';
+import { state, prefs, savePrefs, set, MIN_TANK_FLOOR_ML } from '../store.js';
 import { actions } from '../controller.js';
 import { api } from '../api.js';
 import { esc, fx, icon, clamp, round, toast, backButton, tdeg, tunit, tv, gestures } from '../util.js';
@@ -1048,7 +1048,7 @@ function bindSheet(el) {
   if (clear) clear.addEventListener('click', () => { actions.setQuickSlot(opts.slot, null); closeAll(); });
   el.querySelectorAll('[data-pref]').forEach((b) => b.addEventListener('click', () => {
     const k = b.dataset.pref, d = +b.dataset.dir;
-    const steps = { minGroupTemp: [1, 60, 95], minTankMl: [50, 0, 1500], tankOffsetMm: [1, -10, 20], steamEfficiency: [0.05, 0.2, 0.9], scaleLowBattery: [5, 5, 50], autoSaveSecs: [10, 10, 300] };
+    const steps = { minGroupTemp: [1, 60, 95], minTankMl: [50, MIN_TANK_FLOOR_ML, 1500], tankOffsetMm: [1, -10, 20], steamEfficiency: [0.05, 0.2, 0.9], scaleLowBattery: [5, 5, 50], autoSaveSecs: [10, 10, 300] };
     const [st, lo, hi] = steps[k];
     savePrefs({ [k]: +clamp(prefs[k] + d * st, lo, hi).toFixed(2) });
     renderSheet();
