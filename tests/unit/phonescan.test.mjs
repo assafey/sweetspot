@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as client from '../../js/api.js';
 import { qrMatrix, qrSvg } from '../../js/qr.js';
 import { newSession, phoneUrl, sendPhotos, receivePhotos } from '../../js/phonescan.js';
+import { fmtDate } from '../../js/util.js';
 import { bagPrompt, cleanRoastDate, toForm } from '../../js/gemini.js';
 
 test('qr: size grows with the text and the three finder squares are there', () => {
@@ -60,4 +61,11 @@ test('roast date: never in the future, only a full date', () => {
   assert.equal(cleanRoastDate('12/05', '2026-12-21'), '');
   assert.equal(cleanRoastDate('', '2026-12-21'), '');
   assert.equal(toForm({ roastDate: '2999-01-01' }).roastDate <= new Date().toISOString().slice(0, 10), true);
+});
+
+test('dates read like Dec 3, 2026, whatever the time zone', () => {
+  assert.equal(fmtDate('2026-12-03'), 'Dec 3, 2026');
+  assert.equal(fmtDate('2026-01-15T23:30:00.000Z'), 'Jan 15, 2026');
+  assert.equal(fmtDate(''), '');
+  assert.equal(fmtDate('junk'), '');
 });

@@ -250,3 +250,12 @@ def test_filter_coffees_by_tag(app):
     app.js("import('/js/controller.js').then((c) => c.actions.deleteTag(" + repr(wife) + "))")
     app.settle()
     assert len(shown(app)) == total
+
+
+def test_roast_date_reads_like_dec_3_2026(app):
+    app.open()
+    app.js(OPEN_ADD)
+    app.js("(() => { const i = document.querySelector('[data-f=roastDate]'); i.value = '2026-12-03'; i.dispatchEvent(new Event('input', { bubbles: true })); })()")
+    assert app.js("document.querySelector('[data-date-text]').textContent") == 'Dec 3, 2026'
+    assert app.js("document.querySelector('[data-f=roastDate]').value") == '2026-12-03'  # what is saved stays a plain date
+    app.snap('date')

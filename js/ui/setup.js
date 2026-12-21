@@ -2,7 +2,7 @@
 
 import { state, prefs } from '../store.js';
 import { actions, readiness } from '../controller.js';
-import { esc, fx, icon, gestures, tdeg } from '../util.js';
+import { esc, fx, icon, gestures, tdeg, fmtDate } from '../util.js';
 import { profilePreview } from './chart.js';
 import { openSheet } from './overlays.js';
 import { tagOf } from '../tags.js';
@@ -211,7 +211,7 @@ function chosenCard() {
   const list = (v) => (Array.isArray(v) ? v.join(', ') : v);
   const origin = [b.region, b.country].filter(Boolean).join(', ');
   const rows = [['Origin', origin], ['Producer', b.producer], ['Variety', list(b.variety)], ['Altitude', Array.isArray(b.altitude) && b.altitude.length ? b.altitude.join('–') + ' m' : ''],
-    ['Roasted', bt.roastDate ? new Date(bt.roastDate).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : ''], ['Notes', b.notes || bt.notes]].filter((r) => r[1]);
+    ['Roasted', fmtDate(bt.roastDate)], ['Notes', b.notes || bt.notes]].filter((r) => r[1]);
   const s = state.lastByBean[b.id], c = (s && s.workflow && s.workflow.context) || {}, p = s && s.workflow && s.workflow.profile;
   const stars = s && s.annotations && s.annotations.enjoyment ? '★'.repeat(Math.round(s.annotations.enjoyment / 2)) : '';
   return `<div class="card chosen">

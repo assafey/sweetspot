@@ -18,7 +18,7 @@ def open_scan(app):
 
 
 def sid_of(app):
-    url = app.until("document.querySelector('[data-qr] svg') && true", 3) and app.js("document.querySelector('#sheet .mono.faint').textContent")
+    url = app.until("document.querySelector('[data-qr] svg') && true", 3) and app.js("document.querySelector('[data-qr]').dataset.url")
     assert '/?phone=' in url and '&demo' in url and url.startswith('http://192.168.1.23:')
     return url.split('phone=')[1].split('&')[0]
 
@@ -27,6 +27,7 @@ def test_phone_is_the_default_and_shows_a_qr_code(app):
     open_scan(app)
     assert app.js("!!document.querySelector('[data-qr] svg')")
     assert app.js("!document.querySelector('[data-cam]')")  # the tablet camera is not started
+    assert 'http' not in app.js("document.getElementById('sheet').innerText")  # the address is in the code, not on the screen
     assert 'Waiting for photos' in app.js("document.querySelector('[data-scan-wait]').textContent")
     app.snap('qr')
 

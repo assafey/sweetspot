@@ -3,7 +3,7 @@
 import { state, prefs, savePrefs, set, MIN_TANK_FLOOR_ML } from '../store.js';
 import { actions } from '../controller.js';
 import { api } from '../api.js';
-import { esc, fx, icon, clamp, round, toast, backButton, tdeg, tunit, tv, gestures } from '../util.js';
+import { esc, fx, icon, clamp, round, toast, backButton, tdeg, tunit, tv, gestures, fmtDate } from '../util.js';
 import { TAG_COLORS } from '../tags.js';
 import { steamCurve } from '../steam.js';
 import { openHistory } from './history.js';
@@ -309,7 +309,7 @@ function renderSheet() {
   }
 
   if (kind === 'beanMenu') {
-    html = head(esc(draft.name), esc([draft.roaster, draft.roastDate && 'roasted ' + draft.roastDate].filter(Boolean).join(' · ')))
+    html = head(esc(draft.name), esc([draft.roaster, draft.roastDate && 'roasted ' + fmtDate(draft.roastDate)].filter(Boolean).join(' · ')))
       + `<div class="list" style="max-height:none">
         <button data-go="editCoffee"><span>Edit coffee</span><span class="faint">›</span></button>
         <button data-go="deleteCoffee" style="color:var(--coral)"><span>Delete coffee</span><span class="faint">›</span></button>
@@ -326,7 +326,9 @@ function renderSheet() {
     const web = new Set(draft.web || []);
     const field = (f, label, ph = '', type = 'text') => `
       <label style="display:flex;flex-direction:column;gap:6px;min-width:0"><span class="label">${label}${web.has(f) ? ' <span style="color:var(--amber)">· web</span>' : unsure.has(f) ? ' <span style="color:var(--amber)">· check</span>' : ''}</span>
-        <input class="input" type="${type}" data-f="${f}" placeholder="${ph}" value="${esc(draft[f])}" ${unsure.has(f) || web.has(f) ? 'style="border-color:var(--amber)"' : ''}></label>`;
+        ${type === 'date'
+    ? `<span class="input datefield" ${unsure.has(f) || web.has(f) ? 'style="border-color:var(--amber)"' : ''}><span data-date-text>${esc(fmtDate(draft[f]) || 'Pick a date')}</span><input type="date" data-f="${f}" value="${esc(draft[f])}" aria-label="${label}"></span>`
+    : `<input class="input" type="${type}" data-f="${f}" placeholder="${ph}" value="${esc(draft[f])}" ${unsure.has(f) || web.has(f) ? 'style="border-color:var(--amber)"' : ''}>`}</label>`;
     const from = kind === 'addCoffee' && opts.prefill && opts.prefill.fromAi;
     const scanned = from === 'bag';
     const sub = from === 'link' ? "Filled in from the roaster's page. Add the roast date from your bag, check the rest, then add it."
@@ -379,13 +381,12 @@ function renderSheet() {
         </div>`;
     const main = phoneMode
       ? `<div class="subcard scanqr">
-          <div class="qrbox" data-qr>${draft.url ? qrSvg(draft.url) : ''}</div>
+          <div class="qrbox" data-qr data-url="${esc(draft.url || '')}">${draft.url ? qrSvg(draft.url) : ''}</div>
           <div class="qrtext">
             <b>Scan with your phone</b>
             ${draft.url === null
               ? '<div class="faint">The tablet has no Wi‑Fi address to share. Connect it to Wi‑Fi, or use the tablet camera.</div>'
               : `<div class="faint">Point your phone's camera at this code, take up to 3 photos of the bag and tap Upload. The phone must be on the same Wi‑Fi as the tablet.</div>
-                 <div class="mono faint" style="font-size:12px;word-break:break-all">${esc(draft.url || '')}</div>
                  <div data-scan-wait style="color:${n ? 'var(--green)' : 'var(--amber)'}">${n ? `Got ${n} photo${n > 1 ? 's' : ''} from the phone` : 'Waiting for photos…'}</div>`}
           </div>
         </div>`
@@ -1027,7 +1028,10 @@ function bindSheet(el) {
   el.querySelectorAll('[data-milk]').forEach((b) => b.addEventListener('click', () => { const [ml, t] = b.dataset.milk.split(',').map(Number); draft.ml = ml; draft.targetC = t; renderSheet(); }));
   const fit = el.querySelector('[data-fit]');
   if (fit) fit.addEventListener('click', () => { draft.duration = +fit.dataset.fit; renderSheet(); });
-  el.querySelectorAll('[data-f]').forEach((i) => i.addEventListener('input', () => { draft[i.dataset.f] = i.value; }));
+  el.querySelectorAll('[data-f]').forEach((i) => i.addEventListener('input', () => {
+    draft[i.dataset.f] = i.value;
+    if (i.type === 'date') i.parentElement.querySelector('[data-date-text]').textContent = fmtDate(i.value) || 'Pick a date';
+  }));
   el.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', () => {
     if (opts.slot != null) actions.setQuickSlot(opts.slot, b.dataset.pick);
     actions.selectProfile(b.dataset.pick);
