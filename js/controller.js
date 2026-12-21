@@ -11,6 +11,7 @@ import { startScaleWatch } from './scales.js';
 import { onSteamSnapshot } from './ui/steamlive.js';
 import { loadMaint, countShot, countWater, markDone } from './maint.js';
 import { loadMaxTimes, maxTimeFor } from './maxtime.js';
+import { createStepAhead } from './stepahead.js';
 import { dripCorrection, makeSettler } from './drip.js';
 import { cleanTags, newTagId } from './tags.js';
 
@@ -208,7 +209,8 @@ function onMachine(s) {
     // Anywhere else, or with setup unfinished, it is stopped straight away.
     if (state.view === 'brew' || (state.view === 'setup' && readiness().ok)) startShot(); else abortShot();
   }
-  if (state.shot && m.state === 'espresso') { recordSample(); checkMaxTime(); }
+  if (state.shot && m.state === 'espresso') { recordSample(); checkMaxTime(); stepAhead(); }
+  else stepAheadState.reset();
   if (m.state !== 'espresso' && lastState === 'espresso' && state.shot) finishShot();
   lastState = m.state;
   emit();
@@ -273,6 +275,19 @@ function startShot() {
   // the clock starts with the flow (see recordSample), not with the button
   state.shot = { startedAt: Date.now(), flowAt: null, baseWeight: 0, samples: [] };
   state.view = 'brew';
+}
+
+// Start the next profile step a little before its exit value is reached.
+const stepAheadState = createStepAhead();
+function stepAhead() {
+  const s = state.shot, m = state.machine, prof = state.workflow && state.workflow.profile;
+  if (!s.flowAt || !FLOWING.has(m.substate) || !prof || !prof.steps) return;
+  const scale = state.scale.connected;
+  const go = stepAheadState.feed(Date.now(), {
+    frame: m.profileFrame, pressure: m.pressure, flow: m.flow,
+    weight: scale ? state.scale.weight - s.baseWeight : null, cupFlow: scale ? state.scale.weightFlow : null,
+  }, prof.steps);
+  if (go) api.requestState('skipStep').catch(() => {});
 }
 
 // Stop the shot when the profile's "never longer than" time is up.
