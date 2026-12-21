@@ -64,7 +64,7 @@ const defaults = {
   requireScale: true,
   showGhost: true,
   lines: { pressure: true, waterFlow: true, cupFlow: true, temp: true },
-  tankOffsetMm: 0,       // added to the machine's reading before mm→ml lookup
+  tankOffsetMm: 5,       // added to the machine's reading before mm→ml lookup (de1app does the same: the sensor sits 5 mm above the pump intake)
   waterMode: 'volume',   // hot water stops by 'volume' or by 'time'
   waterVolume: 120,      // the volume to go back to when switching from time to volume
   steamEfficiency: 0.45, // share of steam heat that reaches the milk (estimate)
@@ -89,6 +89,8 @@ export const prefs = load();
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
+    // Older versions saved 0 as the default correction; move those to the new default once.
+    if (!saved.tankOffsetV2) { if (!saved.tankOffsetMm) delete saved.tankOffsetMm; saved.tankOffsetV2 = true; }
     return { ...structuredClone(defaults), ...saved, lines: { ...defaults.lines, ...(saved.lines || {}) }, milk: { ...defaults.milk, ...(saved.milk || {}) } };
   } catch {
     return structuredClone(defaults);
