@@ -84,12 +84,16 @@ const defaults = {
   saverClock: true,      // show the time over the paintings
 };
 
+// The DE1 should never be asked to run with less water than this, so the minimum can't go lower.
+export const MIN_TANK_FLOOR_ML = 200;
+const fixTank = (p) => { if (!(p.minTankMl >= MIN_TANK_FLOOR_ML)) p.minTankMl = MIN_TANK_FLOOR_ML; return p; };
+
 export const prefs = load();
 
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
-    return { ...structuredClone(defaults), ...saved, lines: { ...defaults.lines, ...(saved.lines || {}) }, milk: { ...defaults.milk, ...(saved.milk || {}) } };
+    return fixTank({ ...structuredClone(defaults), ...saved, lines: { ...defaults.lines, ...(saved.lines || {}) }, milk: { ...defaults.milk, ...(saved.milk || {}) } });
   } catch {
     return structuredClone(defaults);
   }
@@ -97,6 +101,7 @@ function load() {
 
 export function savePrefs(patch = {}) {
   Object.assign(prefs, patch);
+  fixTank(prefs);
   try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch { /* storage unavailable */ }
   emit();
 }
