@@ -11,7 +11,7 @@ import { startScaleWatch } from './scales.js';
 import { onSteamSnapshot } from './ui/steamlive.js';
 import { loadMaint, countShot, countWater, markDone } from './maint.js';
 import { loadMaxTimes, maxTimeFor } from './maxtime.js';
-import { dripCorrection } from './drip.js';
+import { dripCorrection, makeSettler } from './drip.js';
 import { cleanTags, newTagId } from './tags.js';
 
 const KIND_TO_STATE = { flush: 'flush', water: 'hotWater', steam: 'steam' };
@@ -345,11 +345,22 @@ async function autoDrip(shot, stoppedForTime, baseWeight) {
     // The drips keep falling after the machine leaves the shot, so watch the scale
     // for a few more seconds (the cup may be lifted off sooner).
     let yieldG = shot.metrics && shot.metrics.yield;
-    for (let i = 0; i < 16 && yieldG != null && state.scale.connected; i++) {
-      await new Promise((r) => setTimeout(r, 250));
-      const w = state.scale.weight - baseWeight;
-      if (w < yieldG - 1) break; // cup lifted
-      yieldG = Math.max(yieldG, w);
+    if (yieldG != null && state.scale.connected) {
+      const settle = makeSettler(yieldG);
+      for (let i = 0; i < 24; i++) {
+        await new Promise((r) => setTimeout(r, 250));
+        if (!state.scale.connected) break;
+        const r = settle(state.scale.weight - baseWeight);
+        if (r.state === 'bad') return; // the scale was touched: learn nothing from this shot
+        yieldG = r.yieldG;
+        if (r.state === 'done') break;
+      }
+      // the Taste screen and the saved rating should show what is really in the cup
+      if (yieldG > shot.metrics.yield && state.lastShot && state.lastShot.samples === shot.samples) {
+        shot.metrics.yield = yieldG;
+        if (shot.metrics.dose) shot.metrics.ratio = yieldG / shot.metrics.dose;
+        emit();
+      }
     }
     const cfg = await api.getSettings();
     const r = dripCorrection({ samples: shot.samples, yieldG, target: shot.context.targetYield, current: cfg.weightFlowMultiplier, stoppedForTime });

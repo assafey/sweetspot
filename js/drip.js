@@ -25,3 +25,20 @@ export function dripCorrection({ samples, yieldG, target, current, stoppedForTim
   const next = Math.max(DRIP_MIN, Math.min(DRIP_MAX, Math.round((current + delta) * 10) / 10));
   return { over, next };
 }
+
+// Watches the scale after a shot while the last drips land. Feed it one reading
+// (grams, tare removed) every 250 ms. It answers 'more' (keep watching), 'done'
+// (settled, or the cup was lifted: use .yieldG) or 'bad' (a hand or a knock moved
+// the scale: don't learn from this shot). Drips are slow, so a jump of over 1 g in
+// one reading (after the first) is not coffee; neither is a total of more than 5 g after the shot.
+export const SETTLE_MAX_JUMP_G = 1, SETTLE_MAX_EXTRA_G = 5, SETTLE_STILL_READS = 6;
+export function makeSettler(recordedYield) {
+  let best = recordedYield, prev = null, still = 0; // the first reading may sit a little above the last recorded sample
+  return (w) => {
+    if ((prev != null && w - prev > SETTLE_MAX_JUMP_G) || w - recordedYield > SETTLE_MAX_EXTRA_G) return { state: 'bad' };
+    if (w < best - 1) return { state: 'done', yieldG: best }; // cup lifted off
+    if (w > best + 0.05) { best = w; still = 0; } else still++;
+    prev = w;
+    return still >= SETTLE_STILL_READS ? { state: 'done', yieldG: best } : { state: 'more', yieldG: best };
+  };
+}

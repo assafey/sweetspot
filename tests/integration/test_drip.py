@@ -47,3 +47,14 @@ def test_manual_leaves_the_value_alone(app):
     before = mult(app)
     app.shot_to_taste()
     assert mult(app) == before
+
+
+def test_a_knock_on_the_scale_after_the_shot_teaches_nothing(app):
+    app.open()
+    app.js("import('/js/api.js').then(({ api }) => api.setSettings({ weightFlowMultiplier: 0 }))")
+    app.start_shot()
+    app.wait_view('taste', 30)
+    app.js("import('/js/api.js').then(({ api }) => api.putOnScale && api.putOnScale(8))")  # a hand on the scale
+    app.wait(2500)  # the app itself watches the scale for a moment after the shot
+    assert app.state('prefs.dripLast') is None
+    assert mult(app) == 0
