@@ -209,7 +209,7 @@ function onMachine(s) {
     // Anywhere else, or with setup unfinished, it is stopped straight away.
     if (state.view === 'brew' || (state.view === 'setup' && readiness().ok)) startShot(); else abortShot();
   }
-  if (state.shot && m.state === 'espresso') { recordSample(); checkMaxTime(); stepAhead(); }
+  if (state.shot && m.state === 'espresso') { recordSample(); checkMaxTime(); stepAhead('machine'); }
   else stepAheadState.reset();
   if (m.state !== 'espresso' && lastState === 'espresso' && state.shot) finishShot();
   lastState = m.state;
@@ -227,6 +227,7 @@ function onScale(msg) {
   if (!('weight' in msg)) return;
   state.scale.connected = true;
   state.scale.weight = msg.weight;
+  if (state.shot) stepAhead('scale');
   // cup flow = slope of weight over the last ~1.2 s (least squares)
   const t = Date.now() / 1000;
   weightBuf.push([t, msg.weight]);
@@ -277,17 +278,18 @@ function startShot() {
   state.view = 'brew';
 }
 
-// Start the next profile step a little before its exit value is reached.
-const stepAheadState = createStepAhead();
-function stepAhead() {
+// Start the next profile step a little before its exit value is reached
+// (Settings → Machine → Calibration → Start steps early; off until switched on).
+const stepAheadState = createStepAhead(prefs.stepLead);
+function stepAhead(src) {
   const s = state.shot, m = state.machine, prof = state.workflow && state.workflow.profile;
-  if (!s.flowAt || !FLOWING.has(m.substate) || !prof || !prof.steps) return;
+  if (!prefs.stepAhead || !s || !s.flowAt || !FLOWING.has(m.substate) || !prof || !prof.steps) return;
   const scale = state.scale.connected;
-  const go = stepAheadState.feed(Date.now(), {
-    frame: m.profileFrame, pressure: m.pressure, flow: m.flow,
-    weight: scale ? state.scale.weight - s.baseWeight : null, cupFlow: scale ? state.scale.weightFlow : null,
-  }, prof.steps);
-  if (go) api.requestState('skipStep').catch(() => {});
+  const r = stepAheadState.feed(Date.now(), {
+    frame: m.profileFrame, pressure: m.pressure, flow: m.flow, weight: scale ? state.scale.weight - s.baseWeight : null,
+  }, prof.steps, src);
+  if (r.learned != null) savePrefs({ stepLead: Math.round(r.learned * 100) / 100 });
+  if (r.go) api.requestState('skipStep').catch(() => {});
 }
 
 // Stop the shot when the profile's "never longer than" time is up.
