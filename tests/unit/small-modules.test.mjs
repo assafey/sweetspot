@@ -141,6 +141,9 @@ test('store: set/emit/subscribe and saved preferences', async () => {
   savePrefs({ minTankMl: 250 });
   assert.equal(JSON.parse(localStorage.getItem('sweetspot.prefs.v1')).minTankMl, 250);
   assert.equal(prefs.minTankMl, 250);
+  savePrefs({ minTankMl: 50 });
+  assert.equal(prefs.minTankMl, 200, 'minimum water never goes below 200 ml');
+  savePrefs({ minTankMl: 300 });
 });
 
 test('util helpers', async () => {
