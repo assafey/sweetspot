@@ -241,3 +241,15 @@ def test_brew_timer_stops_at_pouring_done(app):
         { t: 27, pressure: 0, flow: 0, temp: 90, weight: 36, substate: 'pouringDone' } ] };
       s.emit(); })()""")
     app.until("document.querySelector('[data-live=time]')?.textContent.startsWith('20')")
+
+
+def test_grinder_rpm_steps_by_100_and_is_kept_per_coffee(app):
+    app.open()
+    pick_first(app)
+    assert '–' in app.page.locator('.dial-3 .card .label button').first.inner_text()
+    app.click('.dial-3 .card .label button', 400)   # the chip opens the grind sheet
+    app.click('[data-rpm="100"]', 200)
+    app.click('[data-rpm="100"]', 200)
+    app.click('[data-dial-done]', 600)
+    assert app.state('Object.values(state.grindRpm)[0]') == 1400
+    assert '1400' in app.page.locator('.dial-3 .card .label button').first.inner_text()

@@ -205,6 +205,7 @@ export function openSheet(kind, opts = {}) {
     const ctx = (state.workflow && state.workflow.context) || {};
     const v = kind === 'grindDial' ? (parseFloat(ctx.grinderSetting) || 0) : kind === 'doseDrum' ? (ctx.targetDoseWeight || 18) : (ctx.targetYield || (ctx.targetDoseWeight || 18) * 2);
     draft = { v: Math.round(v * 10) / 10, orig: Math.round(v * 10) / 10 };
+    if (kind === 'grindDial') draft.rpm = (state.selectedBeanId && state.grindRpm[state.selectedBeanId]) ?? null;
   }
   if (kind === 'geminiTest') draft = { results: {}, done: false };
   if (kind === 'shareShot') draft = { msg: 'Getting a code…', code: null, error: null, manual: false, shot: opts.shot };
@@ -429,6 +430,7 @@ function renderSheet() {
           <div data-dd style="font-size:15px;color:${d === 0 ? 'var(--muted)' : 'var(--amber)'}">${d === 0 ? 'Unchanged' : `Was ${fmt(draft.orig)} · ${d > 0 ? '+' : ''}${d.toFixed(1)} ${d > 0 ? 'coarser' : 'finer'}`}</div>
           <div style="display:flex;gap:10px"><button class="btn" data-nudge-d="-0.1">− 0.1 finer</button><button class="btn" data-nudge-d="0.1">+ 0.1 coarser</button></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">${chips}</div>
+          ${state.selectedBeanId ? `<div style="display:flex;align-items:center;gap:14px"><span class="label" style="min-width:90px">Grinder speed</span><button class="sbtn" data-rpm="-100" aria-label="Slower">−</button><span class="mono" data-rpmv style="font-size:36px;min-width:150px;text-align:center">${draft.rpm == null ? '–' : draft.rpm} <small style="font-size:15px">rpm</small></span><button class="sbtn" data-rpm="100" aria-label="Faster">+</button></div>` : ''}
           <div style="margin-top:auto;display:flex;gap:10px"><button class="btn primary" data-dial-done style="padding:0 34px">Done</button><button class="btn" data-x>Cancel</button></div>
         </div>
         <div style="position:relative">
@@ -975,11 +977,12 @@ function bindSheet(el) {
   if (aiR) aiR.addEventListener('click', () => { const j = draft; runAi(j.kind, j.kind === 'bag' ? { photos: j.photos } : j.kind === 'link' ? { url: j.url, form: j.form } : { text: j.text, form: j.form }); });
   el.querySelectorAll('[data-nudge-d]').forEach((b) => b.addEventListener('click', () => { draft.v = Math.max(current.kind === 'grindDial' ? -10 : 0, Math.round((draft.v + +b.dataset.nudgeD) * 10) / 10); renderSheet(); }));
   el.querySelectorAll('[data-set-v]').forEach((b) => b.addEventListener('click', () => { draft.v = +b.dataset.setV; renderSheet(); }));
+  el.querySelectorAll('[data-rpm]').forEach((b) => b.addEventListener('click', () => { draft.rpm = Math.max(0, (draft.rpm == null ? 1200 : draft.rpm) + +b.dataset.rpm); renderSheet(); }));
   const dreset = el.querySelector('[data-dial-reset]');
   if (dreset) dreset.addEventListener('click', () => { draft.v = draft.orig; renderSheet(); });
   const ddone = el.querySelector('[data-dial-done]');
   if (ddone) ddone.addEventListener('click', () => {
-    if (kind === 'grindDial') actions.setGrind(draft.v);
+    if (kind === 'grindDial') { actions.setGrind(draft.v); if (draft.rpm != null) actions.setGrindRpm(draft.rpm); }
     if (kind === 'doseDrum') actions.setDose(draft.v);
     if (kind === 'yieldDrum') actions.setYield(draft.v);
     closeAll();

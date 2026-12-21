@@ -10,9 +10,11 @@ import { dueItems, progress, fmtUsed } from '../maint.js';
 
 let query = '';
 
+const rpmNow = () => (state.selectedBeanId ? state.grindRpm[state.selectedBeanId] : null) ?? null;
+
 export function setupKey() {
   const ctx = (state.workflow && state.workflow.context) || {};
-  return JSON.stringify([sortBy, activeFilter(), dueItems().map((i) => i.key), state.beans.map((b) => [b.id, b.ageDays]), state.lastByBean, state.coffeeTags, state.recipe, state.filled, state.selectedBeanId, state.selectedProfileId, state.yieldFromProfile, query, ctx.grinderSetting, ctx.targetDoseWeight, ctx.targetYield,
+  return JSON.stringify([sortBy, activeFilter(), dueItems().map((i) => i.key), state.beans.map((b) => [b.id, b.ageDays]), state.lastByBean, state.coffeeTags, state.recipe, state.filled, state.selectedBeanId, state.grindRpm, state.selectedProfileId, state.yieldFromProfile, query, ctx.grinderSetting, ctx.targetDoseWeight, ctx.targetYield,
     state.workflow && state.workflow.profile && state.workflow.profile.title, state.quickProfiles, state.profiles.length]);
 }
 
@@ -126,7 +128,7 @@ export function renderSetup(el) {
       ${recipeBanner()}
       <div class="dial-3">
         <div class="card">
-          <div class="row label"><span>Grind</span></div>
+          <div class="row label"><span>Grind</span><button class="mono" data-open="grindDial" aria-label="Open the grind dial to set the grinder speed" style="height:28px;padding:0 10px;border-radius:14px;background:var(--surface-3);color:var(--text);font-size:13px">${rpmNow() == null ? '–' : rpmNow()} <small>rpm</small></button></div>
           <div class="stepper"><button class="sbtn" data-nudge="grind" data-dir="-1" aria-label="Grind finer">−</button>
             <button class="bigval${unset('grind')}" data-open="grindDial" aria-label="Open the grind dial">${state.filled.grind || !isNew() ? esc(ctx.grinderSetting || '–') : '–'}</button>
             <button class="sbtn" data-nudge="grind" data-dir="1" aria-label="Grind coarser">+</button></div>

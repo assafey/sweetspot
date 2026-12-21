@@ -92,6 +92,8 @@ export async function loadLastShots() {
   state.lastByBean = Object.fromEntries(pairs);
   const ng = await api.storeGet('nextGrind').catch(() => null);
   state.nextGrind = ng && typeof ng === 'object' ? ng : {};
+  const gr = await api.storeGet('grindRpm').catch(() => null);
+  state.grindRpm = gr && typeof gr === 'object' ? gr : {};
   emit();
 }
 
@@ -561,6 +563,14 @@ const actions2 = {
     state.nextGrind = { ...state.nextGrind, [id]: +(+v).toFixed(1) };
     emit();
     api.storeSet('nextGrind', state.nextGrind).catch(() => {});
+  },
+
+  setGrindRpm(v) {
+    const id = state.selectedBeanId;
+    if (!id) return;
+    state.grindRpm = { ...state.grindRpm, [id]: Math.max(0, Math.round(+v)) };
+    emit();
+    api.storeSet('grindRpm', state.grindRpm).catch(() => {});
   },
 
   // Tags are optional: a coffee has one tag or none.
