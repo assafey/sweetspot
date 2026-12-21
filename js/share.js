@@ -35,11 +35,33 @@ export async function ensureSharePlugin(onStep = () => {}) {
   if (p && !(p.loaded || p.autoLoad)) { onStep('Starting the plugin…'); await api.enablePlugin(SHARE_PLUGIN, true); }
 }
 
+// Visualizer gives share codes only to a signed-in website session, so the share
+// plugin signs in itself. Decaid never hands a saved password to another plugin,
+// so the sign-in sheet (Settings > Visualizer) also saves the login here.
+export async function saveShareLogin(username, password) {
+  try {
+    if (!(await findPlugin(SHARE_PLUGIN))) return;
+    const s = { Username: username };
+    if (password) s.Password = password;
+    await api.setPluginSettings(SHARE_PLUGIN, s);
+  } catch { /* sharing reports a missing login itself */ }
+}
+
+async function hasShareLogin() {
+  const s = await api.pluginSettings(SHARE_PLUGIN);
+  return !!(s && s.Username && s.Password && s.Password.isSet);
+}
+
 // A share code for one stored shot: uploads it to Visualizer first if needed.
 export async function shareCodeFor(shot, onStep = () => {}) {
   let vid = visIdOf(shot);
   if (!vid) { onStep('Uploading the shot to Visualizer…'); vid = await uploadShot(shot.id); }
   await ensureSharePlugin(onStep);
+  if (!(await hasShareLogin())) {
+    const err = new Error('Sharing signs in to Visualizer. Open Settings → App → Visualizer → Change and save your email and password once more.');
+    err.needsVisualizer = true;
+    throw err;
+  }
   onStep('Getting a code from Visualizer…');
   const r = await api.pluginCall(SHARE_PLUGIN, 'share', { visualizerId: vid });
   if (!r || !r.code) throw new Error((r && r.error) || 'Visualizer did not return a code');

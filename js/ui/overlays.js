@@ -10,7 +10,7 @@ import { openHistory } from './history.js';
 import { openProfiles, selectAfterSave } from './profiles.js';
 import { openQuick } from './quick.js';
 import { openNewEditor } from './editor.js';
-import { shareCodeFor, importCode, PLUGIN_SOURCE } from '../share.js';
+import { shareCodeFor, importCode, saveShareLogin, PLUGIN_SOURCE } from '../share.js';
 import { ITEMS, maint, progress, markDone, setPlan, fmtUsed } from '../maint.js';
 import { scales, refreshScales, searchScales, connectScale, disconnectScale, forgetScale } from '../scales.js';
 import { drawDrum, dragSurface, fmt } from './dials.js';
@@ -1200,6 +1200,7 @@ function bindSheet(el) {
         const r = await api.pluginCall(VIS, 'verifyCredentials', { username: user, password: pass });
         if (!r || !r.valid) throw new Error('Visualizer did not accept that email and password');
         await api.setPluginSettings(VIS, { Username: user, Password: pass });
+        await saveShareLogin(user, pass);
       } else await api.setPluginSettings(VIS, { Username: user });
       toast('Visualizer account saved');
       await loadVis();

@@ -25,6 +25,21 @@ def test_visualizer_turn_on_and_sign_in(app):
     assert app.state('state.vis.auto') is False
 
 
+def test_visualizer_sign_in_also_saves_the_login_for_sharing(app):
+    # Visualizer gives share codes only to a signed-in session, so the share plugin needs the login too
+    app.open()
+    app.js("import('/js/api.js').then(async (a) => { await a.api.installPluginRelease('x/y', 'z'); window.__saved = []; const set = a.api.setPluginSettings; a.api.setPluginSettings = (id, p) => { window.__saved.push([id, { ...p }]); return set(id, p); }; })")
+    app.wait(1200)
+    settings(app, 'app', 'VISUALIZER')
+    app.click('[data-vis-on]', 800)
+    app.click('[data-go=visLogin]', 400)
+    app.page.fill('[data-vu]', 'me@example.com')
+    app.page.fill('[data-vp]', 'secret-password')
+    app.click('[data-vis-save]', 1500)
+    saved = app.js("window.__saved.filter((x) => x[0] === 'sweetspot-visualizer.reaplugin')")
+    assert saved and saved[0][1] == {'Username': 'me@example.com', 'Password': 'secret-password'}, saved
+
+
 def test_gemini_key_add_test_remove(app):
     app.open()
     settings(app, 'app', 'COFFEE READING')
