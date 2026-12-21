@@ -23,8 +23,10 @@ async function findPlugin(id) {
 // Make sure the share plugin is installed and running. onStep(text) reports progress.
 export async function ensureSharePlugin(onStep = () => {}) {
   let p = await findPlugin(SHARE_PLUGIN);
-  if (!p) {
-    onStep('Installing the Sweetspot Visualizer plugin…');
+  // version 0.1 had no login settings: install the new one over it
+  const outdated = p && !(p.settings && p.settings.Username);
+  if (!p || outdated) {
+    onStep(outdated ? 'Updating the Sweetspot Visualizer plugin…' : 'Installing the Sweetspot Visualizer plugin…');
     try { await api.installPluginRelease(PLUGIN_SOURCE.repo, PLUGIN_SOURCE.assetName); } catch (e) {
       const err = new Error(`Decaid did not install the plugin (${e.message}).`);
       err.needsManualInstall = true;
@@ -37,10 +39,11 @@ export async function ensureSharePlugin(onStep = () => {}) {
 
 // Visualizer gives share codes only to a signed-in website session, so the share
 // plugin signs in itself. Decaid never hands a saved password to another plugin,
-// so the sign-in sheet (Settings > Visualizer) also saves the login here.
+// so the sign-in sheet (Settings > Visualizer) also saves the login here,
+// installing or updating the plugin first if needed.
 export async function saveShareLogin(username, password) {
   try {
-    if (!(await findPlugin(SHARE_PLUGIN))) return;
+    await ensureSharePlugin();
     const s = { Username: username };
     if (password) s.Password = password;
     await api.setPluginSettings(SHARE_PLUGIN, s);

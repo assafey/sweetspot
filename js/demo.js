@@ -225,7 +225,7 @@ export function createDemo() {
     setBrightness: () => ok({}),
     getCalibration: () => ok({ flowMultiplier: cal.flow }),
     setCalibration: (v) => { cal.flow = v; return ok({}); },
-    listPlugins: () => ok([{ id: 'visualizer.reaplugin', name: 'Visualizer upload', loaded: vis.loaded, autoLoad: vis.loaded }, ...(vis.share ? [{ id: 'sweetspot-visualizer.reaplugin', name: 'Sweetspot Visualizer', loaded: vis.share === 'on', autoLoad: vis.share === 'on' }] : [])]),
+    listPlugins: () => ok([{ id: 'visualizer.reaplugin', name: 'Visualizer upload', loaded: vis.loaded, autoLoad: vis.loaded }, ...(vis.share ? [{ id: 'sweetspot-visualizer.reaplugin', name: 'Sweetspot Visualizer', settings: { Username: {}, Password: {} }, loaded: vis.share === 'on', autoLoad: vis.share === 'on' }] : [])]),
     installPluginRelease: () => { vis.share = 'on'; return new Promise((r) => setTimeout(() => r({ message: 'Plugin installed' }), 900)); },
     pluginSettings: () => ok({ ...vis.s, Password: { isSet: !!vis.pw } }),
     setPluginSettings: (id, p) => { if ('Password' in p) { vis.pw = p.Password; delete p.Password; } Object.assign(vis.s, p); return ok(vis.s); },
