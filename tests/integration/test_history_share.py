@@ -94,3 +94,18 @@ def test_delete_from_the_hold_menu(app):
         assert app.page.locator('.pmenu').count() == 0
     else:
         app.wait_text('No shots yet')
+
+
+def test_history_shows_grinder_rpm_and_target_yield(app):
+    app.open()
+    app.click('[data-bean]', 800)                  # first coffee
+    app.click('[data-open=grindDial]', 400)
+    app.click('[data-rpm="100"]', 200)             # unset starts from 1200, so 1300
+    app.click('[data-dial-done]', 600)
+    app.shot_to_taste()
+    app.click('[data-act=save]', 1200)
+    app.mod('ui/history.js', 'm.openHistory()')
+    app.wait(900)
+    assert '1300 rpm' in app.page.locator('.hitem .meta').first.inner_text()
+    assert 'rpm' in app.page.locator('.hdetail .faint').first.inner_text()
+    assert 'target' in app.page.locator('.hdetail .faint').first.inner_text()

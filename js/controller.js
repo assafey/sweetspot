@@ -410,6 +410,8 @@ export async function uploadShot(id) {
   return String(vid);
 }
 
+const rpmNow = () => (state.selectedBeanId ? state.grindRpm[state.selectedBeanId] : undefined) ?? undefined;
+
 async function annotate(id, t, shot) {
   // keep what others stored in extras (the Visualizer plugin keeps its id there)
   let extras = {};
@@ -419,7 +421,7 @@ async function annotate(id, t, shot) {
       enjoyment: t.rating ? t.rating * 2 : undefined, // Decaid uses 0–10
       espressoNotes: t.notes || undefined,
       actualYield: shot.metrics && shot.metrics.yield ? +shot.metrics.yield.toFixed(1) : undefined,
-      extras: { ...extras, sweetspot: { balance: t.balance, body: t.body } },
+      extras: { ...extras, sweetspot: { balance: t.balance, body: t.body, rpm: rpmNow() } },
     },
   });
 }
