@@ -192,48 +192,6 @@ What they said: ${JSON.stringify(text)}` }] }],
   return JSON.parse(out);
 }
 
-// Text → coffee in ONE short call: Gemini finds the coffee's own page (the roaster's site
-// or the coffee's page) with Google Search, looks only at the top one or two results and
-// fills what was not said. Said fields come from the text; the rest only when it is sure
-// this is the same coffee. Returns the usual fields plus _web (keys filled from the web)
-// and _sources. If the search is slow or fails, the plain fast read is used instead.
-const WEB_KEYS = { roaster: 'roaster', country: 'country', region: 'region', producer: 'producer', variety: 'variety', processing: 'processing', roastLevel: 'roastLevel', altitudeMin: 'altitude', altitudeMax: 'altitude', tastingNotes: 'notes' };
-export async function readTextWeb(text, onStep = () => {}) {
-  const key = geminiKey.get();
-  if (!key) throw new Error('Add your Gemini API key in Settings → App first');
-  const body = {
-    contents: [{ role: 'user', parts: [{ text: `Coffee bag details, typed or dictated (may have spelling or speech mistakes, any language): ${JSON.stringify(text)}
-
-Do ONE Google search for this coffee on the roaster's own website or the coffee's own page. Use only the top 1-2 results, no further research.
-Answer with ONLY a JSON object (no markdown) with keys: ${FIELDS}, fromWeb.
-- Take what the text says (fix spelling of coffee terms). Today is ${new Date().toISOString().slice(0, 10)}: roastDate (YYYY-MM-DD) comes only from the text, never from the web.
-- Fill a missing field from the page only if the page is this exact coffee; otherwise leave it empty. Never guess.
-- variety, tastingNotes are arrays; altitudeMin, altitudeMax, weightGrams numbers; roastLevel one of light, medium-light, medium, medium-dark, dark.
-- fromWeb: array of the keys that you filled from the page (not from the text).` }] }],
-    tools: [{ google_search: {} }],
-    generationConfig: { temperature: 0.1, maxOutputTokens: 800 },
-  };
-  let out;
-  let sources = [];
-  try {
-    const { res } = await ask(key, body, onStep, { fast: true, once: true, timeout: 25000 });
-    if (!res.ok) await fail(res);
-    const data = await res.json();
-    const cand = (data.candidates || [])[0] || {};
-    const t = (cand.content || {}).parts?.map((p) => p.text || '').join('') || '';
-    out = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
-    const seen = new Set();
-    sources = (((cand.groundingMetadata || {}).groundingChunks) || []).map((c) => c.web || {}).filter((w) => w.uri)
-      .map((w) => ({ title: w.title || '', url: w.uri })).filter((w) => !seen.has(w.title || w.url) && seen.add(w.title || w.url)).slice(0, 2);
-  } catch (e) {
-    if (/API key is not valid|quota/i.test(e.message)) throw e;
-    return readText(text, onStep); // search slow or failed: just read what was said
-  }
-  const web = [...new Set((out.fromWeb || []).map((k) => WEB_KEYS[k]).filter(Boolean))];
-  delete out.fromWeb;
-  return { ...out, _web: web, _sources: web.length ? sources : [] };
-}
-
 // Reads a roaster's product page. Gemini opens the URL itself (its URL context
 // tool), so the tablet doesn't need to fetch the page.
 const FIELDS = Object.keys(SCHEMA.properties).join(', ');
