@@ -35,7 +35,7 @@ Real screenshots of the app on the demo machine, at the tablet's 1280×800.
 ## Install on the machine
 
 1. In Decaid open the skin selector (Settings → Web Interface → Active Skin, or Launcher → Skins → cogwheel) and choose **Install skin → GitHub Release**.
-2. Enter repository `assafey/sweetspot` and file `sweetspot.zip`.
+2. Enter repository `assafey/sweetspot`. The asset name can stay empty (or use `sweetspot.zip`).
 
 After that it updates itself. Every change merged into `main` (after all tests pass) publishes a release, and Sweetspot installs it while the machine is idle (Settings → App → Updates).
 

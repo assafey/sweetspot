@@ -194,7 +194,11 @@ jobs:
       - name: Publish
         if: steps.v.outputs.skip == 'false'
         run: |
-          gh release create "v${{ steps.v.outputs.version }}" dist/sweetspot.zip dist/sweetspot-visualizer-plugin.zip \
+          # Decaid's "Install skin from GitHub release" with no asset name takes the first .zip in
+          # GitHub's (alphabetical) list. "sweetspot-skin.zip" sorts before the plugin zip, so an empty
+          # name installs the skin. Same file as sweetspot.zip, which the tablet's updater keeps using.
+          cp dist/sweetspot.zip dist/sweetspot-skin.zip
+          gh release create "v${{ steps.v.outputs.version }}" dist/sweetspot.zip dist/sweetspot-skin.zip dist/sweetspot-visualizer-plugin.zip \
             --title "Sweetspot v${{ steps.v.outputs.version }}" \
             --notes "$(git log -1 --pretty=%B)" \
             --target "$GITHUB_SHA"
