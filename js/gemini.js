@@ -173,6 +173,49 @@ What they said: ${JSON.stringify(text)}` }] }],
   return JSON.parse(out);
 }
 
+// Fields the web may fill in. Never the roast date (only the bag knows it), the
+// bag weight or the decaf flag: those belong to the bag in hand.
+const WEB_FIELDS = ['roaster', 'country', 'region', 'producer', 'variety', 'processing', 'roastLevel', 'altitudeMin', 'altitudeMax', 'tastingNotes'];
+
+// Searches Google (Gemini's Search grounding) for the coffee that was read or
+// said and returns only the fields that were missing and that it is sure belong
+// to this exact coffee. Returns { found: {…}, sources: [{title, url}] }.
+export async function searchCoffee(read, onStep = () => {}) {
+  const key = geminiKey.get();
+  if (!key) throw new Error('Add your Gemini API key in Settings → App first');
+  const given = {};
+  for (const k of [...WEB_FIELDS, 'name']) { const v = read[k]; if (v && !(Array.isArray(v) && !v.length)) given[k] = v; }
+  const missing = WEB_FIELDS.filter((k) => !given[k]);
+  if (!given.name || !missing.length) return { found: {}, sources: [] };
+  const body = {
+    contents: [{ role: 'user', parts: [{ text: `Search the web for this specific coffee and fill in what is missing.
+
+What is known: ${JSON.stringify(given)}
+
+Fields to look for: ${missing.join(', ')}.
+Answer with ONLY a JSON object (no markdown) using those keys only.
+- variety and tastingNotes are arrays of strings; altitudeMin and altitudeMax are numbers in metres.
+- roastLevel is one of light, medium-light, medium, medium-dark, dark.
+- Only include a field when a source clearly describes THIS exact coffee (same name and same roaster or producer, same harvest if stated). If a page is about a different lot, a different year or only something similar, leave the field out.
+- Never guess, and do not copy general facts about the country. When unsure, leave the field out. {} is a good answer.` }] }],
+    tools: [{ google_search: {} }],
+    generationConfig: { temperature: 0.1 },
+  };
+  const { res } = await ask(key, body, onStep);
+  if (!res.ok) await fail(res);
+  const data = await res.json();
+  const cand = (data.candidates || [])[0] || {};
+  const text = (cand.content || {}).parts?.map((p) => p.text || '').join('') || '';
+  let out = {};
+  try { out = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch { out = {}; }
+  const found = {};
+  for (const k of missing) { const v = out[k]; if (v && !(Array.isArray(v) && !v.length)) found[k] = v; }
+  const seen = new Set();
+  const sources = (((cand.groundingMetadata || {}).groundingChunks) || []).map((c) => c.web || {}).filter((w) => w.uri)
+    .map((w) => ({ title: w.title || '', url: w.uri })).filter((w) => !seen.has(w.title || w.url) && seen.add(w.title || w.url)).slice(0, 4);
+  return { found, sources: Object.keys(found).length ? sources : [] };
+}
+
 // Reads a roaster's product page. Gemini opens the URL itself (its URL context
 // tool), so the tablet doesn't need to fetch the page.
 const FIELDS = Object.keys(SCHEMA.properties).join(', ');

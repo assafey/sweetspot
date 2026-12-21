@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import path from 'node:path';
 import { fakeFetch, ROOT } from './helpers.mjs';
 import * as client from '../../js/api.js';
-import { geminiKey, readBag, readText, readLink, testKey, toForm } from '../../js/gemini.js';
+import { geminiKey, readBag, readText, readLink, searchCoffee, testKey, toForm } from '../../js/gemini.js';
 import * as up from '../../js/updater.js';
 import * as sc from '../../js/scales.js';
 import { state, prefs } from '../../js/store.js';
@@ -358,4 +358,27 @@ test('scales: switches by itself when the scale drops out or its battery is low,
   } finally {
     Date.now = realNow;
   }
+});
+
+test('Gemini: the web lookup only returns missing fields it is sure of, and its sources', async () => {
+  geminiKey.set('AIzaTESTKEY1234');
+  let body;
+  const reply = (o, chunks = []) => ({ candidates: [{ content: { parts: [{ text: 'ok ' + JSON.stringify(o) }] }, groundingMetadata: { groundingChunks: chunks } }] });
+  globalThis.fetch = fakeFetch((url, init) => {
+    if (url.includes('/models?')) return { models: [{ name: 'models/gemini-flash-latest', supportedGenerationMethods: ['generateContent'] }] };
+    body = JSON.parse(init.body);
+    return reply({ region: 'Huila', country: 'Peru', roastDate: '2026-01-01', variety: [], tastingNotes: ['jasmine'] },
+      [{ web: { uri: 'https://a.example/1', title: 'a.example' } }, { web: { uri: 'https://a.example/2', title: 'a.example' } }, {}]);
+  });
+  const r = await searchCoffee({ name: 'Tamana', roaster: 'Tim', country: 'Colombia', variety: ['Pink Bourbon'] });
+  assert.deepEqual(r.found, { region: 'Huila', tastingNotes: ['jasmine'] }); // country was given, roast date is never asked for
+  assert.deepEqual(r.sources, [{ title: 'a.example', url: 'https://a.example/1' }]);
+  assert.ok(body.tools[0].google_search);
+  assert.ok(!/roastDate/.test(body.contents[0].parts[0].text.split('Fields to look for:')[1].split('\n')[0]));
+  // nothing to look for, or no name: no request at all
+  body = null;
+  assert.deepEqual((await searchCoffee({ name: '' })).found, {});
+  assert.equal(body, null);
+  globalThis.fetch = fakeFetch(() => ({ candidates: [{ content: { parts: [{ text: 'no idea' }] } }] }));
+  assert.deepEqual(await searchCoffee({ name: 'X' }), { found: {}, sources: [] });
 });

@@ -16,7 +16,7 @@ import { scales, refreshScales, searchScales, connectScale, disconnectScale, for
 import { drawDrum, dragSurface, fmt } from './dials.js';
 import { THEMES, knownThemes, probeThemes } from '../saver.js';
 import { update, updateAvailable, checkForUpdate, installUpdate, REPO } from '../updater.js';
-import { geminiKey, readBag, readLink, readText, toForm, testKey } from '../gemini.js';
+import { geminiKey, readBag, readLink, readText, searchCoffee, toForm, testKey } from '../gemini.js';
 
 const scrim = () => document.getElementById('scrim');
 const sheet = () => document.getElementById('sheet');
@@ -320,9 +320,10 @@ function renderSheet() {
 
   if (kind === 'addCoffee' || kind === 'editCoffee') {
     const unsure = new Set(draft.unsure || []);
+    const web = new Set(draft.web || []);
     const field = (f, label, ph = '', type = 'text') => `
-      <label style="display:flex;flex-direction:column;gap:6px;min-width:0"><span class="label">${label}${unsure.has(f) ? ' <span style="color:var(--amber)">· check</span>' : ''}</span>
-        <input class="input" type="${type}" data-f="${f}" placeholder="${ph}" value="${esc(draft[f])}" ${unsure.has(f) ? 'style="border-color:var(--amber)"' : ''}></label>`;
+      <label style="display:flex;flex-direction:column;gap:6px;min-width:0"><span class="label">${label}${web.has(f) ? ' <span style="color:var(--amber)">· web</span>' : unsure.has(f) ? ' <span style="color:var(--amber)">· check</span>' : ''}</span>
+        <input class="input" type="${type}" data-f="${f}" placeholder="${ph}" value="${esc(draft[f])}" ${unsure.has(f) || web.has(f) ? 'style="border-color:var(--amber)"' : ''}></label>`;
     const from = kind === 'addCoffee' && opts.prefill && opts.prefill.fromAi;
     const scanned = from === 'bag';
     const sub = from === 'link' ? "Filled in from the roaster's page. Add the roast date from your bag, check the rest, then add it."
@@ -339,7 +340,8 @@ function renderSheet() {
         <div style="display:flex;gap:10px;align-items:flex-start">
           <textarea class="input" data-say rows="2" placeholder="Or say it: tap the microphone on the keyboard and read the bag aloud (name, roaster, origin, process, roast date…)" style="flex:1">${esc(draft.said || '')}</textarea>
           <button class="btn" data-read-say style="height:46px;flex-shrink:0">Fill in</button>
-        </div>${draft.linkError ? `<div class="warnbox">${esc(draft.linkError)}</div>` : ''}` : '')
+        </div>${draft.linkError ? `<div class="warnbox">${esc(draft.linkError)}</div>` : ''}
+        ${web.size ? `<div class="faint" style="font-size:13px;line-height:1.5"><span style="color:var(--amber)">Amber</span> fields were missing, so they were filled in from the web. Check them.${(draft.sources || []).length ? ' Sources: ' + draft.sources.map((x) => esc(x.title || x.url)).join(' · ') : ''}</div>` : ''}` : '')
       + `<div class="grid3">
         ${field('name', 'Name', 'Guji Hambela')}${field('roaster', 'Roaster', 'Roastery')}${field('roastDate', 'Roast date', '', 'date')}
         ${field('country', 'Country', 'Ethiopia')}${field('region', 'Region', 'Guji')}${field('producer', 'Producer / farm')}
@@ -777,7 +779,7 @@ async function runShare() {
 // The bar is an estimate while waiting (Gemini gives no progress), and
 // completes or turns red when the real answer arrives.
 function estimate(j) {
-  const base = { prepare: 8, waiting: 15, received: 85, parsing: 92 }[j.phase] || 5;
+  const base = { prepare: 8, waiting: 15, received: 70, web: 80, parsing: 92 }[j.phase] || 5;
   if (j.phase !== 'waiting') return base;
   const t = (Date.now() - j.waitStart) / 1000;
   return Math.min(80, base + 65 * (1 - Math.exp(-t / 14)));
@@ -791,7 +793,7 @@ function runAi(kind, input) {
       ? [{ id: 'prepare', label: 'Checking the link' }, { id: 'waiting', label: 'Gemini is opening the page and reading it' },
         { id: 'received', label: 'Gemini answered' }, { id: 'parsing', label: 'Filling in the coffee form' }]
       : [{ id: 'prepare', label: 'Preparing what you said' }, { id: 'waiting', label: 'Gemini is working out the details' },
-        { id: 'received', label: 'Gemini answered' }, { id: 'parsing', label: 'Filling in the coffee form' }];
+        { id: 'received', label: 'Gemini answered' }, { id: 'web', label: 'Searching the web for what is missing' }, { id: 'parsing', label: 'Filling in the coffee form' }];
   const job = { kind, ...input, steps: steps.map((s) => ({ ...s, state: 'pending' })), status: 'running', phase: 'prepare', statusText: 'Starting…', startedAt: Date.now(), pct: 0 };
   const step = (id, state, detail) => {
     const s = job.steps.find((x) => x.id === id);
@@ -842,8 +844,27 @@ function runAi(kind, input) {
         : kind === 'link' ? await readLink(input.url, onStep) : await readText(input.text, onStep);
       if (!alive()) return; // cancelled
       job.phase = 'parsing';
-      step('received', 'done'); step('parsing', 'active');
+      step('received', 'done'); step('parsing', kind === 'text' ? 'pending' : 'active');
       const found = toForm(result);
+      let web = [], sources = [];
+      if (kind === 'text') {
+        // look the coffee up and fill only what was not said; a failed search never fails the fill-in
+        job.phase = 'web'; job.statusText = 'Searching the web…'; step('web', 'active'); rerender();
+        try {
+          const r = await searchCoffee(result);
+          if (!alive()) return;
+          const add = toForm(r.found);
+          for (const k of ['roaster', 'country', 'region', 'producer', 'variety', 'processing', 'roastLevel', 'altitude', 'notes']) {
+            if (add[k] && !found[k]) { found[k] = add[k]; web.push(k); }
+          }
+          sources = r.sources;
+          step('web', 'done', web.length ? `${web.length} field${web.length === 1 ? '' : 's'} from the web` : 'nothing certain to add');
+        } catch (e) {
+          if (!alive()) return;
+          step('web', 'done', 'search did not work, the rest is filled in');
+        }
+      }
+      step('parsing', 'active');
       const filled = Object.entries(found).filter(([k, v]) => k !== 'unsure' && k !== 'decaf' && v).length;
       step('parsing', 'done', `${filled} field${filled === 1 ? '' : 's'} found${found.unsure.length ? ` · ${found.unsure.length} to check` : ''}`);
       job.status = 'done'; job.endedAt = Date.now(); job.statusText = 'Done';
@@ -856,7 +877,7 @@ function runAi(kind, input) {
           const typed = Object.fromEntries(Object.entries(input.form).filter(([k, v]) => v && k in found && k !== 'unsure'));
           openSheet('addCoffee', { prefill: { ...found, ...typed, link: input.url, roastDate: input.form.roastDate || '', unsure: [...found.unsure, 'roastDate'], fromAi: 'link' } });
         } else {
-          openSheet('addCoffee', { prefill: { ...found, roastDate: found.roastDate || input.form.roastDate || '', said: input.text, fromAi: 'text' } });
+          openSheet('addCoffee', { prefill: { ...found, roastDate: found.roastDate || input.form.roastDate || '', said: input.text, fromAi: 'text', web, sources } });
         }
       }, 700);
     } catch (e) {
