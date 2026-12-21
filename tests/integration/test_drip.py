@@ -63,3 +63,21 @@ def test_a_knock_on_the_scale_after_the_shot_teaches_nothing(app):
     app.wait(2500)  # the app itself watches the scale for a moment after the shot
     assert app.state('prefs.dripLast') is None
     assert mult(app) == 0
+
+
+def test_start_steps_early_is_off_until_switched_on(app):
+    app.open()
+    open_calibration(app)
+    assert app.page.locator('[data-tog=stepAhead]').count() == 1
+    assert app.page.locator('[data-tog=stepAhead].on').count() == 0
+    assert app.js("import('/js/store.js').then((s) => s.prefs.stepAhead)") is False
+    app.click('[data-tog=stepAhead]', 200)
+    assert app.page.locator('[data-tog=stepAhead].on').count() == 1
+    assert app.js("import('/js/store.js').then((s) => s.prefs.stepAhead)") is True
+
+
+def test_a_shot_runs_to_the_end_with_start_steps_early_on(app):
+    app.open()
+    app.js("import('/js/store.js').then((s) => { s.prefs.stepAhead = true; })")
+    app.start_shot()
+    app.wait_view('taste')
