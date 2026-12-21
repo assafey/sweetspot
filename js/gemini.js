@@ -54,10 +54,10 @@ Read what is printed and fill in the fields. Rules:
 
 const TIMEOUT_MS = 120000;
 
-async function call(model, key, body, onStep = () => {}) {
+async function call(model, key, body, onStep = () => {}, timeoutMs = TIMEOUT_MS) {
   onStep('waiting', { model, kb: Math.round(JSON.stringify(body).length / 1024) });
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const res = await fetch(`${API}/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
@@ -67,7 +67,7 @@ async function call(model, key, body, onStep = () => {}) {
     });
     return res;
   } catch (e) {
-    if (e.name === 'AbortError') throw new Error(`Gemini did not answer within ${TIMEOUT_MS / 1000} s. Try again, or with fewer photos.`);
+    if (e.name === 'AbortError') throw Object.assign(new Error(`Gemini did not answer within ${timeoutMs / 1000} s. Try again, or with fewer photos.`), { timedOut: true });
     throw new Error("Could not reach Google's Gemini service. Check the tablet's internet connection.");
   } finally {
     clearTimeout(timer);
@@ -94,14 +94,27 @@ const BACKUPS = ['gemini-2.5-flash', 'gemini-flash-lite-latest', 'gemini-2.5-fla
 const BUSY = new Set([429, 500, 502, 503, 504]);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function ask(key, body, onStep) {
+// opts.fast: for short text jobs. Thinking is switched off (on newer Flash models it made a
+// 10-word fill take minutes) and each model gets only opts.timeout ms before the next is tried.
+// opts.once: no other model after a timeout.
+async function ask(key, body, onStep, opts = {}) {
+  const timeout = opts.fast ? opts.timeout || 20000 : TIMEOUT_MS;
+  if (opts.fast) body.generationConfig = { ...body.generationConfig, thinkingConfig: { thinkingBudget: 0 } };
   const first = resolvedModel || DEFAULT_MODEL;
   const models = [first, ...BACKUPS.filter((m) => m !== first)];
   let res = null, model = first, triedNewest = false;
   for (let i = 0; i < models.length; i++) {
     model = models[i];
     for (let attempt = 0; attempt < 2; attempt++) {
-      res = await call(model, key, body, onStep);
+      try { res = await call(model, key, body, onStep, timeout); } catch (e) {
+        if (!e.timedOut || opts.once || i >= models.length - 1) throw e;
+        onStep('busy', { model, next: models[i + 1] });
+        res = null; break;
+      }
+      if (res.status === 400 && opts.fast && body.generationConfig.thinkingConfig) { // a model that cannot switch thinking off
+        let m = ''; try { m = ((await res.clone().json()).error || {}).message || ''; } catch { /* no body */ }
+        if (/think/i.test(m)) { delete body.generationConfig.thinkingConfig; attempt--; continue; }
+      }
       if (res.status === 404 && !triedNewest) {
         triedNewest = true;
         onStep('findModel', { model });
@@ -116,7 +129,7 @@ async function ask(key, body, onStep) {
       if (res.status === 429 && /quota|billing|limit: 0/i.test(msg) && !/demand|overload/i.test(msg)) { onStep('received', { model, status: res.status }); return { res, model }; }
       if (attempt === 0) { onStep('busy', { model, retry: true }); await wait(2500); }
     }
-    if (res.ok || (!BUSY.has(res.status) && res.status !== 404)) break;
+    if (res && (res.ok || (!BUSY.has(res.status) && res.status !== 404))) break;
     if (i < models.length - 1) onStep('busy', { model, next: models[i + 1] });
   }
   onStep('received', { model, status: res.status });
@@ -171,7 +184,7 @@ export async function readText(text, onStep = () => {}) {
 What they said: ${JSON.stringify(text)}` }] }],
     generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0.1 },
   };
-  const { res } = await ask(key, body, onStep);
+  const { res } = await ask(key, body, onStep, { fast: true });
   if (!res.ok) await fail(res);
   const data = await res.json();
   const out = (((data.candidates || [])[0] || {}).content || {}).parts?.map((p) => p.text || '').join('') || '';
@@ -179,47 +192,46 @@ What they said: ${JSON.stringify(text)}` }] }],
   return JSON.parse(out);
 }
 
-// Fields the web may fill in. Never the roast date (only the bag knows it), the
-// bag weight or the decaf flag: those belong to the bag in hand.
-const WEB_FIELDS = ['roaster', 'country', 'region', 'producer', 'variety', 'processing', 'roastLevel', 'altitudeMin', 'altitudeMax', 'tastingNotes'];
-
-// Searches Google (Gemini's Search grounding) for the coffee that was read or
-// said and returns only the fields that were missing and that it is sure belong
-// to this exact coffee. Returns { found: {…}, sources: [{title, url}] }.
-export async function searchCoffee(read, onStep = () => {}) {
+// Text → coffee in ONE short call: Gemini finds the coffee's own page (the roaster's site
+// or the coffee's page) with Google Search, looks only at the top one or two results and
+// fills what was not said. Said fields come from the text; the rest only when it is sure
+// this is the same coffee. Returns the usual fields plus _web (keys filled from the web)
+// and _sources. If the search is slow or fails, the plain fast read is used instead.
+const WEB_KEYS = { roaster: 'roaster', country: 'country', region: 'region', producer: 'producer', variety: 'variety', processing: 'processing', roastLevel: 'roastLevel', altitudeMin: 'altitude', altitudeMax: 'altitude', tastingNotes: 'notes' };
+export async function readTextWeb(text, onStep = () => {}) {
   const key = geminiKey.get();
   if (!key) throw new Error('Add your Gemini API key in Settings → App first');
-  const given = {};
-  for (const k of [...WEB_FIELDS, 'name']) { const v = read[k]; if (v && !(Array.isArray(v) && !v.length)) given[k] = v; }
-  const missing = WEB_FIELDS.filter((k) => !given[k]);
-  if (!given.name || !missing.length) return { found: {}, sources: [] };
   const body = {
-    contents: [{ role: 'user', parts: [{ text: `Search the web for this specific coffee and fill in what is missing.
+    contents: [{ role: 'user', parts: [{ text: `Coffee bag details, typed or dictated (may have spelling or speech mistakes, any language): ${JSON.stringify(text)}
 
-What is known: ${JSON.stringify(given)}
-
-Fields to look for: ${missing.join(', ')}.
-Answer with ONLY a JSON object (no markdown) using those keys only.
-- variety and tastingNotes are arrays of strings; altitudeMin and altitudeMax are numbers in metres.
-- roastLevel is one of light, medium-light, medium, medium-dark, dark.
-- Only include a field when a source clearly describes THIS exact coffee (same name and same roaster or producer, same harvest if stated). If a page is about a different lot, a different year or only something similar, leave the field out.
-- Never guess, and do not copy general facts about the country. When unsure, leave the field out. {} is a good answer.` }] }],
+Do ONE Google search for this coffee on the roaster's own website or the coffee's own page. Use only the top 1-2 results, no further research.
+Answer with ONLY a JSON object (no markdown) with keys: ${FIELDS}, fromWeb.
+- Take what the text says (fix spelling of coffee terms). Today is ${new Date().toISOString().slice(0, 10)}: roastDate (YYYY-MM-DD) comes only from the text, never from the web.
+- Fill a missing field from the page only if the page is this exact coffee; otherwise leave it empty. Never guess.
+- variety, tastingNotes are arrays; altitudeMin, altitudeMax, weightGrams numbers; roastLevel one of light, medium-light, medium, medium-dark, dark.
+- fromWeb: array of the keys that you filled from the page (not from the text).` }] }],
     tools: [{ google_search: {} }],
-    generationConfig: { temperature: 0.1 },
+    generationConfig: { temperature: 0.1, maxOutputTokens: 800 },
   };
-  const { res } = await ask(key, body, onStep);
-  if (!res.ok) await fail(res);
-  const data = await res.json();
-  const cand = (data.candidates || [])[0] || {};
-  const text = (cand.content || {}).parts?.map((p) => p.text || '').join('') || '';
-  let out = {};
-  try { out = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch { out = {}; }
-  const found = {};
-  for (const k of missing) { const v = out[k]; if (v && !(Array.isArray(v) && !v.length)) found[k] = v; }
-  const seen = new Set();
-  const sources = (((cand.groundingMetadata || {}).groundingChunks) || []).map((c) => c.web || {}).filter((w) => w.uri)
-    .map((w) => ({ title: w.title || '', url: w.uri })).filter((w) => !seen.has(w.title || w.url) && seen.add(w.title || w.url)).slice(0, 4);
-  return { found, sources: Object.keys(found).length ? sources : [] };
+  let out;
+  let sources = [];
+  try {
+    const { res } = await ask(key, body, onStep, { fast: true, once: true, timeout: 25000 });
+    if (!res.ok) await fail(res);
+    const data = await res.json();
+    const cand = (data.candidates || [])[0] || {};
+    const t = (cand.content || {}).parts?.map((p) => p.text || '').join('') || '';
+    out = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
+    const seen = new Set();
+    sources = (((cand.groundingMetadata || {}).groundingChunks) || []).map((c) => c.web || {}).filter((w) => w.uri)
+      .map((w) => ({ title: w.title || '', url: w.uri })).filter((w) => !seen.has(w.title || w.url) && seen.add(w.title || w.url)).slice(0, 2);
+  } catch (e) {
+    if (/API key is not valid|quota/i.test(e.message)) throw e;
+    return readText(text, onStep); // search slow or failed: just read what was said
+  }
+  const web = [...new Set((out.fromWeb || []).map((k) => WEB_KEYS[k]).filter(Boolean))];
+  delete out.fromWeb;
+  return { ...out, _web: web, _sources: web.length ? sources : [] };
 }
 
 // Reads a roaster's product page. Gemini opens the URL itself (its URL context

@@ -18,7 +18,7 @@ import { THEMES, knownThemes, probeThemes } from '../saver.js';
 import { update, updateAvailable, checkForUpdate, installUpdate, REPO } from '../updater.js';
 import { newSession, phoneUrl, receivePhotos } from '../phonescan.js';
 import { qrSvg } from '../qr.js';
-import { geminiKey, readBag, readLink, readText, searchCoffee, toForm, testKey } from '../gemini.js';
+import { geminiKey, readBag, readLink, readTextWeb, toForm, testKey } from '../gemini.js';
 
 const scrim = () => document.getElementById('scrim');
 const sheet = () => document.getElementById('sheet');
@@ -810,8 +810,8 @@ function runAi(kind, input) {
     : kind === 'link'
       ? [{ id: 'prepare', label: 'Checking the link' }, { id: 'waiting', label: 'Gemini is opening the page and reading it' },
         { id: 'received', label: 'Gemini answered' }, { id: 'parsing', label: 'Filling in the coffee form' }]
-      : [{ id: 'prepare', label: 'Preparing what you said' }, { id: 'waiting', label: 'Gemini is working out the details' },
-        { id: 'received', label: 'Gemini answered' }, { id: 'web', label: 'Searching the web for what is missing' }, { id: 'parsing', label: 'Filling in the coffee form' }];
+      : [{ id: 'prepare', label: 'Preparing what you said' }, { id: 'waiting', label: 'Gemini is looking the coffee up' },
+        { id: 'received', label: 'Gemini answered' }, { id: 'parsing', label: 'Filling in the coffee form' }];
   const job = { kind, ...input, steps: steps.map((s) => ({ ...s, state: 'pending' })), status: 'running', phase: 'prepare', statusText: 'Starting…', startedAt: Date.now(), pct: 0 };
   const step = (id, state, detail) => {
     const s = job.steps.find((x) => x.id === id);
@@ -859,30 +859,11 @@ function runAi(kind, input) {
       }
       rerender();
       const result = kind === 'bag' ? await readBag(input.photos, onStep)
-        : kind === 'link' ? await readLink(input.url, onStep) : await readText(input.text, onStep);
+        : kind === 'link' ? await readLink(input.url, onStep) : await readTextWeb(input.text, onStep);
       if (!alive()) return; // cancelled
       job.phase = 'parsing';
-      step('received', 'done'); step('parsing', kind === 'text' ? 'pending' : 'active');
+      step('received', 'done'); step('parsing', 'active');
       const found = toForm(result);
-      let web = [], sources = [];
-      if (kind === 'text') {
-        // look the coffee up and fill only what was not said; a failed search never fails the fill-in
-        job.phase = 'web'; job.statusText = 'Searching the web…'; step('web', 'active'); rerender();
-        try {
-          const r = await searchCoffee(result);
-          if (!alive()) return;
-          const add = toForm(r.found);
-          for (const k of ['roaster', 'country', 'region', 'producer', 'variety', 'processing', 'roastLevel', 'altitude', 'notes']) {
-            if (add[k] && !found[k]) { found[k] = add[k]; web.push(k); }
-          }
-          sources = r.sources;
-          step('web', 'done', web.length ? `${web.length} field${web.length === 1 ? '' : 's'} from the web` : 'nothing certain to add');
-        } catch (e) {
-          if (!alive()) return;
-          step('web', 'done', 'search did not work, the rest is filled in');
-        }
-      }
-      step('parsing', 'active');
       const filled = Object.entries(found).filter(([k, v]) => k !== 'unsure' && k !== 'decaf' && v).length;
       step('parsing', 'done', `${filled} field${filled === 1 ? '' : 's'} found${found.unsure.length ? ` · ${found.unsure.length} to check` : ''}`);
       job.status = 'done'; job.endedAt = Date.now(); job.statusText = 'Done';
@@ -895,7 +876,7 @@ function runAi(kind, input) {
           const typed = Object.fromEntries(Object.entries(input.form).filter(([k, v]) => v && k in found && k !== 'unsure'));
           openSheet('addCoffee', { prefill: { ...found, ...typed, link: input.url, roastDate: input.form.roastDate || '', unsure: [...found.unsure, 'roastDate'], fromAi: 'link' } });
         } else {
-          openSheet('addCoffee', { prefill: { ...found, roastDate: found.roastDate || input.form.roastDate || '', said: input.text, fromAi: 'text', web, sources } });
+          openSheet('addCoffee', { prefill: { ...found, roastDate: found.roastDate || input.form.roastDate || '', said: input.text, fromAi: 'text', web: result._web || [], sources: result._sources || [] } });
         }
       }, 700);
     } catch (e) {
