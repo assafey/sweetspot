@@ -167,6 +167,19 @@ test('util helpers', async () => {
   assert.ok(icon.menu.startsWith('<svg'));
 });
 
+test('tank correction defaults to 5 mm, also for prefs saved with the old 0', async () => {
+  localStorage.setItem('sweetspot.prefs.v1', JSON.stringify({ tankOffsetMm: 0 }));
+  const a = await import('../../js/store.js?old0');
+  assert.equal(a.prefs.tankOffsetMm, 5);
+  localStorage.setItem('sweetspot.prefs.v1', JSON.stringify({ tankOffsetMm: 3 }));
+  const b = await import('../../js/store.js?old3');
+  assert.equal(b.prefs.tankOffsetMm, 3, 'a value the user chose is kept');
+  localStorage.setItem('sweetspot.prefs.v1', JSON.stringify({ tankOffsetMm: 0, tankOffsetV2: true }));
+  const c = await import('../../js/store.js?zero');
+  assert.equal(c.prefs.tankOffsetMm, 0, 'an explicit 0 after the move is kept');
+  localStorage.removeItem('sweetspot.prefs.v1');
+});
+
 test('tank: millimetres to millilitres with the correction', () => {
   assert.equal(tankMl(null), null);
   assert.ok(tankMl(10) < tankMl(30));
