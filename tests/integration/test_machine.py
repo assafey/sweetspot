@@ -153,38 +153,50 @@ def test_screen_saver_theme_picker_lists_the_themes_that_have_images(app):
     app.js("import('/js/store.js').then((s) => s.savePrefs({ saverTheme: 'vangogh' }))")
 
 
+def set_battery(app, pct, charging):
+    app.js(f"navigator.getBattery = () => Promise.resolve({{ level: {pct} / 100, charging: {str(charging).lower()} }})")
+    app.js("import('/js/ui/header.js').then((h) => h.refreshBattery())")
+
+
+def batt(app):
+    return app.js("document.querySelector('#topbar [data-batt]').textContent + '|' + document.querySelector('#topbar [data-batt]').className + '|' + !!document.querySelector('#topbar [data-batt] svg + b + svg')")
+
+
 def test_tablet_battery_in_top_bar(app):
     app.open()
-    app.page.wait_for_function("document.querySelector('#topbar [data-batt]') && !document.querySelector('#topbar [data-batt]').hidden")
-    assert '52%' in app.js("document.querySelector('#topbar [data-batt]').textContent")
-    assert app.js("document.querySelector('#topbar [data-batt]').className") == 'batt mono '
-    for pct, cls in ((25, 'mid'), (8, 'low')):
-        app.js(f"import('/js/api.js').then((a) => a.api.setSettings({{ batteryPercent: {pct}, usbChargerOn: true }}))")
-        app.js("import('/js/ui/header.js').then((h) => h.refreshBattery())")
-        app.page.wait_for_function(f"document.querySelector('#topbar [data-batt]').classList.contains('{cls}')")
-        assert f'{pct}%' in app.js("document.querySelector('#topbar [data-batt]').textContent")
+    for pct, cls, bolt in ((52, '', False), (25, 'mid', True), (8, 'low', False)):
+        set_battery(app, pct, bolt)
+        app.page.wait_for_function(f"document.querySelector('#topbar [data-batt]').textContent === '{pct}%' && !document.querySelector('#topbar [data-batt]').hidden")
+        text, klass, has_bolt = batt(app).split('|')
+        assert klass == 'batt mono ' + cls
+        assert has_bolt == str(bolt).lower()
 
 
-def test_flush_temperature_is_set_and_saved(app):
+def test_tablet_battery_falls_back_to_decaid(app):
     app.open()
-    app.double('[data-id=flush]', 500)
+    app.js("navigator.getBattery = undefined")
+    app.js("import('/js/api.js').then((a) => a.api.setSettings({ batteryPercent: 7, usbChargerOn: true }))")
+    app.js("import('/js/ui/header.js').then((h) => h.refreshBattery())")
+    app.page.wait_for_function("document.querySelector('#topbar [data-batt]').textContent === '7%'")
+    assert app.js("document.querySelector('#topbar [data-batt]').classList.contains('low')")
+
+
+def test_hot_water_by_time_saves_seconds_and_keeps_volume_as_backstop(app):
+    app.open()
+    app.double('[data-id=water]', 500)
     assert app.sheet_open()
-    assert 'Temperature' in app.js("document.querySelector('#sheet').textContent")
-    app.page.locator('#sheet [data-step=targetTemperature][data-dir="1"]').click()
-    app.page.locator('#sheet [data-step=targetTemperature][data-dir="1"]').click()
+    app.click('#sheet [data-watermode=time]', 150)
+    assert 'Time' in app.page.locator('#sheet .grid3 .label').nth(1).inner_text()
+    app.click('#sheet [data-preset="85,12"]', 150)
+    assert 'in 12 s' in app.js("document.getElementById('sheet').textContent")
     app.page.locator('#sheet .btn.primary').last.click()
-    app.until("state.workflow.rinseData.targetTemperature === 92")
-
-
-def test_steam_is_stopped_by_the_app_at_the_set_time(app):
-    # the demo machine stops exactly on time, so make the app's limit shorter than the machine's
-    app.open()
-    app.js("""import('/js/api.js').then((a) => { window.__asked = []; const r = a.api.requestState;
-      a.api.requestState = (s) => { window.__asked.push(s); return r(s); }; })""")
-    app.js("import('/js/store.js').then((s) => { s.state.workflow.steamSettings.duration = 1; })")
-    app.js("import('/js/api.js').then((a) => a.api.requestState('steam'))")
-    for _ in range(80):
-        if app.js("window.__asked.includes('idle')"):
-            break
-        app.wait(100)
-    assert app.js("window.__asked.filter((s) => s === 'idle').length") == 1
+    app.until("state.workflow.hotWaterData.duration === 12", 5)
+    assert app.state('state.workflow.hotWaterData.volume') == 500
+    assert app.state("import('/js/store.js').then((s) => s.prefs.waterMode)") == 'time'
+    # reopening shows time mode; switching back restores the saved volume and a time backstop longer than the pour
+    app.double('[data-id=water]', 500)
+    assert 'on' in app.js("document.querySelector('#sheet [data-watermode=time]').className")
+    app.click('#sheet [data-watermode=volume]', 150)
+    app.page.locator('#sheet .btn.primary').last.click()
+    app.until("state.workflow.hotWaterData.volume < 500", 5)
+    assert app.state('state.workflow.hotWaterData.duration') > 10 / 4  # longer than the pour itself

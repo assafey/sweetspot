@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { blankModel, fromProfile, toProfile, stepPhases, describe, phaseLine, timeline, scanList } from '../../js/profilemodel.js';
+import { blankModel, fromProfile, toProfile, stepPhases, describe, phaseLine, timeline, scanList, stepsInWords } from '../../js/profilemodel.js';
 import { realProfiles, byTitle, step, profile } from './helpers.mjs';
 
 const words = (m) => describe(m).map(([, t]) => t.replace(/<\/?b>/g, '')).join(' ');
@@ -156,9 +156,20 @@ test('timeline shortens conditional steps and tracks the pressure a flow fill en
   assert.equal(segs.length, 5);
   assert.equal(segs[0].secs, 6);
   assert.equal(segs[1].kind, 'off');
-  assert.equal(segs[1].decay0, 4);
+  assert.equal(segs[1].v1, 0, 'a flow of 0 is drawn at 0, as set');
+  assert.equal(segs[1].v0, 0);
   assert.equal(segs[2].secs, 2.5);
   assert.equal(segs[3].v0, 2);
   assert.equal(segs[4].secs, 30);
   assert.deepEqual(segs[4].cap, ['flow', 3]);
+});
+
+test('plain words: one sentence per step, then what stops the shot', () => {
+  const w = stepsInWords(byTitle(/Gentle/), 60);
+  assert.equal(w.length, 6);
+  assert.match(w[0], /^1\. preinfusion temp boost: jumps to 8 ml\/s at 88°, for up to 2 s, moving on early when pressure goes over 4 bar\.$/);
+  assert.match(w[3], /^4\. rise and hold: jumps to 6 bar at 88°, never above 4 ml\/s, for up to 13 s\.$/);
+  assert.match(w[4], /ramps to 4 bar/);
+  assert.equal(w[5], 'The shot stops at 36 g in the cup or 60 s.');
+  assert.equal(stepsInWords({ steps: [] }).at(-1), 'The shot does not stop by itself: stop it by hand.');
 });

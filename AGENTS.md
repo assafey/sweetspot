@@ -77,7 +77,7 @@ Everything you build must work in the demo first. **When you add an API call, ad
 ./scripts/integration.sh -k crawl                 # integration tests in slices side by side (SHARDS=n, LIMIT=seconds)
 ./scripts/check.sh                                # syntax, imports/exports, JSON, secrets, CSS variables (seconds)
 ./scripts/serve.sh & python3 scripts/smoke.py     # full walk-through in Chrome (~1.5 min), fails on any JS error
-python3 scripts/smoke.py --only profiles,wizard   # just some steps: load coffee brew taste history profiles wizard settings keyboard
+python3 scripts/smoke.py --only profiles,editors   # just some steps: load coffee brew taste history profiles editors settings keyboard
 ```
 
 - `smoke.py` saves a screenshot of every screen to `/tmp/sweetspot-smoke/`. **Open them and look.** Many bugs are layout bugs that only show in a picture, like overlapping text or buttons pushed off-screen.
@@ -138,12 +138,13 @@ js/store.js          state (one object) + prefs (localStorage); set() / emit() r
 js/controller.js     boot, live streams, shot recording/metrics, all user actions (`actions.*`), Visualizer status/upload
 js/api.js            Decaid REST + WebSocket client (every endpoint is listed here)
 js/demo.js           the simulated machine, same interface as api.js
-js/profilemodel.js   DE1 profile steps ⇄ phases model (Fill/Pause/Pour/Finish); plain-words description; chart timeline
+js/profilemodel.js   DE1 profile steps ⇄ phases model (Fill/Pause/Pour/Finish); plain-words description; chart timeline (the Profiles preview)
+js/quickmodel.js     Quick profiles: Decent's simple Pressure and Flow types ⇄ preinfuse / hold / decline + weight
 js/goals.js          shot goals (from profile + user overrides) and the dial-in logic
 js/share.js          Visualizer share codes (via our plugin) and import from a code
 js/maint.js maxtime.js scales.js steam.js tank.js updater.js gemini.js saver.js   one feature each (saver.js: the sleep screen; its paintings are css/saver/<theme>/saver-1..5.jpg with themes vangogh, ukiyoe, deco, 16:10, under 600 KB each; a theme shows in Settings only when its images exist)
 js/ui/*.js           one file per screen: header, setup (coffee + brew setup), brew, taste, history,
-                     profiles, wizard (step editor), editor (raw steps), steamlive, overlays (menu,
+                     profiles, quick (the Quick editor: Decent's simple Pressure and Flow profiles), editor (the Steps editor), steamlive, overlays (menu,
                      sheets and the Settings page), keybar, chart/pchart/dials (drawing)
 sweetspot-visualizer-plugin/   our Decaid plugin (gets Visualizer share codes)
 scripts/             test.sh, check.sh, build.sh, coverage.mjs, smoke.py, serve.sh, release-status.sh, package.sh
@@ -155,7 +156,7 @@ How a screen works:
 - `main.js` has a `VIEWS` map of `{ key, render, patch }`.
 - On every `emit()`, if `state.view` or the view's `key()` changed, `render(el)` rebuilds the screen with `innerHTML`. Otherwise `patch(el)` updates live numbers.
 - **Put everything a screen shows into its `key()`.** If you forget something, the screen won't refresh. The "Check now stuck on Checking…" bug was this.
-- Each module keeps its own small state object (`P` profiles, `W` wizard, `H` history), and `bind(el)` adds the event handlers after rendering.
+- Each module keeps its own small state object (`P` profiles, `Q` quick editor, `E` steps editor, `H` history), and `bind(el)` adds the event handlers after rendering.
 
 Overlays (`js/ui/overlays.js`):
 - `openSheet(kind, opts)` → `renderSheet()` → `bindSheet()`.
@@ -168,7 +169,7 @@ Gestures (`js/util.js`):
 
 Where data lives:
 - **On the machine (Decaid)**: coffees, batches, profiles, shots (and their `annotations`), workflow, machine settings.
-- **Decaid's skin store**: `/api/v1/store/sweetspot/<key>` with keys `goals`, `quickProfiles`, `nextGrind`, `maintenance`, `maxTime`.
+- **Decaid's skin store**: `/api/v1/store/sweetspot/<key>` with keys `goals`, `quickProfiles` (the favorites: the six slots on Brew setup; the name stayed so saved data keeps working), `nextGrind`, `maintenance`, `maxTime`.
 - **The tablet's `localStorage`**: `prefs` (store.js), `sweetspot.geminiKey`, `sweetspot.coffeeSort`.
 
 ## Decaid: things learned the hard way
@@ -182,8 +183,12 @@ Where data lives:
   - Ratings go into `annotations`. When writing `annotations.extras`, **merge with what's there**: the Visualizer plugin keeps its `visualizerId` there (see `annotate()`).
 - **Profiles**:
   - The JSON is DE1 v2: `steps[]` with `pump` (flow|pressure), `transition` (fast|smooth), `exit{type,condition,value}`, `limiter{value,range}`, and so on. Values may be strings.
-  - `profilemodel.js` turns 54 of Decaid's 94 built-ins into phases. The rest (A-Flow, Londinium, spring levers, tea, cleaning) open in the raw step editor.
-  - An untouched phase is saved with its original steps.
+  - `profilemodel.js` turns 54 of Decaid's 94 built-ins into phases for the Profiles preview and its plain-words text.
+  - **Two editors.** A profile whose steps have the shape Decent's own app generates for its simple Pressure or Flow type opens in the **Quick** editor (`quickmodel.js`, `ui/quick.js`). Every other profile opens in the **Steps** editor (`ui/editor.js`). `profileKind()` decides; the list shows a Quick or Steps tag. Every save writes `metadata.editor` (`quick` or `steps`) on the profile record; `steps` wins over the shape, so a Steps profile that has the Quick shape stays in Steps (if Decaid drops the key, the shape decides).
+  - **Decaid does not keep the profile `type` field** (its Profile model has no such field, so a stored profile comes back without it). So the shape of the steps decides, never `type`; `type` is only a hint when present (`advanced` is never Quick). The demo drops `type` too, so tests see what the real machine sends. The cost: a Steps profile that happens to have the Quick shape opens in Quick.
+  - D-Flow (Damian Brakel's plugin, titles start `D-Flow / `) is a plain advanced profile here, so it opens in Steps.
+  - In Quick, the thermometer moves every phase's temperature by the same amount, as in Decent's app (`change_espresso_temperature`).
+  - Save updates your own profile; a built-in one saves as your copy; a new one is created.
 - **DE1 profiles have no total-time limit.** "Never longer than" is enforced by Sweetspot (store key `maxTime`) and only works while Sweetspot runs.
 - **Some calls are privileged** (flow calibration, some plugin management). They can return 401/403, so show the reason.
 - **Visualizer**:

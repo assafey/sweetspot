@@ -18,6 +18,7 @@ export const state = {
   beans: [],                  // [{ id, name, roaster, processing, batch, ageDays }]
   profiles: [],               // [{ id, profile }] the visible ones
   hiddenProfiles: [],         // profiles the user hid (still on the machine)
+  coffeeTags: { tags: [], owners: {} }, // optional coloured owner tags on coffees (js/tags.js)
   quickProfiles: [],          // profile ids, max 6
   selectedBeanId: null,       // chosen for this shot (reset after every shot)
   selectedProfileId: null,    // chosen for this shot (reset after every shot)
@@ -25,6 +26,7 @@ export const state = {
   recipe: null,
   filled: {},                 // grind / dose / yield the user has set for a new coffee
   lastByBean: {},             // beanId → newest shot with that coffee (for the coffee cards)
+  grindRpm: {},               // beanId → grinder speed (rpm) used with that coffee
   nextGrind: {},              // beanId → grind the dial-in helper suggested for next time
   yieldFromProfile: null,     // the selected profile's own target weight (g), for 'reset to profile'
   shot: null,                 // live shot recording { startedAt, samples: [] }
@@ -63,6 +65,8 @@ const defaults = {
   showGhost: true,
   lines: { pressure: true, waterFlow: true, cupFlow: true, temp: true },
   tankOffsetMm: 0,       // added to the machine's reading before mm→ml lookup
+  waterMode: 'volume',   // hot water stops by 'volume' or by 'time'
+  waterVolume: 120,      // the volume to go back to when switching from time to volume
   steamEfficiency: 0.45, // share of steam heat that reaches the milk (estimate)
   milk: { ml: 250, startC: 4, targetC: 60 },
   autoUpdate: true,      // install new Sweetspot releases automatically
@@ -72,6 +76,8 @@ const defaults = {
   autoSwitchScale: true, // connect another known scale when this one's battery is low or it drops out
   scaleLowBattery: 15,   // % at which to switch
   steamTempOn: 150,      // °C the steam heater goes back to when it is switched on again
+  dripAuto: true,        // Stop early for drips: Automatic (adjust it by itself after every shot) or Manual
+  dripLast: null,        // { over: g the last shot went over the target, mult: seconds it was set to }
   tempUnit: 'C',         // C | F, how temperatures are shown (the app and Decaid always use °C)
   saver: 'paintings',    // while the machine sleeps: off (screen off) | clock | paintings
   saverTheme: 'vangogh', // which set of paintings (see THEMES in saver.js)

@@ -3,11 +3,13 @@
 import { state, prefs, savePrefs, set } from '../store.js';
 import { actions } from '../controller.js';
 import { api } from '../api.js';
-import { esc, fx, icon, clamp, round, toast, backButton, tdeg, tunit, tv } from '../util.js';
+import { esc, fx, icon, clamp, round, toast, backButton, tdeg, tunit, tv, gestures } from '../util.js';
+import { TAG_COLORS } from '../tags.js';
 import { steamCurve } from '../steam.js';
 import { openHistory } from './history.js';
 import { openProfiles, selectAfterSave } from './profiles.js';
-import { openWizard } from './wizard.js';
+import { openQuick } from './quick.js';
+import { openNewEditor } from './editor.js';
 import { shareCodeFor, importCode, PLUGIN_SOURCE } from '../share.js';
 import { ITEMS, maint, progress, markDone, setPlan, fmtUsed } from '../maint.js';
 import { scales, refreshScales, searchScales, connectScale, disconnectScale, forgetScale } from '../scales.js';
@@ -81,6 +83,20 @@ const SEC_DESC = {
 function refreshSettings() {
   if (state.view === 'settings' && pageEl && sheet().hidden) { current = { kind: 'settings', opts: {} }; renderSheet(); }
 }
+// Settings → Machine → Calibration → Stop early for drips: by hand, or adjusted after every shot
+function dripRow(row, sw) {
+  const auto = prefs.dripAuto, last = prefs.dripLast;
+  const seg = (on, key, label) => `<button class="pill ${on ? 'on' : ''}" data-dripmode="${key}" style="height:36px;min-width:96px">${label}</button>`;
+  const desc = auto
+    ? `After every shot, the app compares the weight with the target and adjusts this by itself${last ? ` · last shot ${last.over > 0 ? '+' : ''}${fx(last.over)} g, now ${fx(sw)} s` : ` · now ${fx(sw)} s`}`
+    : `Stops this many seconds of flow before the target, so the drips land on target · now ${fx(sw)} s`;
+  const ctl = auto
+    ? `<span class="mono" style="min-width:64px;text-align:center">${fx(sw)} s</span>`
+    : `<span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-sw="-0.1" aria-label="Less">−</button><span class="mono" style="min-width:64px;text-align:center">${fx(sw)} s</span><button class="sbtn sm" data-sw="0.1" aria-label="More">+</button></span>`;
+  return row('Stop early for drips', desc, `<span style="display:flex;gap:8px;align-items:center">${seg(!auto, 'manual', 'Manual')}${seg(auto, 'auto', 'Automatic')}</span>`)
+    + `<div style="display:flex;justify-content:flex-end;padding:0 0 10px">${ctl}</div>`;
+}
+
 function openSettings(opts = {}) {
   if (state.shot) return;
   if (opts.tab) settingsTab = opts.tab;
@@ -94,7 +110,7 @@ function openSettings(opts = {}) {
 }
 function closeSettings() {
   pageEl = null;
-  set({ view: ['settings', 'profiles', 'pedit', 'editor'].includes(settingsPrev) ? 'setup' : settingsPrev });
+  set({ view: ['settings', 'profiles', 'quick', 'editor'].includes(settingsPrev) ? 'setup' : settingsPrev });
 }
 export const settingsKey = () => JSON.stringify(['settings', update.checking, update.installing, update.latest, update.error, update.lastChecked]);
 export function renderSettingsPage(el) {
@@ -160,7 +176,11 @@ export function openSheet(kind, opts = {}) {
   const wf = state.workflow || {};
   current = { kind, opts };
   if (kind === 'flush') draft = { targetTemperature: (wf.rinseData && wf.rinseData.targetTemperature) || 90, flow: (wf.rinseData && wf.rinseData.flow) || 6, duration: (wf.rinseData && wf.rinseData.duration) || 10 };
-  if (kind === 'water') draft = { targetTemperature: (wf.hotWaterData && wf.hotWaterData.targetTemperature) || 85, volume: (wf.hotWaterData && wf.hotWaterData.volume) || 120, flow: (wf.hotWaterData && wf.hotWaterData.flow) || 4 };
+  if (kind === 'water') {
+    const hw = wf.hotWaterData || {};
+    const byTime = prefs.waterMode === 'time';
+    draft = { targetTemperature: hw.targetTemperature || 85, volume: (byTime ? prefs.waterVolume : hw.volume) || 120, flow: hw.flow || 4, byTime, duration: byTime ? (hw.duration || 20) : 20 };
+  }
   if (kind === 'steam') draft = { flow: (wf.steamSettings && wf.steamSettings.flow) || 1.5, targetTemperature: wf.steamSettings && wf.steamSettings.targetTemperature != null ? wf.steamSettings.targetTemperature : 150, duration: (wf.steamSettings && wf.steamSettings.duration) || 40, ...prefs.milk };
   if (kind === 'addCoffee') draft = opts.prefill ? { ...EMPTY_COFFEE, ...opts.prefill } : { ...EMPTY_COFFEE, roastDate: new Date().toISOString().slice(0, 10) };
   if (kind === 'editCoffee' || kind === 'beanMenu' || kind === 'deleteCoffee') {
@@ -171,8 +191,12 @@ export function openSheet(kind, opts = {}) {
       name: b.name || '', roaster: b.roaster === 'Unknown' ? '' : (b.roaster || ''),
       roastDate: bt.roastDate ? bt.roastDate.slice(0, 10) : '', roastLevel: bt.roastLevel || '', weight: bt.weight ? String(bt.weight) : '',
       processing: b.processing || '', country: b.country || '', region: b.region || '', producer: b.producer || '',
-      variety: (b.variety || []).join(', '), altitude: (b.altitude || []).join('-'), notes: b.notes || '', decaf: !!b.decaf,
+      variety: (b.variety || []).join(', '), altitude: (b.altitude || []).join('-'), notes: b.notes || '', decaf: !!b.decaf, tagId: state.coffeeTags.owners[b.id] || '',
     };
+  }
+  if (kind === 'tag') {
+    const t = state.coffeeTags.tags.find((x) => x.id === opts.tagId);
+    draft = { name: t ? t.name : '', color: t ? t.color : TAG_COLORS[0], confirm: false };
   }
   if (kind === 'scanCoffee') draft = { photos: opts.photos || [], busy: false, error: null };
   if (kind === 'aiProgress') draft = opts.job;
@@ -181,6 +205,7 @@ export function openSheet(kind, opts = {}) {
     const ctx = (state.workflow && state.workflow.context) || {};
     const v = kind === 'grindDial' ? (parseFloat(ctx.grinderSetting) || 0) : kind === 'doseDrum' ? (ctx.targetDoseWeight || 18) : (ctx.targetYield || (ctx.targetDoseWeight || 18) * 2);
     draft = { v: Math.round(v * 10) / 10, orig: Math.round(v * 10) / 10 };
+    if (kind === 'grindDial') draft.rpm = (state.selectedBeanId && state.grindRpm[state.selectedBeanId]) ?? null;
   }
   if (kind === 'geminiTest') draft = { results: {}, done: false };
   if (kind === 'shareShot') draft = { msg: 'Getting a code…', code: null, error: null, manual: false, shot: opts.shot };
@@ -221,7 +246,7 @@ const foot = (info, saveLabel = 'Save') => `
 
 const RANGES = {
   flush: { targetTemperature: [80, 100, 1], flow: [2, 10, 0.5], duration: [1, 30, 1] },
-  water: { targetTemperature: [30, 98, 1], volume: [5, 500, 5], flow: [1, 10, 0.5] },
+  water: { targetTemperature: [30, 98, 1], volume: [5, 500, 5], flow: [1, 10, 0.5], duration: [1, 120, 1] },
   steam: { flow: [0.4, 2.5, 0.1], targetTemperature: [135, 160, 5], duration: [0, 120, 1], ml: [80, 600, 10] },
 };
 
@@ -239,11 +264,15 @@ function renderSheet() {
   }
 
   if (kind === 'water') {
-    const presets = [['Cup warm', 40, 10], ['Americano', 85, 120], ['Long black', 88, 90], ['Tea', 80, 250]];
+    const presets = draft.byTime ? [['Cup warm', 40, 5], ['Americano', 85, 12], ['Long black', 88, 9], ['Tea', 80, 25]] : [['Cup warm', 40, 10], ['Americano', 85, 120], ['Long black', 88, 90], ['Tea', 80, 250]];
+    const third = draft.byTime ? stepper('duration', draft.duration, 'Time', 'seconds', true) : stepper('volume', draft.volume, 'Volume', 'ml', true);
+    const info = draft.byTime ? `Pours ≈${Math.round(draft.duration * draft.flow)} ml in ${draft.duration} s` : `Pours in ≈${Math.max(1, Math.round(draft.volume / draft.flow))} s`;
+    const ml = draft.byTime ? Math.round(draft.duration * draft.flow) : draft.volume;
     html = head('Hot water settings', 'Double-tap Hot water to open this. A single tap pours with these settings, right where you are.')
-      + `<div class="grid3">${stepper('targetTemperature', tdeg(draft.targetTemperature), 'Temperature', tunit(), true)}${stepper('volume', draft.volume, 'Volume', 'ml', true)}${stepper('flow', fx(draft.flow), 'Flow rate', 'ml/s', true)}</div>
-      <div class="grid4">${presets.map(([n, t, v]) => `<button class="preset ${draft.targetTemperature === t && draft.volume === v ? 'on' : ''}" data-preset="${t},${v}">${n}<small>${tdeg(t)} · ${v} ml</small></button>`).join('')}</div>`
-      + foot(`Pours in ≈${Math.max(1, Math.round(draft.volume / draft.flow))} s${state.tank.ml != null ? ` · tank ${state.tank.ml} → ${Math.max(0, state.tank.ml - draft.volume)} ml` : ''}`);
+      + `<div class="grid4" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:10px 0">${[['By volume', false], ['By time', true]].map(([l, v]) => `<button class="pill ${!!draft.byTime === v ? 'on' : ''}" data-watermode="${v ? 'time' : 'volume'}">${l}</button>`).join('')}</div>`
+      + `<div class="grid3">${stepper('targetTemperature', tdeg(draft.targetTemperature), 'Temperature', tunit(), true)}${third}${stepper('flow', fx(draft.flow), 'Flow rate', 'ml/s', true)}</div>
+      <div class="grid4">${presets.map(([n, t, v]) => `<button class="preset ${draft.targetTemperature === t && (draft.byTime ? draft.duration : draft.volume) === v ? 'on' : ''}" data-preset="${t},${v}">${n}<small>${tdeg(t)} · ${v} ${draft.byTime ? 's' : 'ml'}</small></button>`).join('')}</div>`
+      + foot(`${info}${state.tank.ml != null ? ` · tank ${state.tank.ml} → ${Math.max(0, state.tank.ml - ml)} ml` : ''}`);
   }
 
   if (kind === 'steam') {
@@ -316,7 +345,23 @@ function renderSheet() {
         ${field('country', 'Country', 'Ethiopia')}${field('region', 'Region', 'Guji')}${field('producer', 'Producer / farm')}
         ${field('processing', 'Process', 'washed, natural…')}${field('variety', 'Variety', 'Heirloom, SL28')}${field('roastLevel', 'Roast level', 'light, medium…')}
         ${field('altitude', 'Altitude (m)', '1900-2100')}${field('weight', 'Bag weight (g)', '250', 'number')}${field('notes', 'Tasting notes', 'peach, jasmine')}
-      </div>` + foot('', kind === 'addCoffee' ? 'Add coffee' : 'Save');
+      </div>`
+      + `<div class="tagrow"><span class="label">Tag (optional)</span>
+        <button class="tchip none${draft.tagId ? '' : ' on'}" data-tag="">No tag</button>
+        ${state.coffeeTags.tags.map((t) => `<button class="tchip tg-${t.color}${draft.tagId === t.id ? ' on' : ''}" data-tag="${esc(t.id)}"><span class="otag" style="background:none;padding:0"><i></i>${esc(t.name)}</span></button>`).join('')}
+        <button class="tchip new" data-tagnew>+ New tag</button></div>`
+      + foot('', kind === 'addCoffee' ? 'Add coffee' : 'Save');
+  }
+
+  if (kind === 'tag') {
+    const editing = !!opts.tagId;
+    html = head(editing ? 'Edit tag' : 'New tag')
+      + `<label style="display:flex;flex-direction:column;gap:6px"><span class="label">Name</span><input class="input" data-f="name" maxlength="20" placeholder="Name" value="${esc(draft.name)}" style="height:48px"></label>
+      <div style="display:flex;flex-direction:column;gap:8px"><span class="label">Colour</span>
+        <div class="swatches">${TAG_COLORS.map((c) => `<button class="swatch tg-${c}${draft.color === c ? ' on' : ''}" data-tcolor="${c}" aria-label="${c}"></button>`).join('')}</div></div>
+      <div class="tagrow"><span class="label">Preview</span><span class="otag tg-${draft.color}"><i></i>${esc(draft.name.trim() || 'Name')}</span></div>
+      <div class="row">${editing ? `<button class="btn" data-tagdel style="color:var(--coral)">${draft.confirm ? 'Confirm' : 'Delete'}</button>` : '<span></span>'}
+        <span style="display:flex;gap:10px"><button class="btn" data-x>Cancel</button><button class="btn primary" data-save>${editing ? 'Save tag' : 'Add tag'}</button></span></div>`;
   }
 
   if (kind === 'scanCoffee') {
@@ -385,6 +430,7 @@ function renderSheet() {
           <div data-dd style="font-size:15px;color:${d === 0 ? 'var(--muted)' : 'var(--amber)'}">${d === 0 ? 'Unchanged' : `Was ${fmt(draft.orig)} · ${d > 0 ? '+' : ''}${d.toFixed(1)} ${d > 0 ? 'coarser' : 'finer'}`}</div>
           <div style="display:flex;gap:10px"><button class="btn" data-nudge-d="-0.1">− 0.1 finer</button><button class="btn" data-nudge-d="0.1">+ 0.1 coarser</button></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">${chips}</div>
+          ${state.selectedBeanId ? `<div style="display:flex;align-items:center;gap:14px"><span class="label" style="min-width:90px">Grinder speed</span><button class="sbtn" data-rpm="-100" aria-label="Slower">−</button><span class="mono" data-rpmv style="font-size:36px;min-width:150px;text-align:center">${draft.rpm == null ? '–' : draft.rpm} <small style="font-size:15px">rpm</small></span><button class="sbtn" data-rpm="100" aria-label="Faster">+</button></div>` : ''}
           <div style="margin-top:auto;display:flex;gap:10px"><button class="btn primary" data-dial-done style="padding:0 34px">Done</button><button class="btn" data-x>Cancel</button></div>
         </div>
         <div style="position:relative">
@@ -467,9 +513,10 @@ function renderSheet() {
   }
 
   if (kind === 'newProfile') {
-    html = head('New profile', 'Build one step by step, or bring in a profile someone shared with you.')
+    html = head('New profile', 'Pick an editor, or bring in a profile someone shared with you.')
       + `<div class="npgrid">
-          <button class="npcard" data-np-scratch><b>From scratch</b><span class="faint">Fill, pause, pour and finish, one step at a time.</span><span class="go-arrow">›</span></button>
+          <button class="npcard" data-np-quick><b>Quick</b><span class="faint">Three simple phases: preinfuse, hold, decline. The quickest way to a good shot.</span><span class="go-arrow">›</span></button>
+          <button class="npcard" data-np-scratch><b>Steps</b><span class="faint">Full control: any number of steps, each with its own target, limit and exit.</span><span class="go-arrow">›</span></button>
           <div class="npcard"><b>From a code</b><span class="faint">The 4-letter share code from Sweetspot, DYE or Visualizer.</span>
             <div style="display:flex;gap:10px;margin-top:6px"><input class="input mono" data-np-code maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="ABCD" value="${esc(draft.code)}" style="font-size:28px;letter-spacing:.3em;text-transform:uppercase;height:58px;width:180px;text-align:center">
               <button class="btn primary" data-np-import ${draft.busy || draft.code.trim().length !== 4 ? 'disabled' : ''} style="height:58px;padding:0 24px">${draft.busy ? '<span class="spin"></span> Importing…' : 'Import'}</button></div>
@@ -505,7 +552,7 @@ function renderSheet() {
 
   if (kind === 'pickProfile') {
     const slot = opts.slot;
-    const title = slot == null ? 'All profiles' : `Quick slot ${slot + 1}`;
+    const title = slot == null ? 'All profiles' : `Favorite slot ${slot + 1}`;
     const q = draft.q.trim().toLowerCase();
     const list = state.profiles.filter((p) => !q || `${p.profile.title} ${p.profile.author || ''}`.toLowerCase().includes(q));
     html = head(title, slot == null ? 'Tap a profile to use it for this shot.' : 'Pick the profile for this slot. It is also used for this shot.')
@@ -513,7 +560,7 @@ function renderSheet() {
           ${icon.search}<input data-q placeholder="Search ${state.profiles.length} profiles" aria-label="Search profiles" value="${esc(draft.q)}" style="flex:1;border:0;background:transparent;outline:none;color:var(--text);font-size:15px;height:44px"></label>
       <div class="list">${list.map((p) => `<button data-pick="${esc(p.id)}" class="${p.id === state.selectedProfileId ? 'on' : ''}"><span>${esc(p.profile.title)}</span><span class="faint" style="font-size:12px">${esc(p.profile.author || '')}</span></button>`).join('')
         || `<div class="empty">${q ? 'No profile matches your search.' : 'No profiles found on the machine.'}</div>`}</div>
-      ${slot != null && slot < state.quickProfiles.length ? '<div class="row"><button class="btn" data-clear>Remove from quick slots</button><button class="btn" data-x>Cancel</button></div>' : ''}`;
+      ${slot != null && slot < state.quickProfiles.length ? '<div class="row"><button class="btn" data-clear>Remove from favorites</button><button class="btn" data-x>Cancel</button></div>' : ''}`;
   }
 
   if (kind === 'settings') {
@@ -563,7 +610,7 @@ function renderSheet() {
           + ITEMS.map(mrow).join('')
           + row('Prepare for transport', 'Pushes the water out of the machine with air (air purge), so it can be moved or shipped without water inside', '<button class="btn" data-transport>Start</button>')
           + group('CALIBRATION')
-          + (sw != null ? row('Stop early for drips', `Stops this many seconds of flow before the target, so the drips land on target · now ${fx(sw)} s`, `<span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-sw="-0.1" aria-label="Less">−</button><span class="mono" style="min-width:64px;text-align:center">${fx(sw)} s</span><button class="sbtn sm" data-sw="0.1" aria-label="More">+</button></span>`) : '')
+          + (sw != null ? dripRow(row, sw) : '')
           + (cal && cal.flowMultiplier != null ? row('Flow calibration', 'If a shot weighs more than the machine says it poured, raise this; if less, lower it. 1.00 is factory.', `<span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-fc="-0.01" aria-label="Lower">−</button><span class="mono" style="min-width:64px;text-align:center">${(+cal.flowMultiplier).toFixed(2)}</span><button class="sbtn sm" data-fc="0.01" aria-label="Higher">+</button></span>`) : '')
           + row('Tank level correction', `Machine reads ${state.tank.mm != null ? fx(state.tank.mm) + ' mm' : '–'} → ${state.tank.ml != null ? state.tank.ml + ' ml' : '–'}`, num('tankOffsetMm', prefs.tankOffsetMm, ' mm'))
           + group('SLEEP')
@@ -825,13 +872,24 @@ function runAi(kind, input) {
 }
 
 // Back from the progress view: to the photos (kept) or to the form (link kept).
+// Leaves the tag sheet and returns to the coffee sheet it was opened from, keeping what was typed there.
+// A new or saved tag becomes the coffee's tag; a deleted one is cleared.
+function backToCoffee(tagId, deleted = false) {
+  const back = current.opts.back;
+  const wasNew = !current.opts.tagId;
+  current = { kind: back.kind, opts: back.opts };
+  draft = back.draft;
+  if (deleted) { if (draft.tagId === tagId) draft.tagId = ''; } else if (tagId && wasNew) draft.tagId = tagId;
+  renderSheet();
+}
+
 function aiBack(job) {
   if (job.kind === 'bag') openSheet('scanCoffee', { photos: job.photos });
   else openSheet('addCoffee', { prefill: { ...job.form, fromAi: null, linkError: job.error || null } });
 }
 
 // ---------------- camera (bag scan) ----------------
-const EMPTY_COFFEE = { name: '', roaster: '', roastDate: '', processing: '', country: '', region: '', producer: '', variety: '', roastLevel: '', altitude: '', notes: '', weight: '', decaf: false };
+const EMPTY_COFFEE = { name: '', roaster: '', roastDate: '', processing: '', country: '', region: '', producer: '', variety: '', roastLevel: '', altitude: '', notes: '', weight: '', decaf: false, tagId: '' };
 let stream = null;
 
 async function attachCamera(el) {
@@ -878,7 +936,20 @@ function versionLine() {
 
 function bindSheet(el) {
   const { kind, opts } = current;
-  el.querySelectorAll('[data-x]').forEach((b) => b.addEventListener('click', kind === 'settings' ? closeSettings : closeAll));
+  el.querySelectorAll('[data-x]').forEach((b) => b.addEventListener('click', kind === 'settings' ? closeSettings : kind === 'tag' ? () => backToCoffee() : closeAll));
+  el.querySelectorAll('[data-tag]').forEach((b) => gestures(b, {
+    tap: () => { draft.tagId = b.dataset.tag; renderSheet(); },
+    longPress: () => { if (b.dataset.tag) openSheet('tag', { ...opts, tagId: b.dataset.tag, back: { kind, opts, draft } }); },
+  }));
+  const tnew = el.querySelector('[data-tagnew]');
+  if (tnew) tnew.addEventListener('click', () => openSheet('tag', { ...opts, tagId: null, back: { kind, opts, draft } }));
+  el.querySelectorAll('[data-tcolor]').forEach((b) => b.addEventListener('click', () => { draft.color = b.dataset.tcolor; renderSheet(); }));
+  const tdel = el.querySelector('[data-tagdel]');
+  if (tdel) tdel.addEventListener('click', async () => {
+    if (!draft.confirm) { draft.confirm = true; renderSheet(); return; }
+    await actions.deleteTag(opts.tagId);
+    backToCoffee(opts.tagId, true);
+  });
   el.querySelectorAll('[data-sec]').forEach((b) => b.addEventListener('click', () => { settingsSec[settingsTab] = b.dataset.sec; renderSheet(); const c = el.querySelector('.scontent'); if (c) c.scrollTop = 0; }))
   el.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => {
     const [lo, hi, st] = RANGES[kind][b.dataset.step];
@@ -889,7 +960,8 @@ function bindSheet(el) {
   const heater = el.querySelector('[data-steamheater]');
   if (heater) heater.addEventListener('click', async () => { await actions.setSteamHeater(!heater.classList.contains('on')); renderSheet(); });
   el.querySelectorAll('[data-set]').forEach((b) => b.addEventListener('click', () => { draft[b.dataset.set] = +b.dataset.v; renderSheet(); }));
-  el.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => { const [t, v] = b.dataset.preset.split(',').map(Number); draft.targetTemperature = t; draft.volume = v; renderSheet(); }));
+  el.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => { const [t, v] = b.dataset.preset.split(',').map(Number); draft.targetTemperature = t; draft[draft.byTime ? 'duration' : 'volume'] = v; renderSheet(); }));
+  el.querySelectorAll('[data-watermode]').forEach((b) => b.addEventListener('click', () => { draft.byTime = b.dataset.watermode === 'time'; renderSheet(); }));
   el.querySelectorAll('[data-milk]').forEach((b) => b.addEventListener('click', () => { const [ml, t] = b.dataset.milk.split(',').map(Number); draft.ml = ml; draft.targetC = t; renderSheet(); }));
   const fit = el.querySelector('[data-fit]');
   if (fit) fit.addEventListener('click', () => { draft.duration = +fit.dataset.fit; renderSheet(); });
@@ -905,11 +977,12 @@ function bindSheet(el) {
   if (aiR) aiR.addEventListener('click', () => { const j = draft; runAi(j.kind, j.kind === 'bag' ? { photos: j.photos } : j.kind === 'link' ? { url: j.url, form: j.form } : { text: j.text, form: j.form }); });
   el.querySelectorAll('[data-nudge-d]').forEach((b) => b.addEventListener('click', () => { draft.v = Math.max(current.kind === 'grindDial' ? -10 : 0, Math.round((draft.v + +b.dataset.nudgeD) * 10) / 10); renderSheet(); }));
   el.querySelectorAll('[data-set-v]').forEach((b) => b.addEventListener('click', () => { draft.v = +b.dataset.setV; renderSheet(); }));
+  el.querySelectorAll('[data-rpm]').forEach((b) => b.addEventListener('click', () => { draft.rpm = Math.max(0, (draft.rpm == null ? 1200 : draft.rpm) + +b.dataset.rpm); renderSheet(); }));
   const dreset = el.querySelector('[data-dial-reset]');
   if (dreset) dreset.addEventListener('click', () => { draft.v = draft.orig; renderSheet(); });
   const ddone = el.querySelector('[data-dial-done]');
   if (ddone) ddone.addEventListener('click', () => {
-    if (kind === 'grindDial') actions.setGrind(draft.v);
+    if (kind === 'grindDial') { actions.setGrind(draft.v); if (draft.rpm != null) actions.setGrindRpm(draft.rpm); }
     if (kind === 'doseDrum') actions.setDose(draft.v);
     if (kind === 'yieldDrum') actions.setYield(draft.v);
     closeAll();
@@ -983,6 +1056,7 @@ function bindSheet(el) {
   el.querySelectorAll('[data-seg]').forEach((b) => b.addEventListener('click', () => { savePrefs({ [b.dataset.seg]: b.dataset.v }); renderSheet(); }));
   const fwb = el.querySelector('[data-fwcheck]');
   if (fwb) fwb.addEventListener('click', checkFirmware);
+  el.querySelectorAll('[data-dripmode]').forEach((b) => b.addEventListener('click', () => { savePrefs({ dripAuto: b.dataset.dripmode === 'auto' }); renderSheet(); }));
   el.querySelectorAll('[data-tog]').forEach((b) => b.addEventListener('click', () => { savePrefs({ [b.dataset.tog]: !prefs[b.dataset.tog] }); renderSheet(); }));
   el.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { settingsTab = b.dataset.tab; if (settingsTab === 'machine') loadMachineCfg(); else loadVis(); renderSheet(); }));
   const mre = el.querySelector('[data-mreload]');
@@ -1050,7 +1124,9 @@ function bindSheet(el) {
   const sr = el.querySelector('[data-share-retry]');
   if (sr) sr.addEventListener('click', () => { Object.assign(draft, { started: false, error: null, manual: false, msg: 'Getting a code…' }); renderSheet(); });
   const nps = el.querySelector('[data-np-scratch]');
-  if (nps) nps.addEventListener('click', () => { closeAll(); openWizard(null, null); });
+  if (nps) nps.addEventListener('click', () => { closeAll(); openNewEditor(); });
+  const npq = el.querySelector('[data-np-quick]');
+  if (npq) npq.addEventListener('click', () => { closeAll(); openQuick(null, 'pressure'); });
   const npv = el.querySelector('[data-np-vis]');
   if (npv) npv.addEventListener('click', () => openSheet('settings', { tab: 'app', sec: 'VISUALIZER' }));
   const npc = el.querySelector('[data-np-code]');
@@ -1134,10 +1210,16 @@ function bindSheet(el) {
   const save = el.querySelector('[data-save]');
   if (save) save.addEventListener('click', async () => {
     if (kind === 'flush') await actions.saveFlush({ targetTemperature: draft.targetTemperature, flow: draft.flow, duration: draft.duration });
-    if (kind === 'water') await actions.saveHotWater({ targetTemperature: draft.targetTemperature, volume: draft.volume, flow: draft.flow });
+    if (kind === 'water') await actions.saveHotWater({ targetTemperature: draft.targetTemperature, volume: draft.volume, flow: draft.flow, byTime: draft.byTime, duration: draft.duration });
     if (kind === 'steam') {
       savePrefs({ milk: { ml: draft.ml, startC: draft.startC, targetC: draft.targetC } });
       await actions.saveSteam({ targetTemperature: draft.targetTemperature, duration: draft.duration, flow: draft.flow });
+    }
+    if (kind === 'tag') {
+      if (!draft.name.trim()) { el.querySelector('[data-f="name"]').focus(); return; }
+      const id = await actions.saveTag(opts.tagId, draft.name, draft.color);
+      backToCoffee(id);
+      return;
     }
     if (kind === 'addCoffee' || kind === 'editCoffee') {
       if (!draft.name.trim()) { el.querySelector('[data-f="name"]').focus(); return; }

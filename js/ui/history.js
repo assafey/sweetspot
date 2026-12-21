@@ -60,6 +60,7 @@ const when = (iso) => {
 const ctxOf = (s) => (s && s.workflow && s.workflow.context) || {};
 const stars = (e) => (e ? Math.round(e / 2) : 0);
 const visId = (s) => { const x = (s && s.annotations && s.annotations.extras) || {}; return x.visualizerId != null ? String(x.visualizerId) : x.visualizer && x.visualizer.shot_id != null ? String(x.visualizer.shot_id) : null; };
+const rpmOf = (s) => { const r = s && s.annotations && s.annotations.extras && s.annotations.extras.sweetspot && s.annotations.extras.sweetspot.rpm; return r ? ' · ' + r + ' rpm' : ''; };
 
 export function historyKey() {
   return JSON.stringify([H.items.length, H.sel, !!H.detail, H.cmp && H.cmp.id, H.picking, H.confirmDel, H.loading, H.q, state.vis, H.uploading, H.detail && visId(H.detail.raw), H.menu, H.items.map((x) => visId(x)).join()]);
@@ -81,7 +82,7 @@ export function renderHistory(el) {
         ${H.items.map((x) => { const xc = ctxOf(x); const e = x.annotations && x.annotations.enjoyment; return `
           <button class="hitem ${x.id === H.sel ? 'on' : ''} ${H.cmp && H.cmp.id === x.id ? 'cmp' : ''}" data-shot="${esc(x.id)}">
             <span class="row" style="width:100%"><span class="t">${esc(xc.coffeeName || 'No coffee')}</span><span class="faint" style="font-size:12px">${when(x.timestamp)}</span></span>
-            <span class="row" style="width:100%"><span class="meta">${esc((x.workflow && x.workflow.profile && x.workflow.profile.title) || '')}${xc.grinderSetting ? ' · grind ' + esc(xc.grinderSetting) : ''}${xc.targetDoseWeight ? ` · ${fx(xc.targetDoseWeight)}→${fx(xc.targetYield)} g` : ''}</span>
+            <span class="row" style="width:100%"><span class="meta">${esc((x.workflow && x.workflow.profile && x.workflow.profile.title) || '')}${xc.grinderSetting ? ' · grind ' + esc(xc.grinderSetting) + rpmOf(x) : ''}${xc.targetDoseWeight ? ` · ${fx(xc.targetDoseWeight)}→${fx(xc.targetYield)} g` : ''}</span>
               <span class="hst">${e ? '★'.repeat(stars(e)) : ''}${state.vis.connected && visId(x) ? '<span class="vis" title="On Visualizer">V</span>' : ''}</span></span>
           </button>`; }).join('')}
         ${!H.items.length && !H.loading ? '<div class="empty">No shots yet.</div>' : ''}
@@ -92,7 +93,7 @@ export function renderHistory(el) {
       ${!s ? `<div class="empty" style="margin:auto">${H.loading || H.sel ? '<span class="spin"></span>' : 'Choose a shot.'}</div>` : `
       <div class="row" style="align-items:flex-start">
         <div><div style="font-size:22px;font-weight:600">${esc(c.coffeeName || 'No coffee')}</div>
-          <div class="faint" style="font-size:13px;margin-top:4px">${when(s.timestamp)} · ${esc(p ? p.title : '')}${c.grinderSetting ? ' · grind ' + esc(c.grinderSetting) : ''}${c.targetDoseWeight ? ` · ${fx(c.targetDoseWeight)} g in` : ''}</div></div>
+          <div class="faint" style="font-size:13px;margin-top:4px">${when(s.timestamp)} · ${esc(p ? p.title : '')}${c.grinderSetting ? ' · grind ' + esc(c.grinderSetting) + rpmOf(s) : ''}${c.targetDoseWeight ? ` · ${fx(c.targetDoseWeight)} g in${c.targetYield ? ' → ' + fx(c.targetYield) + ' g target' : ''}` : ''}</div></div>
         <span style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
           <button class="btn" data-h="compare">${H.cmp ? 'Stop comparing' : 'Compare'}</button>
           ${!state.vis.connected ? '' : vid ? `<a class="btn" style="color:#5fd0c4;border:1px solid #2f5d58;background:transparent" href="https://visualizer.coffee/shots/${encodeURIComponent(vid)}" target="_blank" rel="noopener">✓ On Visualizer ↗</a>`

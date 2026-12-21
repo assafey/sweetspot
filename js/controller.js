@@ -12,6 +12,8 @@ import { onSteamSnapshot } from './ui/steamlive.js';
 import { loadMaint, countShot, countWater, markDone } from './maint.js';
 import { loadMaxTimes, maxTimeFor } from './maxtime.js';
 import { createStepAhead } from './stepahead.js';
+import { dripCorrection, makeSettler } from './drip.js';
+import { cleanTags, newTagId } from './tags.js';
 
 const KIND_TO_STATE = { flush: 'flush', water: 'hotWater', steam: 'steam' };
 const STATE_TO_KIND = { flush: 'flush', hotWater: 'water', steam: 'steam', steamRinse: 'steam' };
@@ -91,6 +93,8 @@ export async function loadLastShots() {
   state.lastByBean = Object.fromEntries(pairs);
   const ng = await api.storeGet('nextGrind').catch(() => null);
   state.nextGrind = ng && typeof ng === 'object' ? ng : {};
+  const gr = await api.storeGet('grindRpm').catch(() => null);
+  state.grindRpm = gr && typeof gr === 'object' ? gr : {};
   emit();
 }
 
@@ -118,7 +122,17 @@ async function loadProfiles() {
   emit();
 }
 
+async function loadCoffeeTags() {
+  state.coffeeTags = cleanTags(await api.storeGet('coffeeTags').catch(() => null));
+}
+
+async function saveCoffeeTags() {
+  emit();
+  try { await api.storeSet('coffeeTags', state.coffeeTags); } catch { toast('Could not save the tags'); }
+}
+
 async function loadQuickProfiles() {
+  await loadCoffeeTags();
   await loadGoals();
   await loadMaint();
   const ids = await api.storeGet('quickProfiles').catch(() => null);
@@ -312,10 +326,12 @@ function finishShot() {
   state.shot = null;
   if (!shot || shot.samples.length < 10) return;
   const ctx = (state.workflow && state.workflow.context) || {};
+  const stoppedForTime = !!shot.stoppedForTime, baseWeight = shot.baseWeight || 0;
   const finished = { id: null, samples: shot.samples, metrics: metrics(shot.samples, ctx), context: { ...ctx }, profile: state.workflow && state.workflow.profile && state.workflow.profile.title, profileData: state.workflow && state.workflow.profile };
   const prev = state.previousShot;
   state.lastShot = { ...finished, previous: prev };
   countShot();
+  if (prefs.dripAuto) autoDrip(finished, stoppedForTime, baseWeight);
   // the suggested grind has been used now
   if (state.selectedBeanId && state.nextGrind[state.selectedBeanId] != null) {
     const ng = { ...state.nextGrind }; delete ng[state.selectedBeanId]; state.nextGrind = ng;
@@ -337,6 +353,39 @@ function finishShot() {
       emit();
     } catch { /* keep going without an id */ }
   }, 1500);
+}
+
+// Settings → Machine → Calibration → Stop early for drips → Automatic:
+// after a weight-stopped shot, move Decaid's multiplier toward zero overshoot.
+async function autoDrip(shot, stoppedForTime, baseWeight) {
+  try {
+    // The drips keep falling after the machine leaves the shot, so watch the scale
+    // for a few more seconds (the cup may be lifted off sooner).
+    let yieldG = shot.metrics && shot.metrics.yield;
+    if (yieldG != null && state.scale.connected) {
+      const settle = makeSettler(yieldG);
+      for (let i = 0; i < 24; i++) {
+        await new Promise((r) => setTimeout(r, 250));
+        if (!state.scale.connected) break;
+        const r = settle(state.scale.weight - baseWeight);
+        if (r.state === 'bad') return; // the scale was touched: learn nothing from this shot
+        yieldG = r.yieldG;
+        if (r.state === 'done') break;
+      }
+      // the Taste screen and the saved rating should show what is really in the cup
+      if (yieldG > shot.metrics.yield && state.lastShot && state.lastShot.samples === shot.samples) {
+        shot.metrics.yield = yieldG;
+        if (shot.metrics.dose) shot.metrics.ratio = yieldG / shot.metrics.dose;
+        emit();
+      }
+    }
+    const cfg = await api.getSettings();
+    const r = dripCorrection({ samples: shot.samples, yieldG, target: shot.context.targetYield, current: cfg.weightFlowMultiplier, stoppedForTime });
+    if (!r) return;
+    if (r.next !== cfg.weightFlowMultiplier) await api.setSettings({ weightFlowMultiplier: r.next });
+    savePrefs({ dripLast: { over: +r.over.toFixed(1), mult: r.next } });
+    if (r.next !== cfg.weightFlowMultiplier) toast(`Drip stop adjusted to ${r.next.toFixed(1)} s`);
+  } catch { /* leave the setting as it is */ }
 }
 
 // Visualizer (Decaid's visualizer.reaplugin): is it on and signed in, and
@@ -387,6 +436,8 @@ export async function uploadShot(id) {
   return String(vid);
 }
 
+const rpmNow = () => (state.selectedBeanId ? state.grindRpm[state.selectedBeanId] : undefined) ?? undefined;
+
 async function annotate(id, t, shot) {
   // keep what others stored in extras (the Visualizer plugin keeps its id there)
   let extras = {};
@@ -396,7 +447,7 @@ async function annotate(id, t, shot) {
       enjoyment: t.rating ? t.rating * 2 : undefined, // Decaid uses 0–10
       espressoNotes: t.notes || undefined,
       actualYield: shot.metrics && shot.metrics.yield ? +shot.metrics.yield.toFixed(1) : undefined,
-      extras: { ...extras, sweetspot: { balance: t.balance, body: t.body } },
+      extras: { ...extras, sweetspot: { balance: t.balance, body: t.body, rpm: rpmNow() } },
     },
   });
 }
@@ -542,11 +593,46 @@ const actions2 = {
     api.storeSet('nextGrind', state.nextGrind).catch(() => {});
   },
 
+  setGrindRpm(v) {
+    const id = state.selectedBeanId;
+    if (!id) return;
+    state.grindRpm = { ...state.grindRpm, [id]: Math.max(0, Math.round(+v)) };
+    emit();
+    api.storeSet('grindRpm', state.grindRpm).catch(() => {});
+  },
+
+  // Tags are optional: a coffee has one tag or none.
+  async setBeanTag(beanId, tagId) {
+    const o = { ...state.coffeeTags.owners };
+    if (tagId && state.coffeeTags.tags.some((t) => t.id === tagId)) o[beanId] = tagId; else delete o[beanId];
+    if (JSON.stringify(o) === JSON.stringify(state.coffeeTags.owners)) return;
+    state.coffeeTags = { ...state.coffeeTags, owners: o };
+    await saveCoffeeTags();
+  },
+
+  // Creates a tag (id null) or changes one; returns its id.
+  async saveTag(id, name, color) {
+    const tags = state.coffeeTags.tags.slice();
+    const i = tags.findIndex((t) => t.id === id);
+    const tag = { id: i >= 0 ? id : newTagId(), name: name.trim(), color };
+    if (i >= 0) tags[i] = tag; else tags.push(tag);
+    state.coffeeTags = { ...state.coffeeTags, tags };
+    await saveCoffeeTags();
+    return tag.id;
+  },
+
+  async deleteTag(id) {
+    const owners = Object.fromEntries(Object.entries(state.coffeeTags.owners).filter(([, t]) => t !== id));
+    state.coffeeTags = { tags: state.coffeeTags.tags.filter((t) => t.id !== id), owners };
+    await saveCoffeeTags();
+  },
+
   async addBean(form) {
     try {
       const bean = await api.createBean(beanFields(form));
       const batch = batchFields(form);
       if (Object.keys(batch).length) await api.createBatch(bean.id, batch);
+      await actions.setBeanTag(bean.id, form.tagId);
       await loadBeans();
       actions.selectBean(bean.id);
       toast('Coffee added');
@@ -561,6 +647,7 @@ const actions2 = {
       const batch = batchFields(form);
       if (b.batch && Object.keys(batch).length) await api.updateBatch(b.batch.id, batch);
       else if (!b.batch && Object.keys(batch).length) await api.createBatch(id, batch);
+      await actions.setBeanTag(id, form.tagId);
       await loadBeans();
       if (state.selectedBeanId === id) actions.selectBean(id); // keep the machine's coffee name in step
       toast('Coffee updated');
@@ -571,6 +658,7 @@ const actions2 = {
     try {
       await api.deleteBean(id);
       if (state.selectedBeanId === id) state.selectedBeanId = null;
+      await actions.setBeanTag(id, null);
       await loadBeans();
       toast('Coffee deleted');
     } catch (e) { toast('Could not delete the coffee: ' + e.message); }
@@ -631,15 +719,19 @@ const actions2 = {
     if (profileId) q[index] = profileId; else q.splice(index, 1);
     state.quickProfiles = q.filter(Boolean).slice(0, 6);
     emit();
-    try { await api.storeSet('quickProfiles', state.quickProfiles); } catch (e) { toast('Could not save quick profiles'); }
+    try { await api.storeSet('quickProfiles', state.quickProfiles); } catch (e) { toast('Could not save favorites'); }
   },
 
   // settings sheets
   async saveFlush({ targetTemperature, flow, duration }) {
     await saveWorkflow({ rinseData: { ...((state.workflow || {}).rinseData || {}), targetTemperature, flow, duration } }, 'Flush settings saved');
   },
-  async saveHotWater({ targetTemperature, volume, flow }) {
-    await saveWorkflow({ hotWaterData: { ...((state.workflow || {}).hotWaterData || {}), targetTemperature, volume, flow } }, 'Hot water settings saved');
+  // The machine stops hot water at the volume or the time, whichever comes first, so the one
+  // we don't use is set to a backstop that never gets there first (the time is one byte: max 255).
+  async saveHotWater({ targetTemperature, volume, flow, byTime = false, duration = 20 }) {
+    savePrefs({ waterMode: byTime ? 'time' : 'volume', waterVolume: volume });
+    const send = byTime ? { volume: 500, duration } : { volume, duration: Math.min(255, Math.ceil(volume / flow * 1.5) + 5) };
+    await saveWorkflow({ hotWaterData: { ...((state.workflow || {}).hotWaterData || {}), targetTemperature, flow, ...send } }, 'Hot water settings saved');
   },
   // the steam heater is on when its set point is above 0 (Decaid writes 0 °C to the machine to switch it off)
   async setSteamHeater(on) {

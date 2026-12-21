@@ -5,13 +5,16 @@ import { actions, readiness } from '../controller.js';
 import { esc, fx, icon, gestures, tdeg } from '../util.js';
 import { profilePreview } from './chart.js';
 import { openSheet } from './overlays.js';
+import { tagOf } from '../tags.js';
 import { dueItems, progress, fmtUsed } from '../maint.js';
 
 let query = '';
 
+const rpmNow = () => (state.selectedBeanId ? state.grindRpm[state.selectedBeanId] : null) ?? null;
+
 export function setupKey() {
   const ctx = (state.workflow && state.workflow.context) || {};
-  return JSON.stringify([sortBy, dueItems().map((i) => i.key), state.beans.map((b) => [b.id, b.ageDays]), state.lastByBean, state.recipe, state.filled, state.selectedBeanId, state.selectedProfileId, state.yieldFromProfile, query, ctx.grinderSetting, ctx.targetDoseWeight, ctx.targetYield,
+  return JSON.stringify([sortBy, activeFilter(), dueItems().map((i) => i.key), state.beans.map((b) => [b.id, b.ageDays]), state.lastByBean, state.coffeeTags, state.recipe, state.filled, state.selectedBeanId, state.grindRpm, state.selectedProfileId, state.yieldFromProfile, query, ctx.grinderSetting, ctx.targetDoseWeight, ctx.targetYield,
     state.workflow && state.workflow.profile && state.workflow.profile.title, state.quickProfiles, state.profiles.length]);
 }
 
@@ -29,6 +32,10 @@ function lastLine(s) {
 // Coffee order on the selection screen: most recently brewed first (then
 // coffees never brewed, freshest roast first), or by name, or by roast date.
 let sortBy = (() => { try { return localStorage.getItem('sweetspot.coffeeSort') || 'recent'; } catch { return 'recent'; } })();
+// Tag filter: 'all', a tag id, or 'none' (coffees without a tag). Remembered like the sort.
+let tagFilter = (() => { try { return localStorage.getItem('sweetspot.coffeeTag') || 'all'; } catch { return 'all'; } })();
+const activeFilter = () => (tagFilter === 'all' || tagFilter === 'none' || state.coffeeTags.tags.some((t) => t.id === tagFilter) ? tagFilter : 'all');
+const matchesTag = (b) => { const f = activeFilter(); return f === 'all' || (f === 'none' ? !tagOf(state.coffeeTags, b.id) : state.coffeeTags.owners[b.id] === f); };
 const lastAt = (b) => { const s = state.lastByBean[b.id]; return s ? new Date(s.timestamp).getTime() : 0; };
 const roastAt = (b) => (b.batch && b.batch.roastDate ? new Date(b.batch.roastDate).getTime() : 0);
 function sorted(list) {
@@ -40,7 +47,12 @@ function sorted(list) {
 
 function renderPicker(el) {
   const q = query.trim().toLowerCase();
-  const beans = sorted(state.beans.filter((b) => !q || `${b.name} ${b.roaster}`.toLowerCase().includes(q)));
+  const beans = sorted(state.beans.filter((b) => matchesTag(b) && (!q || `${b.name} ${b.roaster}`.toLowerCase().includes(q))));
+  const nOf = (f) => state.beans.filter((b) => (f === 'none' ? !tagOf(state.coffeeTags, b.id) : state.coffeeTags.owners[b.id] === f)).length;
+  const filterRow = state.coffeeTags.tags.length ? `<div class="tagrow" style="margin-top:-4px">
+      <button class="tchip none${activeFilter() === 'all' ? ' on' : ''}" data-tagfilter="all">All <span class="mono faint">${state.beans.length}</span></button>
+      ${state.coffeeTags.tags.map((t) => `<button class="tchip tg-${t.color}${activeFilter() === t.id ? ' on' : ''}" data-tagfilter="${esc(t.id)}"><span class="otag" style="background:none;padding:0"><i></i>${esc(t.name)}</span> <span class="mono" style="opacity:.7;font-weight:500">${nOf(t.id)}</span></button>`).join('')}
+      <button class="tchip none${activeFilter() === 'none' ? ' on' : ''}" data-tagfilter="none">No tag <span class="mono faint">${nOf('none')}</span></button></div>` : '';
   el.innerHTML = `
   <div class="picker">
     <div class="row" style="gap:16px">
@@ -52,17 +64,18 @@ function renderPicker(el) {
       <button class="btn primary" style="height:48px" data-act="add-coffee">${icon.plus}Add coffee</button>
     </div>
     ${dueItems().length ? `<div class="duebar">${icon.bulb}<span>${dueItems().map((i) => `<b>${i.name}</b> is due (${fmtUsed(progress(i.key))})`).join(' · ')}</span><button data-act="maint">Open maintenance</button></div>` : ''}
+    ${filterRow}
     <div class="pgrid">
-      ${beans.map((b) => `
-        <button class="pcard" data-bean="${esc(b.id)}">
+      ${beans.map((b) => { const tg = tagOf(state.coffeeTags, b.id); return `
+        <button class="pcard${tg ? ' owned tg-' + tg.color : ''}" data-bean="${esc(b.id)}">
           <span class="row" style="width:100%;align-items:flex-start;gap:10px"><span class="name">${esc(b.name)}</span>
-            ${b.ageDays != null ? `<span class="age">${b.ageDays} d off roast</span>` : ''}</span>
+            ${b.ageDays != null ? `<span class="age">${b.ageDays} d off roast</span>` : ''}${tg ? `<span class="otag"><i></i>${esc(tg.name)}</span>` : ''}</span>
           <span class="meta">${esc([b.roaster, b.batch && b.batch.roastLevel, b.processing].filter(Boolean).join(' · '))}</span>
           <span class="last">${lastLine(state.lastByBean[b.id])}</span>
-        </button>`).join('')}
+        </button>`; }).join('')}
       <button class="pcard add" data-act="add-coffee2">${icon.plus}<span>Add a coffee</span><span class="faint" style="font-size:13px">Scan the bag, paste a link or type it</span></button>
     </div>
-    ${!beans.length && state.beans.length ? '<div class="empty">No coffee matches your search.</div>' : ''}
+    ${!beans.length && state.beans.length ? '<div class="empty">No coffee matches your search or tag.</div>' : ''}
     <div class="faint" style="font-size:13px">Tap a coffee to load the recipe from its last shot. Hold a coffee to edit or delete it.</div>
   </div>`;
   const input = el.querySelector('.search');
@@ -74,6 +87,11 @@ function renderPicker(el) {
   el.querySelectorAll('[data-sort]').forEach((b) => b.addEventListener('click', () => {
     sortBy = b.dataset.sort;
     try { localStorage.setItem('sweetspot.coffeeSort', sortBy); } catch { /* keep in memory */ }
+    renderPicker(el);
+  }));
+  el.querySelectorAll('[data-tagfilter]').forEach((b) => b.addEventListener('click', () => {
+    tagFilter = b.dataset.tagfilter;
+    try { localStorage.setItem('sweetspot.coffeeTag', tagFilter); } catch { /* keep in memory */ }
     renderPicker(el);
   }));
   const mb = el.querySelector('[data-act="maint"]');
@@ -110,7 +128,7 @@ export function renderSetup(el) {
       ${recipeBanner()}
       <div class="dial-3">
         <div class="card">
-          <div class="row label"><span>Grind</span></div>
+          <div class="row label"><span>Grind</span><button class="mono" data-open="grindDial" aria-label="Open the grind dial to set the grinder speed" style="height:28px;padding:0 10px;border-radius:14px;background:var(--surface-3);color:var(--text);font-size:13px">${rpmNow() == null ? '–' : rpmNow()} <small>rpm</small></button></div>
           <div class="stepper"><button class="sbtn" data-nudge="grind" data-dir="-1" aria-label="Grind finer">−</button>
             <button class="bigval${unset('grind')}" data-open="grindDial" aria-label="Open the grind dial">${state.filled.grind || !isNew() ? esc(ctx.grinderSetting || '–') : '–'}</button>
             <button class="sbtn" data-nudge="grind" data-dir="1" aria-label="Grind coarser">+</button></div>
@@ -135,7 +153,7 @@ export function renderSetup(el) {
 
       <div class="card quick">
         <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:10px">
-          <div class="row"><span class="label">Quick profiles · ${quick.length} of 6 · double-tap a slot to change it</span>
+          <div class="row"><span class="label">Favorite profiles · ${quick.length} of 6 · double-tap a slot to change it</span>
             <button class="pill" data-act="all-profiles">All profiles</button></div>
           <div class="quick-grid">
             ${quick.map((p, i) => `<button class="qslot ${p.id === state.selectedProfileId ? 'on' : ''}" data-slot="${i}" data-pid="${esc(p.id)}"><span>${esc(p.profile.title)}</span><span class="k">${i + 1}</span></button>`).join('')}

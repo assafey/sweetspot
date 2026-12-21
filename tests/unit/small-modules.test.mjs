@@ -287,3 +287,43 @@ test('steam: stops itself at the set time instead of waiting for the machine', (
   assert.equal(steamStopDue(27, 25, true), false);   // asked once only
   assert.equal(steamStopDue(99, 0, false), false);   // no limit: manual
 });
+
+import { dripCorrection } from '../../js/drip.js';
+{
+  const shot = (over, flow = 2, o = {}) => ({ samples: Array.from({ length: 6 }, () => ({ substate: 'pouring', cupFlow: flow })), yieldG: 36 + over, target: 36, current: 1.0, ...o });
+  test('drip: overshoot raises the multiplier by part of the correction', () => {
+    const r = dripCorrection(shot(2)); // 2 g over at 2 g/s = 1 s, half of it
+    assert.equal(r.over, 2); assert.equal(r.next, 1.3); // capped at +0.3
+    assert.equal(dripCorrection(shot(0.8)).next, 1.2);
+  });
+  test('drip: undershoot lowers it, close enough leaves it', () => {
+    assert.equal(dripCorrection(shot(-0.8)).next, 0.8);
+    assert.equal(dripCorrection(shot(0.2)).next, 1.0);
+  });
+  test('drip: ignores time stops, manual stops, slow flow; stays in 0–3', () => {
+    assert.equal(dripCorrection(shot(2, 2, { stoppedForTime: true })), null);
+    assert.equal(dripCorrection(shot(-10)), null);
+    assert.equal(dripCorrection(shot(2, 0.2)).next, 1.0);
+    assert.equal(dripCorrection(shot(2, 2, { current: 3 })).next, 3);
+    assert.equal(dripCorrection(shot(-2, 2, { current: 0 })).next, 0);
+    assert.equal(dripCorrection(shot(2, 2, { target: 0 })), null);
+  });
+}
+
+import { makeSettler } from '../../js/drip.js';
+test('drip settler: follows the drips and stops when the weight stops rising', () => {
+  const f = makeSettler(38);
+  assert.deepEqual(f(38.4), { state: 'more', yieldG: 38.4 });
+  f(38.6);
+  let r; for (let i = 0; i < 6; i++) r = f(38.6);
+  assert.deepEqual(r, { state: 'done', yieldG: 38.6 });
+});
+test('drip settler: a cup lifted off ends it, a knock or hand on the scale is bad', () => {
+  const lifted = makeSettler(38); lifted(38.5);
+  assert.deepEqual(lifted(0), { state: 'done', yieldG: 38.5 });
+  assert.equal(makeSettler(38)(45.4).state, 'bad');            // 7 g more than the shot recorded
+  const knock = makeSettler(38); knock(38.5); assert.equal(knock(40).state, 'bad'); // 1.5 g in 250 ms
+  const slow = makeSettler(38); let r = null;
+  for (let w = 38.9; w < 44 && !r; w += 0.9) { const x = slow(w); if (x.state === 'bad') r = x; }
+  assert.equal(r.state, 'bad');                                // creeping past 5 g extra
+});
