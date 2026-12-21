@@ -3,7 +3,7 @@
 // nudge Decaid's weightFlowMultiplier (seconds of flow to stop early) by part
 // of the correction. Pure functions; controller.js applies the result.
 
-export const DRIP_MIN = 0, DRIP_MAX = 3;
+export const DRIP_MIN = -3, DRIP_MAX = 3; // below 0 the machine stops that long after the target
 const DEAD_ZONE_G = 0.3;   // closer to the target than this: leave it
 const MAX_STEP_S = 0.3;    // never change more than this in one shot
 const GAIN = 0.5;          // correct half of the error each time, so one odd shot can't throw it off
@@ -22,7 +22,7 @@ export function dripCorrection({ samples, yieldG, target, current, stoppedForTim
   if (flow < MIN_FLOW) return { over, next: current };
   if (Math.abs(over) < DEAD_ZONE_G) return { over, next: current };
   const delta = Math.max(-MAX_STEP_S, Math.min(MAX_STEP_S, (over / flow) * GAIN));
-  const next = Math.max(DRIP_MIN, Math.min(DRIP_MAX, Math.round((current + delta) * 10) / 10));
+  const next = Math.max(DRIP_MIN, Math.min(DRIP_MAX, Math.round((current + delta) * 10) / 10)) + 0; // + 0: never "-0"
   return { over, next };
 }
 
