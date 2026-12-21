@@ -946,7 +946,7 @@ function startScanPoll() {
     busy = true;
     try {
       const got = await receivePhotos(d.sid, d.seenAt);
-      if (got && draft === d && d.mode === 'phone') { d.seenAt = got.at; d.photos = got.photos; d.error = null; renderSheet(); }
+      if (got && draft === d && d.mode === 'phone') { d.seenAt = got.at; d.photos = got.photos; d.error = null; stopScanPoll(); runAi('bag', { photos: got.photos.slice() }); } // the phone's Upload is the go-ahead: no second tap
     } catch { /* try again on the next tick */ } finally { busy = false; }
   }, 1500);
 }

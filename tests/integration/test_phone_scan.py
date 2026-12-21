@@ -61,16 +61,13 @@ def test_photos_from_the_phone_reach_the_tablet_and_fill_the_form(app):
     phone.screenshot(path='/tmp/sweetspot-tests/phone-page.png')
     phone.click('[data-up]')
     phone.wait_for_function("document.querySelector('[data-up]').textContent.includes('Sent')")
-    # the tablet picks them up
-    for _ in range(60):
-        if app.js("document.querySelectorAll('#sheet img[alt^=Photo]').length") == 3:
+    # the tablet picks them up and reads them without a tap
+    for _ in range(80):
+        if app.page.input_value('[data-f=name]') if app.js("!!document.querySelector('[data-f=name]')") else '':
             break
         app.wait(100)
-    assert app.js("document.querySelectorAll('#sheet img[alt^=Photo]').length") == 3
-    assert 'Got 3 photos' in app.js("document.querySelector('[data-scan-wait]').textContent")
-    app.snap('received')
-    app.click('[data-read]', 3000)
     assert app.page.input_value('[data-f=name]') == 'Kenya Kiambu'
+    app.snap('filled')
 
 
 def test_phone_page_without_a_code_says_where_to_start(app):
