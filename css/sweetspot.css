@@ -102,7 +102,7 @@ textarea.input { height: auto; padding: 10px 12px; resize: none; }
 .dial-3 .card { display: flex; flex-direction: column; gap: 12px; }
 .ratios { display: flex; gap: 6px; justify-content: center; }
 .ratios .pill { height: 30px; padding: 0 10px; font-family: var(--mono); font-size: 12px; }
-.quick { display: flex; gap: 20px; }
+.favs { display: flex; gap: 20px; }
 .quick-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .qslot { height: 48px; padding: 0 12px; border-radius: 12px; border: 1.5px solid var(--line-2); color: var(--text-2); font-size: 14px; font-weight: 500; display: flex; align-items: center; justify-content: space-between; gap: 6px; overflow: hidden; white-space: nowrap; }
 .qslot span:first-child { overflow: hidden; text-overflow: ellipsis; }
