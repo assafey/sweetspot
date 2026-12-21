@@ -105,10 +105,10 @@ def test_a_failed_web_search_still_fills_what_was_said(app):
     app.open()
     app.gemini_key()
     app.js(OPEN_ADD)
-    app.page.fill('[data-say]', 'PARTIAL WEBFAIL a coffee')
+    app.page.fill('[data-say]', 'WEBFAIL Kenya Kiambu from Test Roasters')
     app.click('[data-read-say]', 3500)
-    assert app.page.input_value('[data-f=name]') == 'Web fail coffee'
-    assert app.page.input_value('[data-f=region]') == ''
+    assert app.page.input_value('[data-f=name]') == 'Kenya Kiambu'   # the plain read answered instead
+    assert app.page.locator('text=filled in from the web').count() == 0
 
 
 def test_gemini_failure_shows_the_reason_and_retry_works(app):

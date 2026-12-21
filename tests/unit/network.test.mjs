@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import path from 'node:path';
 import { fakeFetch, ROOT } from './helpers.mjs';
 import * as client from '../../js/api.js';
-import { geminiKey, readBag, readText, readLink, searchCoffee, testKey, toForm } from '../../js/gemini.js';
+import { geminiKey, readBag, readText, readLink, readTextWeb, testKey, toForm } from '../../js/gemini.js';
 import * as up from '../../js/updater.js';
 import * as sc from '../../js/scales.js';
 import { state, prefs } from '../../js/store.js';
@@ -360,25 +360,34 @@ test('scales: switches by itself when the scale drops out or its battery is low,
   }
 });
 
-test('Gemini: the web lookup only returns missing fields it is sure of, and its sources', async () => {
+test('Gemini: one short call finds the coffee on the web, and falls back to the plain read', async () => {
   geminiKey.set('AIzaTESTKEY1234');
-  let body;
+  const calls = [];
   const reply = (o, chunks = []) => ({ candidates: [{ content: { parts: [{ text: 'ok ' + JSON.stringify(o) }] }, groundingMetadata: { groundingChunks: chunks } }] });
   globalThis.fetch = fakeFetch((url, init) => {
     if (url.includes('/models?')) return { models: [{ name: 'models/gemini-flash-latest', supportedGenerationMethods: ['generateContent'] }] };
-    body = JSON.parse(init.body);
-    return reply({ region: 'Huila', country: 'Peru', roastDate: '2026-01-01', variety: [], tastingNotes: ['jasmine'] },
+    calls.push(JSON.parse(init.body));
+    return reply({ name: 'Geisha El Diviso', roaster: "Father's", region: 'Huila', altitudeMin: 1800, tastingNotes: ['jasmine'], fromWeb: ['region', 'altitudeMin', 'tastingNotes', 'bogus'] },
       [{ web: { uri: 'https://a.example/1', title: 'a.example' } }, { web: { uri: 'https://a.example/2', title: 'a.example' } }, {}]);
   });
-  const r = await searchCoffee({ name: 'Tamana', roaster: 'Tim', country: 'Colombia', variety: ['Pink Bourbon'] });
-  assert.deepEqual(r.found, { region: 'Huila', tastingNotes: ['jasmine'] }); // country was given, roast date is never asked for
-  assert.deepEqual(r.sources, [{ title: 'a.example', url: 'https://a.example/1' }]);
-  assert.ok(body.tools[0].google_search);
-  assert.ok(!/roastDate/.test(body.contents[0].parts[0].text.split('Fields to look for:')[1].split('\n')[0]));
-  // nothing to look for, or no name: no request at all
-  body = null;
-  assert.deepEqual((await searchCoffee({ name: '' })).found, {});
-  assert.equal(body, null);
-  globalThis.fetch = fakeFetch(() => ({ candidates: [{ content: { parts: [{ text: 'no idea' }] } }] }));
-  assert.deepEqual(await searchCoffee({ name: 'X' }), { found: {}, sources: [] });
+  const r = await readTextWeb('fathers geisha el diviso');
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].tools[0].google_search);
+  assert.equal(calls[0].generationConfig.thinkingConfig.thinkingBudget, 0);
+  assert.deepEqual(r._web.sort(), ['altitude', 'notes', 'region']);
+  assert.deepEqual(r._sources, [{ title: 'a.example', url: 'https://a.example/1' }]);
+  // no search answer: the plain fast read is used
+  calls.length = 0;
+  globalThis.fetch = fakeFetch((url, init) => {
+    if (url.includes('/models?')) return { models: [] };
+    const b = JSON.parse(init.body); calls.push(b);
+    return b.tools ? { candidates: [{ content: { parts: [{ text: 'no idea' }] } }] } : { candidates: [{ content: { parts: [{ text: JSON.stringify({ name: 'Plain' }) }] } }] };
+  });
+  const p = await readTextWeb('x');
+  assert.equal(p.name, 'Plain');
+  assert.deepEqual(p._web, undefined);
+  assert.equal(calls.length, 2);
+  // a bad key is reported, not hidden by the fallback
+  globalThis.fetch = fakeFetch((url) => url.includes('/models?') ? { models: [] } : { status: 400, body: { error: { message: 'API key not valid' } } });
+  await assert.rejects(readTextWeb('x'), /key is not valid/);
 });
