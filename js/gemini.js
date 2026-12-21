@@ -226,7 +226,7 @@ Answer with ONLY a JSON object (no markdown) with keys: ${FIELDS}, fromWeb.
     sources = (((cand.groundingMetadata || {}).groundingChunks) || []).map((c) => c.web || {}).filter((w) => w.uri)
       .map((w) => ({ title: w.title || '', url: w.uri })).filter((w) => !seen.has(w.title || w.url) && seen.add(w.title || w.url)).slice(0, 2);
   } catch (e) {
-    if (/API key is not valid|quota/i.test(e.message)) throw e;
+    if (/API key is not valid/i.test(e.message)) throw e; // search quota, timeout or any other search failure: read what was said
     return readText(text, onStep); // search slow or failed: just read what was said
   }
   const web = [...new Set((out.fromWeb || []).map((k) => WEB_KEYS[k]).filter(Boolean))];
