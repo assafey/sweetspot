@@ -11,7 +11,6 @@ import { startScaleWatch } from './scales.js';
 import { onSteamSnapshot } from './ui/steamlive.js';
 import { loadMaint, countShot, countWater, markDone } from './maint.js';
 import { loadMaxTimes, maxTimeFor } from './maxtime.js';
-import { createStepAhead } from './stepahead.js';
 import { dripCorrection, makeSettler } from './drip.js';
 import { cleanTags, newTagId } from './tags.js';
 
@@ -209,8 +208,7 @@ function onMachine(s) {
     // Anywhere else, or with setup unfinished, it is stopped straight away.
     if (state.view === 'brew' || (state.view === 'setup' && readiness().ok)) startShot(); else abortShot();
   }
-  if (state.shot && m.state === 'espresso') { recordSample(); checkMaxTime(); stepAhead('machine'); }
-  else stepAheadState.reset();
+  if (state.shot && m.state === 'espresso') { recordSample(); checkMaxTime(); }
   if (m.state !== 'espresso' && lastState === 'espresso' && state.shot) finishShot();
   lastState = m.state;
   emit();
@@ -227,7 +225,6 @@ function onScale(msg) {
   if (!('weight' in msg)) return;
   state.scale.connected = true;
   state.scale.weight = msg.weight;
-  if (state.shot) stepAhead('scale');
   // cup flow = slope of weight over the last ~1.2 s (least squares)
   const t = Date.now() / 1000;
   weightBuf.push([t, msg.weight]);
@@ -276,20 +273,6 @@ function startShot() {
   // the clock starts with the flow (see recordSample), not with the button
   state.shot = { startedAt: Date.now(), flowAt: null, baseWeight: 0, samples: [] };
   state.view = 'brew';
-}
-
-// Start the next profile step a little before its exit value is reached
-// (Settings → Machine → Calibration → Start steps early; off until switched on).
-const stepAheadState = createStepAhead(prefs.stepLead);
-function stepAhead(src) {
-  const s = state.shot, m = state.machine, prof = state.workflow && state.workflow.profile;
-  if (!prefs.stepAhead || !s || !s.flowAt || !FLOWING.has(m.substate) || !prof || !prof.steps) return;
-  const scale = state.scale.connected;
-  const r = stepAheadState.feed(Date.now(), {
-    frame: m.profileFrame, pressure: m.pressure, flow: m.flow, weight: scale ? state.scale.weight - s.baseWeight : null,
-  }, prof.steps, src);
-  if (r.learned != null) savePrefs({ stepLead: Math.round(r.learned * 100) / 100 });
-  if (r.go) api.requestState('skipStep').catch(() => {});
 }
 
 // Stop the shot when the profile's "never longer than" time is up.
