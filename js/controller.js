@@ -729,6 +729,17 @@ const actions2 = {
     try { await api.storeSet('quickProfiles', state.quickProfiles); } catch (e) { toast('Could not save favorites'); }
   },
 
+  // Drag a favorite to a new place: it is inserted there and the others shift along.
+  async moveQuickSlot(from, to) {
+    pruneFavorites();
+    const q = state.quickProfiles.slice();
+    if (from === to || from < 0 || to < 0 || from >= q.length || to >= q.length) return;
+    q.splice(to, 0, q.splice(from, 1)[0]);
+    state.quickProfiles = q;
+    emit();
+    try { await api.storeSet('quickProfiles', state.quickProfiles); } catch (e) { toast('Could not save favorites'); }
+  },
+
   // settings sheets
   async saveFlush({ targetTemperature, flow, duration }) {
     await saveWorkflow({ rinseData: { ...((state.workflow || {}).rinseData || {}), targetTemperature, flow, duration } }, 'Flush settings saved');
