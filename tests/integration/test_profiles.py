@@ -397,3 +397,17 @@ def test_every_step_can_have_a_name_and_the_quick_editor_takes_typed_numbers(app
     app.page.fill('[data-qn="hold.limit"]', '0'); app.page.press('[data-qn="hold.limit"]', 'Tab'); app.wait(300)
     assert app.js("document.querySelector('[data-qu=\"hold.limit\"]').textContent") == 'off'
     app.snap('quick-typed')
+
+
+def test_a_dead_favorite_does_not_block_adding_a_profile(app):
+    # A favorite whose profile is gone is hidden on Brew setup but used to still fill a slot,
+    # so "+ Add profile" wrote past slot 6 and the picked profile vanished.
+    app.open()
+    app.click('[data-bean]', 400)
+    app.js("(async () => { const s = await import('/js/store.js'); s.state.quickProfiles = [...s.state.quickProfiles.slice(0, 5), 'gone-id']; s.emit(); })()")
+    app.settle()
+    new_id = app.state("state.profiles.find((r) => !state.quickProfiles.includes(r.id)).id")
+    app.click('[data-act=add-slot]', 400)
+    app.click(f'[data-pick="{new_id}"]', 400)
+    favs = app.state('state.quickProfiles')
+    assert new_id in favs and 'gone-id' not in favs
