@@ -295,6 +295,7 @@ async function save(asNew) {
   try {
     const rec = asNew ? await api.createProfile({ profile, parentId: E.rec ? E.rec.id : undefined, metadata: withEditor(E.rec, 'steps') }) : await api.updateProfile(E.rec.id, { profile, metadata: withEditor(E.rec, 'steps') });
     await setMaxTime(profile.title, E.maxOn ? Math.round(E.maxSecs) : 0, !asNew && E.rec ? E.rec.profile.title : null);
+    if (!asNew && rec && E.rec) await actions.remapProfileId(E.rec.id, rec.id);
     await actions.reloadProfiles();
     toast(asNew ? 'Saved as a new profile' : 'Profile saved');
     E.saving = false; E.dirty = false;
