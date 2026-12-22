@@ -236,6 +236,7 @@ async function save() {
     if (Q.rec && !mine && profile.title === Q.rec.profile.title) profile.title = `${profile.title} (mine)`;
     const rec = mine ? await api.updateProfile(Q.rec.id, { profile, metadata: withEditor(Q.rec, 'quick') }) : await api.createProfile({ profile, parentId: Q.rec ? Q.rec.id : undefined, metadata: withEditor(Q.rec, 'quick') });
     if (mine && Q.rec.profile.title !== profile.title) { const mx = maxTimeFor(Q.rec.profile.title); if (mx) await setMaxTime(profile.title, mx, Q.rec.profile.title); }
+    if (mine && rec) await actions.remapProfileId(Q.rec.id, rec.id);
     await actions.reloadProfiles();
     toast(mine ? 'Profile saved' : `Saved “${profile.title}”`);
     Q.dirty = false; Q.saving = false;

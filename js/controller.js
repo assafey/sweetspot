@@ -709,6 +709,17 @@ const actions2 = {
     catch (e) { toast('Could not load profile: ' + e.message); }
   },
 
+  // Decaid names a profile by a hash of its content, so saving an edit gives it a new id and the old one is gone.
+  // Whatever pointed at the old id (a favorite slot, the shot's profile) must follow it.
+  async remapProfileId(oldId, newId) {
+    if (!oldId || !newId || oldId === newId) return;
+    if (state.selectedProfileId === oldId) state.selectedProfileId = newId;
+    if (!state.quickProfiles.includes(oldId)) return;
+    state.quickProfiles = state.quickProfiles.map((id) => (id === oldId ? newId : id)).filter((id, i, a) => a.indexOf(id) === i);
+    emit();
+    try { await api.storeSet('quickProfiles', state.quickProfiles); } catch (e) { toast('Could not save favorites'); }
+  },
+
   async setQuickSlot(index, profileId) {
     pruneFavorites();
     const q = state.quickProfiles.slice();

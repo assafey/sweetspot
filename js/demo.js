@@ -196,7 +196,8 @@ export function createDemo() {
     firmware: () => ok({ updateAvailable: true }),
     checkFirmware: () => ok({ status: 'available' }),
     createProfile: (b) => { const r = { id: 'pp' + uuid(), profile: noType(b.profile), metadata: b.metadata || {}, parentId: b.parentId, isDefault: false, visibility: 'visible' }; PROFILES.push(r); return ok(r); },
-    updateProfile: (id, b) => { const r = PROFILES.find((x) => x.id === id); r.profile = noType(b.profile); if (b.metadata) r.metadata = b.metadata; return ok(r); },
+    // like Decaid, an edit changes the id (it is a hash of the content)
+    updateProfile: (id, b) => { const r = PROFILES.find((x) => x.id === id); r.profile = noType(b.profile); if (!r.isDefault) r.id = 'pp' + uuid(); if (b.metadata) r.metadata = b.metadata; return ok(r); },
     deleteProfile: (id) => { const i = PROFILES.findIndex((x) => x.id === id); if (i >= 0) PROFILES.splice(i, 1); return ok({}); },
     listShots: (q = '') => {
       const qp = new URLSearchParams(q);
