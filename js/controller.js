@@ -115,9 +115,18 @@ export async function loadBeans() {
   emit();
 }
 
+// A favorite whose profile is gone (deleted, or re-created under a new id) must not take up a slot:
+// the screens only show live profiles, so a hidden dead id made "+ Add profile" write past slot 6.
+function pruneFavorites() {
+  if (!state.profiles.length) return;
+  const live = state.quickProfiles.filter((id) => state.profiles.some((p) => p.id === id));
+  if (live.length !== state.quickProfiles.length) state.quickProfiles = live;
+}
+
 async function loadProfiles() {
   state.profiles = (await api.listProfiles()) || [];
   state.hiddenProfiles = (await api.listProfiles('hidden').catch(() => null)) || [];
+  pruneFavorites();
   emit();
 }
 
@@ -136,6 +145,7 @@ async function loadQuickProfiles() {
   await loadMaint();
   const ids = await api.storeGet('quickProfiles').catch(() => null);
   state.quickProfiles = Array.isArray(ids) ? ids.slice(0, 6) : state.profiles.slice(0, 5).map((p) => p.id);
+  pruneFavorites();
   emit();
 }
 
@@ -700,6 +710,7 @@ const actions2 = {
   },
 
   async setQuickSlot(index, profileId) {
+    pruneFavorites();
     const q = state.quickProfiles.slice();
     if (profileId) q[index] = profileId; else q.splice(index, 1);
     state.quickProfiles = q.filter(Boolean).slice(0, 6);
