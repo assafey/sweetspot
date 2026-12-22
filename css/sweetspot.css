@@ -107,6 +107,10 @@ textarea.input { height: auto; padding: 10px 12px; resize: none; }
 .qslot { height: 48px; padding: 0 12px; border-radius: 12px; border: 1.5px solid var(--line-2); color: var(--text-2); font-size: 14px; font-weight: 500; display: flex; align-items: center; justify-content: space-between; gap: 6px; overflow: hidden; white-space: nowrap; }
 .qslot span:first-child { overflow: hidden; text-overflow: ellipsis; }
 .qslot.on { background: var(--cream); border-color: var(--cream); color: var(--ink); }
+.qslot[data-slot] { touch-action: none; user-select: none; -webkit-user-select: none; }
+.qslot.shifting { transition: transform .15s ease; }
+.qslot.lifted { opacity: .35; }
+.qghost { position: fixed; z-index: 60; margin: 0; background: var(--surface-3); border-color: var(--cream); color: var(--text); transform: scale(1.06) rotate(-2deg); box-shadow: 0 14px 30px rgba(0,0,0,.6); pointer-events: none; }
 .qslot.add { border-style: dashed; border-color: #5a514b; color: var(--muted); }
 .qslot .k { font-family: var(--mono); font-size: 11px; opacity: .7; }
 .ready-row { flex: 1; min-height: 150px; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; }

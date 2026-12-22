@@ -185,11 +185,11 @@ export function renderSetup(el) {
 
   el.querySelectorAll('[data-nudge]').forEach((b) => b.addEventListener('click', () => actions.nudge(b.dataset.nudge, +b.dataset.dir)));
   el.querySelectorAll('[data-ratio]').forEach((b) => b.addEventListener('click', () => actions.setRatio(+b.dataset.ratio)));
-  // tap = use this profile; double-tap or long-press = put a different profile in this slot
+  // tap = use this profile; double-tap = put a different profile in this slot; long-press = drag to a new place
   el.querySelectorAll('[data-slot]').forEach((b) => gestures(b, {
     tap: () => actions.selectProfile(b.dataset.pid),
     doubleTap: () => openSheet('pickProfile', { slot: +b.dataset.slot }),
-    longPress: () => openSheet('pickProfile', { slot: +b.dataset.slot }),
+    longPress: () => dragSlot(el, b),
   }));
   const on = (act, fn) => { const b = el.querySelector(`[data-act="${act}"]`); b && b.addEventListener('click', fn); };
   on('add-coffee', () => openSheet('addCoffee'));
@@ -201,6 +201,56 @@ export function renderSetup(el) {
   on('dose-scale', actions.doseFromScale);
   on('continue', actions.continueToBrew);
   patchSetup(el);
+}
+
+// Long-press a favorite, then drag: it is inserted at the new place and the others shift along.
+function dragSlot(el, slotEl) {
+  const slots = [...el.querySelectorAll('.qslot[data-slot]')];
+  const from = +slotEl.dataset.slot;
+  if (slots.length < 2) return;
+  const rects = slots.map((b) => b.getBoundingClientRect());
+  const r0 = rects[from];
+  const ghost = slotEl.cloneNode(true);
+  ghost.classList.add('qghost');
+  ghost.style.cssText = `left:${r0.left}px;top:${r0.top}px;width:${r0.width}px;height:${r0.height}px`;
+  document.body.appendChild(ghost);
+  slotEl.classList.add('lifted');
+  slots.forEach((b) => b.classList.add('shifting'));
+  let to = from, ox = null, oy = null;
+  const layout = () => {
+    const order = slots.map((_, i) => i);
+    order.splice(to, 0, order.splice(from, 1)[0]); // order[newPlace] = old index
+    order.forEach((old, place) => {
+      if (old === from) return;
+      const a = rects[old], b = rects[place];
+      slots[old].style.transform = `translate(${b.left - a.left}px,${b.top - a.top}px)`;
+    });
+    const a = rects[from], b = rects[to];
+    slotEl.style.transform = `translate(${b.left - a.left}px,${b.top - a.top}px)`;
+  };
+  const move = (e) => {
+    if (ox == null) { ox = e.clientX - r0.left; oy = e.clientY - r0.top; }
+    ghost.style.left = `${e.clientX - ox}px`;
+    ghost.style.top = `${e.clientY - oy}px`;
+    let best = to, bd = Infinity;
+    rects.forEach((r, i) => {
+      const d = Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2));
+      if (d < bd) { bd = d; best = i; }
+    });
+    if (best !== to) { to = best; layout(); }
+  };
+  const end = () => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', end);
+    window.removeEventListener('pointercancel', end);
+    ghost.remove();
+    slots.forEach((b) => { b.classList.remove('shifting', 'lifted'); b.style.transform = ''; });
+    if (to !== from) actions.moveQuickSlot(from, to);
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', end);
+  window.addEventListener('pointercancel', end);
+  if (navigator.vibrate) try { navigator.vibrate(15); } catch (e) { /* no haptics */ }
 }
 
 // The coffee chosen for this shot (the list is on the coffee selection screen).
