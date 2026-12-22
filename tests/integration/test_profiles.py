@@ -411,3 +411,23 @@ def test_a_dead_favorite_does_not_block_adding_a_profile(app):
     app.click(f'[data-pick="{new_id}"]', 400)
     favs = app.state('state.quickProfiles')
     assert new_id in favs and 'gone-id' not in favs
+
+
+def test_a_favorite_follows_its_profile_when_saving_gives_it_a_new_id(app):
+    # Decaid names a profile by a hash of its content: saving an edit changes the id.
+    app.open()
+    app.mod('ui/profiles.js', OPEN); app.wait(400)
+    row(app, 'Gentle').dblclick(); app.wait(500)
+    app.click('[data-qe=save]', 1200)  # my copy
+    app.hold(row(app, 'Gentle and sweet (mine)'))
+    app.click('[data-m=quick]', 500)
+    old_id = app.state("state.profiles.find((r) => r.profile.title === 'Gentle and sweet (mine)').id")
+    assert old_id in app.state('state.quickProfiles')
+    row(app, 'Gentle and sweet (mine)').dblclick(); app.wait(500)
+    app.page.fill('[data-qe=title]', 'Gentle flat')
+    app.page.press('[data-qe=title]', 'Tab')
+    app.click('[data-qe=save]', 1200)
+    new_id = app.state("state.profiles.find((r) => r.profile.title === 'Gentle flat').id")
+    assert new_id != old_id
+    favs = app.state('state.quickProfiles')
+    assert new_id in favs and old_id not in favs
