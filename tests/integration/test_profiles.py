@@ -431,3 +431,24 @@ def test_a_favorite_follows_its_profile_when_saving_gives_it_a_new_id(app):
     assert new_id != old_id
     favs = app.state('state.quickProfiles')
     assert new_id in favs and old_id not in favs
+
+
+def test_profile_change_loads_that_profiles_last_recipe_for_the_coffee(app):
+    """Grind, dose and yield follow the last shot of the same coffee with the chosen profile; no history keeps grind and dose."""
+    app.open()
+    app.js("""(async () => {
+      const s = await import('/js/store.js'); const c = await import('/js/controller.js');
+      await c.actions.selectBean('b1');
+      window.__first = s.state.profiles.find((p) => p.profile.title === s.state.workflow.profile.title);
+      window.__other = s.state.profiles.find((p) => p.id !== window.__first.id);
+      c.actions.setGrind(2.2); c.actions.setDose(19);
+      await c.actions.selectProfile(window.__other.id);
+    })()""")
+    app.settle()
+    # no shot of this coffee with the other profile: grind and dose stay, yield comes from the profile
+    assert app.state('state.workflow.context.grinderSetting') == '2.2'
+    assert app.state('state.workflow.context.targetDoseWeight') == 19
+    app.js("import('/js/controller.js').then((c) => c.actions.selectProfile(window.__first.id))")
+    app.until("state.workflow.context.grinderSetting === '1.4'")
+    assert app.state('state.workflow.context.targetDoseWeight') == 18
+    assert app.state('state.workflow.context.targetYield') == 40
