@@ -570,3 +570,19 @@ button.npcard:active { border-color: var(--cream); }
 /* A date field shows "Dec 3, 2026"; the real date input sits invisibly on top and opens the picker */
 .datefield { position: relative; display: flex; align-items: center; }
 .datefield input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+
+/* Out of water: blocks the whole app until the tank has enough water */
+#nowater { position: fixed; inset: 0; z-index: 80; background: rgba(10, 8, 7, .86); display: flex; align-items: center; justify-content: center; }
+#nowater[hidden] { display: none; }
+#nowater .nwcard { width: 560px; background: var(--surface); border: 1.5px solid var(--coral); border-radius: 20px; padding: 36px 40px; text-align: center; color: var(--coral); }
+#nowater h2 { font-size: 32px; font-weight: 700; margin: 10px 0 8px; }
+#nowater p { font-size: 15px; line-height: 1.5; color: var(--text-2); margin: 0; }
+#nowater .nwbar { margin: 24px auto 0; width: 360px; }
+#nowater .nwlab, #nowater .nwnum { display: flex; justify-content: space-between; }
+#nowater .nwlab { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+#nowater .nwtrack { position: relative; height: 12px; border-radius: 6px; background: var(--surface-3); }
+#nowater .nwfill { height: 100%; border-radius: 6px; background: var(--coral); }
+#nowater .nwmin { position: absolute; top: -5px; width: 2px; height: 22px; background: var(--cream); }
+#nowater .nwnum { margin-top: 8px; font-size: 30px; }
+#nowater .nwnum span:last-child { color: var(--text); }
+#nowater .nwnum small { font-size: 14px; color: var(--muted); }

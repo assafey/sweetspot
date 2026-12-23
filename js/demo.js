@@ -172,6 +172,7 @@ export function createDemo() {
       run = { kind: s, t0: Date.now(), until: Date.now() + secs * 1000 / SPEED };
       return ok({});
     },
+    demoSetTank: (mm) => { tankMm = mm; emit(listeners.water, { currentLevel: tankMm, refillLevel: refillMm }); },
     setRefillLevel: (v) => { refillMm = v; emit(listeners.water, { currentLevel: tankMm, refillLevel: refillMm }); return ok({}); },
     waterLevels: () => ok({ currentLevel: tankMm, refillLevel: refillMm }),
     tare: () => { weight = 0; return ok({}); },
