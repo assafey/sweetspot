@@ -87,6 +87,13 @@ async function lastShotOf(b) {
   return s || null;
 }
 
+// The newest shot of this coffee made with this profile (by title), or null.
+async function lastShotOfProfile(b, title) {
+  const q = b.id ? `beanId=${encodeURIComponent(b.id)}` : `coffeeName=${encodeURIComponent(b.name || '')}`;
+  const r = await api.listShots(`${q}&limit=40`).catch(() => null);
+  return ((r && r.items) || []).find((x) => x.workflow && x.workflow.profile && x.workflow.profile.title === title) || null;
+}
+
 export async function loadLastShots() {
   const pairs = await Promise.all(state.beans.slice(0, 40).map(async (b) => [b.id, await lastShotOf(b).catch(() => null)]));
   state.lastByBean = Object.fromEntries(pairs);
@@ -703,6 +710,22 @@ const actions2 = {
     const context = { ...ctxOf() };
     if (profileYield > 0) { context.targetYield = profileYield; state.filled.yield = true; }
     if (typeof context.targetYield !== 'number') context.targetYield = 0;
+    // Grind, dose and yield follow the last shot of this coffee with this profile.
+    // No such shot: keep the current grind and dose, and the yield from the profile.
+    const bean = state.selectedBeanId && state.beans.find((x) => x.id === state.selectedBeanId);
+    if (bean) {
+      const prev = await lastShotOfProfile(bean, p.profile.title);
+      if (state.selectedProfileId !== id) return; // user chose another profile meanwhile
+      const lc = (prev && prev.workflow && prev.workflow.context) || null;
+      if (lc) {
+        const ng = state.nextGrind[bean.id];
+        const grind = ng != null ? ng : lc.grinderSetting;
+        if (grind != null && grind !== '') { context.grinderSetting = String(grind); state.filled.grind = true; }
+        if (lc.targetDoseWeight) { context.targetDoseWeight = lc.targetDoseWeight; state.filled.dose = true; }
+        if (lc.targetYield) { context.targetYield = lc.targetYield; state.filled.yield = true; }
+        state.recipe = { kind: 'last', again: false, date: prev.timestamp, profileTitle: p.profile.title, nextGrind: ng != null };
+      }
+    }
     state.workflow = { ...(state.workflow || {}), profile: p.profile, context };
     emit();
     try { state.workflow = await api.updateWorkflow({ profile: p.profile, context }); emit(); }
