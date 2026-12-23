@@ -452,3 +452,19 @@ def test_profile_change_loads_that_profiles_last_recipe_for_the_coffee(app):
     app.until("state.workflow.context.grinderSetting === '1.4'")
     assert app.state('state.workflow.context.targetDoseWeight') == 18
     assert app.state('state.workflow.context.targetYield') == 40
+
+
+def test_profile_change_loads_grinder_speed_from_that_profiles_shot(app):
+    app.open()
+    app.js("""(async () => {
+      const s = await import('/js/store.js'); const c = await import('/js/controller.js'); const a = await import('/js/api.js');
+      await c.actions.selectBean('b1');
+      const first = s.state.profiles.find((p) => p.profile.title === s.state.workflow.profile.title);
+      const shot = (await a.api.listShots('beanId=b1&limit=1')).items[0];
+      await a.api.updateShot(shot.id, { annotations: { extras: { sweetspot: { rpm: 1100 } } } });
+      window.__first = first;
+      c.actions.setGrindRpm(900);
+      await c.actions.selectProfile(s.state.profiles.find((p) => p.id !== first.id).id);
+      await c.actions.selectProfile(first.id);
+    })()""")
+    app.until("state.grindRpm.b1 === 1100")
