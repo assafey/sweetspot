@@ -14,6 +14,7 @@ import { historyKey, renderHistory } from './ui/history.js';
 import { editorKey, renderEditor } from './ui/editor.js';
 import { steamKey, renderSteam, patchSteam } from './ui/steamlive.js';
 import { profilesKey, renderProfiles } from './ui/profiles.js';
+import { patchNoWater } from './ui/nowater.js';
 import { quickKey, renderQuick } from './ui/quick.js';
 
 const VIEWS = {
@@ -31,6 +32,7 @@ const VIEWS = {
 const header = document.getElementById('header');
 const view = document.getElementById('view');
 const banner = document.getElementById('banner');
+const noWaterEl = document.getElementById('nowater');
 let shown = { name: null, key: null };
 
 // The layout is designed at 1280×800. Scale it to fit whatever screen the
@@ -86,6 +88,7 @@ function render() {
   renderSleep();
   updateHeader(header);
   renderBanner();
+  patchNoWater(noWaterEl);
   const v = VIEWS[state.view] || VIEWS.setup;
   const key = v.key();
   if (shown.name !== state.view || shown.key !== key) {
