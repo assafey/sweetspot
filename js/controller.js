@@ -723,6 +723,8 @@ const actions2 = {
         if (grind != null && grind !== '') { context.grinderSetting = String(grind); state.filled.grind = true; }
         if (lc.targetDoseWeight) { context.targetDoseWeight = lc.targetDoseWeight; state.filled.dose = true; }
         if (lc.targetYield) { context.targetYield = lc.targetYield; state.filled.yield = true; }
+        const rpm = prev.annotations && prev.annotations.extras && prev.annotations.extras.sweetspot && prev.annotations.extras.sweetspot.rpm;
+        if (rpm) { state.grindRpm = { ...state.grindRpm, [bean.id]: rpm }; api.storeSet('grindRpm', state.grindRpm).catch(() => {}); }
         state.recipe = { kind: 'last', again: false, date: prev.timestamp, profileTitle: p.profile.title, nextGrind: ng != null };
       }
     }
