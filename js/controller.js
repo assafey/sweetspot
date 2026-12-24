@@ -258,7 +258,8 @@ function onScale(msg) {
 
 function onWater(msg) {
   if (!msg || msg.currentLevel == null) return;
-  state.tank = { mm: msg.currentLevel, ml: tankMl(msg.currentLevel, prefs.tankOffsetMm), refillMm: msg.refillLevel };
+  state.tank = { mm: msg.currentLevel, // under 1 mm the sensor sees no water (an empty or removed tank): 0 ml, not the correction's ~136 ml
+    ml: msg.currentLevel < 1 ? 0 : tankMl(msg.currentLevel, prefs.tankOffsetMm), refillMm: msg.refillLevel };
   emit();
 }
 
