@@ -159,3 +159,18 @@ def test_history_setup_shows_what_changed_since_the_last_shot_of_the_coffee(app)
     assert 'Sweet and clean' in app.page.locator('.hnotes').inner_text()
     assert app.page.locator('.hprof').inner_text().strip() != ''
     app.snap('history-setup')
+
+
+def test_grinder_rpm_is_kept_when_the_shot_is_saved_without_rating(app):
+    # Regression: the rpm was only written with a rating, so "Save without rating" lost it
+    app.open()
+    app.click('[data-bean]', 800)
+    app.click('[data-open=grindDial]', 400)
+    app.click('[data-rpm="50"]', 200)
+    app.click('[data-dial-done]', 600)
+    app.shot_to_taste()
+    app.click('[data-act=skip]', 1500)
+    app.mod('ui/history.js', 'm.openHistory()')
+    app.until("!!document.querySelector('.hitem .schips')")
+    assert '1250' in app.page.locator('.hitem .schips').first.inner_text()
+    assert '1250' in app.page.locator('.hsetup').inner_text()
