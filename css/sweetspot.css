@@ -274,11 +274,28 @@ button.bigval:active { background: var(--surface-2); }
 .history { height: 100%; display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 22px; }
 .hlist { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
 .hitems { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; }
-.hitem { text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 14px; background: var(--surface); border: 1px solid transparent; }
+.hitem { text-align: left; display: flex; flex-direction: column; gap: 7px; padding: 12px 14px; border-radius: 14px; background: var(--surface); border: 1px solid transparent; }
 .hitem.on { border-color: var(--cream); }
 .hitem.cmp { border-style: dashed; border-color: var(--muted); }
-.hitem .t { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hitem .t { font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hitem .meta { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hitem .prof { font-size: 14px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.schips { display: flex; gap: 6px; }
+.schip { display: flex; gap: 6px; align-items: baseline; padding: 4px 9px; border-radius: 8px; background: var(--surface-3); font-size: 12px; color: var(--muted); white-space: nowrap; }
+.schip b { font-size: 15px; font-weight: 600; color: var(--text); }
+.schip.chg b { color: var(--amber); }
+.hsetup { display: flex; gap: 14px; padding: 10px 18px; flex-shrink: 0; }
+.scell { flex: 1; min-width: 0; }
+.scell .mono { font-size: 20px; line-height: 1.2; margin-top: 2px; white-space: nowrap; }
+.scell .mono small { font-size: 13px; color: var(--muted); }
+.scell .faint { font-size: 12px; height: 16px; }
+.scell.chg .mono, .scell.chg .faint { color: var(--amber); }
+.hchart { flex: 1; min-height: 0; padding: 10px 10px 6px; position: relative; }
+.hprof { position: absolute; left: 18px; top: 12px; font-size: 20px; font-weight: 600; }
+.hchartbox { position: absolute; inset: 46px 10px 6px; }
+.hnotes { flex-shrink: 0; padding: 12px 18px; display: flex; gap: 16px; align-items: center; }
+.hnotes .n { font-size: 18px; color: var(--text-2); min-width: 0; }
+.hnotes .n.faint { color: var(--faint); }
 .hst { font-size: 12px; color: var(--amber); display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
 .hst .vis { font-size: 10px; font-weight: 700; color: var(--ink); background: var(--green); border-radius: 4px; padding: 0 4px; }
 .hdetail { display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; }

@@ -60,7 +60,15 @@ const when = (iso) => {
 const ctxOf = (s) => (s && s.workflow && s.workflow.context) || {};
 const stars = (e) => (e ? Math.round(e / 2) : 0);
 const visId = (s) => { const x = (s && s.annotations && s.annotations.extras) || {}; return x.visualizerId != null ? String(x.visualizerId) : x.visualizer && x.visualizer.shot_id != null ? String(x.visualizer.shot_id) : null; };
-const rpmOf = (s) => { const r = s && s.annotations && s.annotations.extras && s.annotations.extras.sweetspot && s.annotations.extras.sweetspot.rpm; return r ? ' · ' + r + ' rpm' : ''; };
+const rpmNum = (s) => { const r = s && s.annotations && s.annotations.extras && s.annotations.extras.sweetspot && s.annotations.extras.sweetspot.rpm; return r ? +r : null; };
+// The setup of a shot, as the list and the Setup card show it
+const setupOf = (s) => { const c = ctxOf(s); return { grind: c.grinderSetting != null && c.grinderSetting !== '' ? String(c.grinderSetting) : null, rpm: rpmNum(s), dose: c.targetDoseWeight ? +c.targetDoseWeight : null, yield: c.targetYield ? +c.targetYield : null }; };
+// The shot before this one with the same coffee, if it is in the loaded list: the setup is compared with it
+const prevShot = (id) => { const i = H.items.findIndex((x) => x.id === id); if (i < 0) return null; const name = ctxOf(H.items[i]).coffeeName; for (let j = i + 1; j < H.items.length; j++) if (ctxOf(H.items[j]).coffeeName === name) return H.items[j]; return null; };
+const differs = (a, b) => a != null && b != null && String(a) !== String(b);
+const chip = (k, v, amb) => `<span class="schip${amb ? ' chg' : ''}">${k}<b class="mono">${v}</b></span>`;
+const cell = (k, v, sub, amb) => `<div class="scell${amb ? ' chg' : ''}"><div class="label">${k}</div><div class="mono">${v}</div><div class="faint">${sub || ''}</div></div>`;
+const ratio = (y, d) => (y && d ? '1 : ' + (y / d).toFixed(1) : '');
 
 export function historyKey() {
   return JSON.stringify([H.items.length, H.sel, !!H.detail, H.cmp && H.cmp.id, H.picking, H.confirmDel, H.loading, H.q, state.vis, H.uploading, H.detail && visId(H.detail.raw), H.menu, H.items.map((x) => visId(x)).join()]);
@@ -71,6 +79,7 @@ export function renderHistory(el) {
   const c = ctxOf(s), m = se && se.metrics, p = s && s.workflow && s.workflow.profile;
   const rows = m && p ? evaluate(m, p) : [];
   const vid = visId(s);
+  const u = setupOf(s), pu = s ? setupOf(prevShot(s.id) || {}) : {};
   el.innerHTML = `
   <div class="history">
     <section class="hlist">
@@ -79,11 +88,12 @@ export function renderHistory(el) {
         ${icon.search}<input class="search" placeholder="Search coffee, profile, notes" value="${esc(H.q)}" style="flex:1;background:transparent;border:0;outline:none;color:var(--text);font-size:15px"></label>
       ${H.picking ? '<div class="recipe new">Tap the shot to compare with.</div>' : ''}
       <div class="hitems">
-        ${H.items.map((x) => { const xc = ctxOf(x); const e = x.annotations && x.annotations.enjoyment; return `
+        ${H.items.map((x) => { const xc = ctxOf(x); const e = x.annotations && x.annotations.enjoyment; const u = setupOf(x), pv = prevShot(x.id), pu = pv ? setupOf(pv) : {}; return `
           <button class="hitem ${x.id === H.sel ? 'on' : ''} ${H.cmp && H.cmp.id === x.id ? 'cmp' : ''}" data-shot="${esc(x.id)}">
             <span class="row" style="width:100%"><span class="t">${esc(xc.coffeeName || 'No coffee')}</span><span class="faint" style="font-size:12px">${when(x.timestamp)}</span></span>
-            <span class="row" style="width:100%"><span class="meta">${esc((x.workflow && x.workflow.profile && x.workflow.profile.title) || '')}${xc.grinderSetting ? ' · grind ' + esc(xc.grinderSetting) + rpmOf(x) : ''}${xc.targetDoseWeight ? ` · ${fx(xc.targetDoseWeight)}→${fx(xc.targetYield)} g` : ''}</span>
+            <span class="row" style="width:100%"><span class="prof">${esc((x.workflow && x.workflow.profile && x.workflow.profile.title) || '')}</span>
               <span class="hst">${e ? '★'.repeat(stars(e)) : ''}${state.vis.connected && visId(x) ? '<span class="vis" title="On Visualizer">V</span>' : ''}</span></span>
+            <span class="schips">${u.grind != null ? chip('grind', esc(u.grind), differs(u.grind, pu.grind)) : ''}${u.rpm ? chip('rpm', u.rpm, differs(u.rpm, pu.rpm)) : ''}${u.dose ? chip('dose', `${fx(u.dose)}${u.yield ? ' → ' + fx(u.yield) : ''} g`, differs(u.dose, pu.dose) || differs(u.yield, pu.yield)) : ''}</span>
           </button>`; }).join('')}
         ${!H.items.length && !H.loading ? '<div class="empty">No shots yet.</div>' : ''}
         ${H.items.length < H.total ? `<button class="btn" data-h="more" ${H.loading ? 'disabled' : ''}>${H.loading ? 'Loading…' : `Load more (${H.total - H.items.length})`}</button>` : ''}
@@ -93,25 +103,28 @@ export function renderHistory(el) {
       ${!s ? `<div class="empty" style="margin:auto">${H.loading || H.sel ? '<span class="spin"></span>' : 'Choose a shot.'}</div>` : `
       <div class="row" style="align-items:flex-start">
         <div><div style="font-size:22px;font-weight:600">${esc(c.coffeeName || 'No coffee')}</div>
-          <div class="faint" style="font-size:13px;margin-top:4px">${when(s.timestamp)} · ${esc(p ? p.title : '')}${c.grinderSetting ? ' · grind ' + esc(c.grinderSetting) + rpmOf(s) : ''}${c.targetDoseWeight ? ` · ${fx(c.targetDoseWeight)} g in${c.targetYield ? ' → ' + fx(c.targetYield) + ' g target' : ''}` : ''}</div></div>
+          <div class="faint" style="font-size:13px;margin-top:4px">${when(s.timestamp)}${s.annotations && s.annotations.enjoyment ? ` · <span style="color:var(--amber)">${'★'.repeat(stars(s.annotations.enjoyment))}</span>` : ''}</div></div>
         <span style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
           <button class="btn" data-h="compare">${H.cmp ? 'Stop comparing' : 'Compare'}</button>
           ${!state.vis.connected ? '' : vid ? `<a class="btn" style="color:#5fd0c4;border:1px solid #2f5d58;background:transparent" href="https://visualizer.coffee/shots/${encodeURIComponent(vid)}" target="_blank" rel="noopener">✓ On Visualizer ↗</a>`
             : `<button class="btn" data-h="upload" style="gap:8px;color:#5fd0c4;border:1px solid #2f5d58;background:transparent" ${H.uploading === s.id ? 'disabled' : ''}>${H.uploading === s.id ? '<span class="spin"></span> Uploading…' : uploadIcon + 'Upload to Visualizer'}</button>`}
         </span>
       </div>
-      <div class="card" style="flex:1;min-height:0;padding:10px 10px 6px;position:relative">
-        <div data-h="chart" style="position:absolute;inset:10px"></div>
+      <div class="card hsetup" data-h="setup">
+        ${cell('Grind', u.grind != null ? esc(u.grind) : '–', pu.grind != null && u.grind != null ? (differs(u.grind, pu.grind) ? 'was ' + esc(pu.grind) : 'same') : '', differs(u.grind, pu.grind))}
+        ${cell('Rpm', u.rpm || '–', pu.rpm != null && u.rpm ? (differs(u.rpm, pu.rpm) ? 'was ' + pu.rpm : 'same') : '', differs(u.rpm, pu.rpm))}
+        ${cell('Dose', u.dose ? fx(u.dose) + ' <small>g</small>' : '–', pu.dose != null && u.dose ? (differs(u.dose, pu.dose) ? 'was ' + fx(pu.dose) : 'same') : '', differs(u.dose, pu.dose))}
+        ${cell('Target yield', u.yield ? fx(u.yield) + ' <small>g</small>' : '–', ratio(u.yield, u.dose), differs(u.yield, pu.yield))}
+        ${cell('Actual yield', m && m.yield != null ? fx(m.yield) + ' <small>g</small>' : '–', ratio(m && m.yield, u.dose), m && m.yield != null && u.yield && Math.abs(m.yield - u.yield) > 1)}
+      </div>
+      <div class="card hchart">
+        <div class="hprof">${esc(p ? p.title : '')}</div>
+        <div data-h="chart" class="hchartbox"></div>
       </div>
       ${H.cmp ? `<div class="faint" style="font-size:12px">Dashed: ${esc(ctxOf(H.items.find((x) => x.id === H.cmp.id)).coffeeName || '')} · ${when(H.cmp.timestamp)}</div>` : ''}
       <div class="goalrow">${rows.map((r) => `<span class="gchip ${r.status}"><span class="k">${r.label}</span><span class="mono">${r.actual != null ? r.actual.toFixed(r.digits) : '–'}<small> ${r.unit}</small></span><span class="g mono">${r.goal != null ? (r.fromProfile ? 'profile ' : 'goal ') + r.goal.toFixed(r.digits) : ''}</span></span>`).join('')}</div>
-      <div class="row" style="gap:16px;align-items:flex-start">
-        <div style="flex:1;min-width:0;font-size:14px;color:var(--text-2)">
-          <div><span class="label">Yield</span> <span class="mono">${m && m.yield != null ? fx(m.yield) + ' g' : '–'}</span>${m && m.yield && c.targetDoseWeight ? ` <span class="faint">(1:${(m.yield / c.targetDoseWeight).toFixed(2)})</span>` : ''}
-            ${s.annotations && s.annotations.enjoyment ? ` · <span style="color:var(--amber)">${'★'.repeat(stars(s.annotations.enjoyment))}</span>` : ''}</div>
-          ${s.annotations && s.annotations.espressoNotes ? `<div style="margin-top:6px">${esc(s.annotations.espressoNotes)}</div>` : '<div class="faint" style="margin-top:6px">No notes.</div>'}
-        </div>
-      </div>`}
+      <div class="card hnotes"><span class="label">Notes</span>${s.annotations && s.annotations.espressoNotes ? `<span class="n">${esc(s.annotations.espressoNotes)}</span>` : '<span class="n faint">No notes.</span>'}</div>
+`}
     </section>
     ${H.menu ? `<div class="pscrim" data-h="scrim"></div><div class="pmenu" style="top:${H.spot.top}px;left:${H.spot.left}px">
       ${state.vis.connected ? '<button data-h="share">Share</button>' : ''}
