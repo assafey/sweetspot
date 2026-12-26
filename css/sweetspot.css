@@ -603,3 +603,12 @@ button.npcard:active { border-color: var(--cream); }
 #nowater .nwnum { margin-top: 8px; font-size: 30px; }
 #nowater .nwnum span:last-child { color: var(--text); }
 #nowater .nwnum small { font-size: 14px; color: var(--muted); }
+
+.lastgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+.lastgrid div { display: flex; flex-direction: column; gap: 2px; }
+.lastgrid small { font-size: 12px; color: var(--muted); }
+.lastgrid b { font-weight: 500; font-size: 26px; }
+.lastgrid b i { font-style: normal; font-size: 13px; color: var(--muted); margin-left: 4px; }
+.lastgrid b.warn { color: var(--amber); }
+.grindadv { display: flex; flex-direction: column; gap: 2px; font-size: 12px; line-height: 1.3; color: var(--muted); }
+.grindadv.warn { color: var(--amber); }

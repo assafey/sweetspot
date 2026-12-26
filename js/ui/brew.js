@@ -5,7 +5,7 @@ import { api } from '../api.js';
 import { actions, readiness } from '../controller.js';
 import { esc, fx, icon, tv, tunit } from '../util.js';
 import { LINES, drawChart } from './chart.js';
-import { GOAL_KEYS, goalsFor, setGoal, expectedPeak, hasOverrides, isOverride, resetGoals } from '../goals.js';
+import { TIME_WINDOW, timeWindow, pauseTime, GOAL_KEYS, goalsFor, setGoal, expectedPeak, hasOverrides, isOverride, resetGoals } from '../goals.js';
 
 export function brewKey() {
   const ctx = (state.workflow && state.workflow.context) || {};
@@ -37,7 +37,7 @@ export function renderBrew(el) {
         ${GOAL_KEYS.map((d) => `<div class="grow" data-goal="${d.key}">
           <span class="gname">${d.label}</span>
           <button class="sbtn xs" data-g="${d.key}" data-dir="-1" aria-label="Less ${d.label}">−</button>
-          <span class="mono gval${isOverride(prof, d.key) ? ' mine' : ''}">${goalsFor(prof)[d.key].toFixed(d.digits)}<small> ${d.unit}</small></span>
+          <span class="mono gval${isOverride(prof, d.key) ? ' mine' : ''}"${d.key === 'time' ? ' data-gtime="1"' : ''}>${d.key === 'time' && !isOverride(prof, 'time') ? TIME_WINDOW.join('–') : goalsFor(prof)[d.key].toFixed(d.digits)}<small> ${d.unit}</small></span>
           <button class="sbtn xs" data-g="${d.key}" data-dir="1" aria-label="More ${d.label}">+</button>
           <span class="glive mono" data-glive="${d.key}"></span></div>`).join('')}
         <div class="grow" data-goal="peak"><span class="gname">Peak pressure</span><span class="mono gval" style="grid-column:2 / span 3;text-align:center">${expectedPeak(prof) != null ? fx(expectedPeak(prof)) + '<small> bar</small>' : '–'}</span><span class="glive mono" data-glive="peak"></span></div>
@@ -122,7 +122,9 @@ export function patchBrew(el) {
     const pour = shot.samples.find((x) => x.substate === 'pouring');
     const pre = pour ? pour.t : last.t;
     live('preinfusion', fx(pre), pour ? (Math.abs(pre - g.preinfusion) <= 2 ? 'ok' : 'off') : pre > g.preinfusion + 2 ? 'off' : '');
-    live('time', fx(shotT), shotT > g.time + 3 ? 'off' : '');
+    const gt = el.querySelector('[data-gtime]');
+    if (gt && !isOverride(prof, 'time')) { const w = timeWindow(pauseTime(shot.samples)).join('–'); if (gt._w !== w) { gt._w = w; gt.innerHTML = `${w}<small> s</small>`; } }
+    live('time', fx(shotT), shotT > (isOverride(prof, 'time') ? g.time + 3 : timeWindow(pauseTime(shot.samples))[1]) ? 'off' : '');
     const drops = shot.samples.find((x) => x.weight != null && x.weight > 0.5);
     const cf = drops && last.weight != null && last.t - drops.t > 2 ? last.weight / (last.t - drops.t) : null;
     live('cupFlow', cf != null ? cf.toFixed(1) : '', cf == null ? '' : Math.abs(cf - g.cupFlow) <= 0.3 ? 'ok' : 'off');

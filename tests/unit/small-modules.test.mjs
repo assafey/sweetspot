@@ -26,7 +26,7 @@ test('goals: defaults from the profile, overrides, consistency and reset', async
   state.workflow = { context: { targetYield: 36 } };
   const d = goals.defaultGoals(gentle, 36);
   assert.equal(d.preinfusion, 20);
-  assert.ok(d.cupFlow > 0.8 && d.cupFlow < 4);
+  assert.ok(d.cupFlow > 0.8 && d.cupFlow <= 5 && d.time === 28);
   const rao = goals.defaultGoals(byTitle(/Rao/), 0);
   assert.ok(rao.cupFlow > 3);
   assert.equal(goals.defaultGoals({ steps: [] }, 0).preinfusion, 8);
@@ -61,7 +61,15 @@ test('goals: evaluate and the dial-in hint in every direction', () => {
   state.workflow = { context: { targetYield: 36 } };
   const g = goals.goalsFor(p);
   const ok = { preinfusion: g.preinfusion, time: g.time, yield: 36, firstDrops: g.preinfusion, peak: 6 };
-  ok.time = ok.firstDrops + 36 / g.cupFlow;
+  ok.time = 28; // inside the default 25-30 s window
+  assert.equal(g.time, 28);
+  assert.deepEqual(goals.TIME_WINDOW, [25, 30]);
+  const win = (t) => goals.evaluate({ ...ok, time: t }, p).find((r) => r.key === 'time').status;
+  assert.deepEqual([win(24), win(25), win(30), win(31)], ['low', 'ok', 'ok', 'high']);
+  // a time goal the user set for the profile replaces the window (±3 s)
+  state.goals = { [p.title]: { time: 40 } };
+  assert.deepEqual([goals.evaluate({ ...ok, time: 28 }, p).find((r) => r.key === 'time').status, goals.evaluate({ ...ok, time: 41 }, p).find((r) => r.key === 'time').status], ['low', 'ok']);
+  state.goals = {};
   const on = goals.dialIn(ok, p, { grinderSetting: '1.4' });
   assert.match(on.title, /On target/);
   const fast = goals.dialIn({ ...ok, time: ok.time - 12, preinfusion: 4, peak: 3 }, p, { grinderSetting: '1.4' });
@@ -344,4 +352,22 @@ test('drip settler: a cup lifted off ends it, a knock or hand on the scale is ba
   const slow = makeSettler(38); let r = null;
   for (let w = 38.9; w < 44 && !r; w += 0.9) { const x = slow(w); if (x.state === 'bad') r = x; }
   assert.equal(r.state, 'bad');                                // creeping past 5 g extra
+});
+
+test('goals: a pause after the preinfusion widens the time window by 65%', () => {
+  const mk = (rows) => rows.map(([t, pressure, flow, substate]) => ({ t, pressure, flow, substate }));
+  // preinfusion 0-7 s (low pressure there does not count), a soak 9-15 s with no flow, then the pour
+  const soak = mk([[0, 0.2, 4, 'preinfusion'], [7, 3, 4, 'pouring'], [9, 2, 0.1, 'pouring'], [15, 2, 0.1, 'pouring'], [16, 8, 2, 'pouring'], [28, 8, 2, 'pouringDone']]);
+  assert.equal(goals.pauseTime(soak), 8);
+  assert.deepEqual(goals.timeWindow(6), [29, 34]);
+  // a choked puck: low flow at high pressure is not a pause
+  const choke = mk([[0, 3, 4, 'preinfusion'], [7, 3, 4, 'pouring'], [10, 9, 0.2, 'pouring'], [25, 9, 0.2, 'pouring'], [28, 9, 0.2, 'pouringDone']]);
+  assert.equal(goals.pauseTime(choke), 0);
+  assert.equal(goals.pauseTime(mk([[0, 1, 1, 'preinfusion']])), 0);
+  const p = byTitle(/Gentle/);
+  state.goals = {};
+  const row = (t, pause) => goals.evaluate({ time: t, pause, preinfusion: 5, yield: 36, firstDrops: 8, peak: 6 }, p).find((r) => r.key === 'time');
+  assert.equal(row(33, 6).status, 'ok');
+  assert.equal(goals.goalText(row(33, 6)), '29–34');
+  assert.equal(row(33, 0).status, 'high');
 });

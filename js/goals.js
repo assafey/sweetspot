@@ -14,6 +14,30 @@ export const GOAL_KEYS = [
   { key: 'cupFlow', label: 'Cup flow', unit: 'g/s', step: 0.1, min: 0.5, max: 5, tol: 0.3, digits: 1 },
 ];
 const TOL_PEAK = 1; // bar
+// Most shots should end 25-30 s after the water starts to flow. Until the user sets a time
+// goal for a profile, that window is the goal (the profile's own steps can't tell: a long
+// preinfusion + the pour of a pressure profile used to add up to 37 s).
+export const TIME_WINDOW = [25, 30];
+const TIME_DEFAULT = 28;
+// A pause after the preinfusion (pump off or nearly: pressure or flow under 0.5) is not extraction
+// time: the window grows by 65% of it. Low flow with high pressure is a choked puck, not a pause,
+// so flow only counts below 3 bar. At most 15 s count.
+export const PAUSE_SHARE = 0.65;
+export function pauseTime(samples) {
+  const pour = (samples || []).findIndex((x) => x.substate === 'pouring');
+  if (pour < 0) return 0; // the measured end of the preinfusion
+  let sum = 0;
+  for (let i = pour + 1; i < samples.length; i++) {
+    const a = samples[i - 1], b = samples[i];
+    if (b.substate === 'pouringDone') break;
+    const low = (+b.pressure || 0) < 0.5 || ((+b.flow || 0) < 0.5 && (+b.pressure || 0) < 3);
+    if (low) sum += Math.max(0, b.t - a.t);
+  }
+  return Math.min(15, sum);
+}
+export const timeWindow = (pause = 0) => TIME_WINDOW.map((v) => Math.round(v + PAUSE_SHARE * pause));
+// How a goal reads on screen: the window for the default time goal, else the number.
+export const goalText = (r) => (r.window ? r.window.join('–') : r.goal.toFixed(r.digits));
 
 const PRE_NAME = /pre.?inf|fill|soak|bloom|wet/i;
 
@@ -47,9 +71,9 @@ export function defaultGoals(profile, yieldG) {
   if (pour.length && !pourPressure) {
     const secs = pour.reduce((a, s) => a + (+s.seconds || 1), 0);
     cupFlow = pour.reduce((a, s) => a + +s.flow * (+s.seconds || 1), 0) / secs * 0.9;
-  } else cupFlow = y / 20;
-  cupFlow = Math.round(Math.min(4, Math.max(0.8, cupFlow)) * 10) / 10;
-  return { preinfusion: pre, time: Math.min(90, Math.round(pre + y / cupFlow)), cupFlow };
+  } else cupFlow = y / Math.max(8, TIME_DEFAULT - pre);
+  cupFlow = Math.round(Math.min(5, Math.max(0.8, cupFlow)) * 10) / 10;
+  return { preinfusion: pre, time: TIME_DEFAULT, cupFlow };
 }
 
 const yieldNow = () => state.workflow && state.workflow.context && state.workflow.context.targetYield;
@@ -101,6 +125,7 @@ export function actuals(m) {
     time: m.time,
     cupFlow: m.yield != null && pourTime > 2 ? m.yield / pourTime : null,
     peak: m.peak,
+    pause: m.pause || 0,
   };
 }
 
@@ -108,9 +133,14 @@ export function actuals(m) {
 // status: 'ok' | 'low' | 'high' | 'na'
 export function evaluate(m, profile) {
   const g = goalsFor(profile), a = actuals(m);
+  const own = (state.goals || {})[profileKey(profile)] || {};
   const rows = GOAL_KEYS.map((d) => {
     const goal = g[d.key], actual = a[d.key];
     if (actual == null || goal == null) return { ...d, goal, actual, status: 'na' };
+    if (d.key === 'time' && !('time' in own)) { // the default is a window, not one number
+      const [lo, hi] = timeWindow(a.pause), off = actual < lo ? actual - lo : actual > hi ? actual - hi : 0;
+      return { ...d, goal, actual, off, window: [lo, hi], status: off === 0 ? 'ok' : off < 0 ? 'low' : 'high' };
+    }
     const off = actual - goal;
     return { ...d, goal, actual, off, status: Math.abs(off) <= d.tol ? 'ok' : off < 0 ? 'low' : 'high' };
   });
