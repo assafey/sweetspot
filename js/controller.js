@@ -1,7 +1,7 @@
 // App logic: talks to Decaid, records shots, and exposes actions to the views.
 
 import { api, connect, startDemo } from './api.js';
-import { loadGoals, evaluate } from './goals.js';
+import { loadGoals, evaluate, pauseTime } from './goals.js';
 import { closeAll } from './ui/overlays.js';
 import { state, prefs, set, emit, savePrefs } from './store.js';
 import { tankMl } from './tank.js';
@@ -491,6 +491,7 @@ export function metrics(samples, ctx = {}) {
     yield: yieldG,
     ratio: dose && yieldG ? yieldG / dose : null,
     peak,
+    pause: pauseTime(samples),
     preinfusion: pour ? pour.t : null,
     firstDrops: drops ? drops.t : null,
     dose,
@@ -560,9 +561,22 @@ export const actions = {
     let last = state.lastByBean[id];
     try { last = await lastShotOf(b) || null; state.lastByBean = { ...state.lastByBean, [id]: last }; } catch { /* use what we had */ }
     if (state.selectedBeanId !== id) return; // user picked another coffee meanwhile
+    loadLastInfo(id, last);
     return applyRecipe(b, coffee, last);
   },
 };
+
+// The numbers of the coffee's last shot (time, yield) for Brew setup: the grind advice and the last-shot panel.
+async function loadLastInfo(beanId, last) {
+  if (!last || !last.id) return;
+  if (state.lastInfo && state.lastInfo.shotId === last.id) return;
+  try {
+    const full = await api.getShot(last.id);
+    const sh = shotToSeries(full);
+    state.lastInfo = { beanId, shotId: last.id, metrics: sh ? sh.metrics : null };
+    emit();
+  } catch { /* no numbers: the panel shows dashes and there is no advice */ }
+}
 
 async function applyRecipe(b, coffee, last, again = false) {
   const id = b.id;

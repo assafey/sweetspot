@@ -6,6 +6,7 @@ import { esc, fx, icon, gestures, tdeg, fmtDate } from '../util.js';
 import { profilePreview } from './chart.js';
 import { openSheet } from './overlays.js';
 import { tagOf } from '../tags.js';
+import { dialIn, evaluate } from '../goals.js';
 import { dueItems, progress, fmtUsed } from '../maint.js';
 
 let query = '';
@@ -15,7 +16,7 @@ const rpmNow = () => (state.selectedBeanId ? state.grindRpm[state.selectedBeanId
 export function setupKey() {
   const ctx = (state.workflow && state.workflow.context) || {};
   return JSON.stringify([sortBy, activeFilter(), dueItems().map((i) => i.key), state.beans.map((b) => [b.id, b.ageDays]), state.lastByBean, state.coffeeTags, state.recipe, state.filled, state.selectedBeanId, state.grindRpm, state.selectedProfileId, state.yieldFromProfile, query, ctx.grinderSetting, ctx.targetDoseWeight, ctx.targetYield,
-    state.workflow && state.workflow.profile && state.workflow.profile.title, state.quickProfiles, state.profiles.length]);
+    state.workflow && state.workflow.profile && state.workflow.profile.title, state.quickProfiles, state.profiles.length, state.lastInfo, state.goals]);
 }
 
 const ago = (iso) => {
@@ -133,6 +134,7 @@ export function renderSetup(el) {
             <button class="bigval${unset('grind')}" data-open="grindDial" aria-label="Open the grind dial">${state.filled.grind || !isNew() ? esc(ctx.grinderSetting || '–') : '–'}</button>
             <button class="sbtn" data-nudge="grind" data-dir="1" aria-label="Grind coarser">+</button></div>
           <div class="row" style="font-size:12px;color:var(--muted)"><span>finer</span><span>coarser</span></div>
+          ${(() => { const a = grindAdvice(); return a ? `<div class="grindadv${a.warn ? ' warn' : ''}">${a.lines.map((l) => `<span>${l}</span>`).join('')}</div>` : ''; })()}
         </div>
         <div class="card">
           <div class="row label"><span>Dose · g</span><span class="mono">in</span></div>
@@ -254,6 +256,48 @@ function dragSlot(el, slotEl) {
 }
 
 // The coffee chosen for this shot (the list is on the coffee selection screen).
+// The last shot of this coffee, with its numbers (the same ones Taste showed).
+const lastMetrics = (s) => (state.lastInfo && s && state.lastInfo.shotId === s.id ? state.lastInfo.metrics : null);
+
+function lastShotPanel(s, c, p, stars) {
+  const m = lastMetrics(s) || {};
+  const rpm = s.annotations && s.annotations.extras && s.annotations.extras.sweetspot && s.annotations.extras.sweetspot.rpm;
+  const tr = m.time != null ? evaluate(m, p).find((r) => r.key === 'time') : null;
+  const late = tr && tr.status !== 'ok' && tr.status !== 'na';
+  const cell = (k, v, unit = '', cls = '') => `<div><small>${k}</small><b class="mono${cls}">${v}${v !== '–' && unit ? `<i>${unit}</i>` : ''}</b></div>`;
+  return `<div class="clast"><span class="label">Last shot · ${ago(s.timestamp)} · ${esc(p.title)}${stars ? ` <span style="color:var(--amber)">${stars}</span>` : ''}</span>
+    <div class="lastgrid">${cell('Grind', c.grinderSetting ? esc(c.grinderSetting) : '–')}${cell('Rpm', rpm ? rpm : '–')}
+      ${cell('Dose', c.targetDoseWeight ? fx(c.targetDoseWeight) : '–', 'g')}${cell('Target yield', c.targetYield ? fx(c.targetYield) : '–', 'g')}
+      ${cell('Actual yield', m.yield != null ? fx(m.yield) : '–', 'g')}${cell('Shot time', m.time != null ? fx(m.time, 0) : '–', 's', late ? ' warn' : '')}</div></div>`;
+}
+
+// What to do with the grind, from the coffee's last shot. Only when this shot is
+// repeated (same profile, dose and target yield, grind untouched): otherwise the
+// numbers would not compare. Returns { warn, lines } or null.
+function grindAdvice() {
+  const b = state.beans.find((x) => x.id === state.selectedBeanId);
+  const s = b && state.lastByBean[b.id], m = lastMetrics(s);
+  const wf = s && s.workflow, lc = (wf && wf.context) || {}, p = wf && wf.profile;
+  if (!p || state.recipe == null || state.recipe.kind === 'new' || state.recipe.kind === 'loading') return null;
+  const ctx = (state.workflow && state.workflow.context) || {};
+  const cur = state.workflow && state.workflow.profile;
+  if (!cur || cur.title !== p.title) return { lines: [`Last shot was ${esc(p.title)} · no advice for this profile`] };
+  if (+ctx.targetDoseWeight !== +lc.targetDoseWeight || +ctx.targetYield !== +lc.targetYield) return { lines: ['Dose or yield changed since the last shot · no advice'] };
+  if (!m || String(ctx.grinderSetting) !== String(lc.grinderSetting)) return null; // grind already changed (or its hint is applied): nothing to add
+  const sw = s.annotations && s.annotations.extras && s.annotations.extras.sweetspot;
+  const h = dialIn(m, p, lc, (sw && sw.balance) || 0);
+  if (h.grind != null && h.grind !== +lc.grinderSetting) {
+    const bad = (k) => h.rows.find((x) => x.key === k && x.status !== 'ok' && x.status !== 'na');
+    const r = bad('time') || bad('cupFlow') || bad('peak') || bad('preinfusion'); // the clearest reason first
+    const finer = h.grind < +lc.grinderSetting;
+    const d = r && (r.digits == null ? 1 : r.digits), goal = r && (r.window ? r.window.join('–') : fx(r.goal, d));
+    const why = r ? `Last shot ${r.key === 'time' ? '' : r.label.toLowerCase() + ' '}${fx(r.actual, d)} ${r.unit}, goal ${goal} ${r.unit}` : `Last shot tasted ${finer ? 'sour' : 'bitter'}`;
+    return { warn: true, lines: [`Recommended ${h.grind.toFixed(1)} (${finer ? 'finer' : 'coarser'})`, why] };
+  }
+  if (h.grind == null && /^On target/.test(h.title)) return { lines: [`Last shot on target (${fx(m.time, 0)} s) · keep ${esc(lc.grinderSetting)}`] };
+  return null;
+}
+
 function chosenCard() {
   const b = state.beans.find((x) => x.id === state.selectedBeanId);
   if (!b) return '';
@@ -270,8 +314,7 @@ function chosenCard() {
       <div class="faint" style="font-size:14px;margin-top:-6px">${esc([b.roaster, bt.roastLevel, b.processing].filter(Boolean).join(' · '))}</div>
       ${b.ageDays != null ? `<span class="age" style="align-self:flex-start">${b.ageDays} d off roast</span>` : ''}
       ${rows.length ? `<div class="cgrid">${rows.map(([k, v]) => `<span class="faint">${k}</span><span>${esc(v)}</span>`).join('')}</div>` : ''}
-      <div class="clast"><span class="label">${p ? 'Last shot · ' + ago(s.timestamp) : 'New coffee'}</span>
-        <span style="display:flex;gap:6px 14px;flex-wrap:wrap;font-size:14px">${p ? `<span>${esc(p.title)}</span>${c.grinderSetting ? `<span>grind <b class="mono">${esc(c.grinderSetting)}</b></span>` : ''}${c.targetDoseWeight ? `<span class="mono">${fx(c.targetDoseWeight)}→${fx(c.targetYield)} g</span>` : ''}${stars ? `<span style="color:var(--amber)">${stars}</span>` : ''}` : '<span class="faint">No shots yet. Choose a profile and set grind, dose and yield.</span>'}</span></div>
+      ${p ? lastShotPanel(s, c, p, stars) : `<div class="clast"><span class="label">New coffee</span><span class="faint" style="font-size:14px">No shots yet. Choose a profile and set grind, dose and yield.</span></div>`}
     </div>`;
 }
 

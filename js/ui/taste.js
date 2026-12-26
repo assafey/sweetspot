@@ -4,7 +4,7 @@ import { state, prefs, emit } from '../store.js';
 import { actions } from '../controller.js';
 import { esc, fx, icon, uploadIcon } from '../util.js';
 import { drawChart } from './chart.js';
-import { dialIn } from '../goals.js';
+import { dialIn, goalText } from '../goals.js';
 
 // Upload to Visualizer (only when Visualizer is connected and does not upload
 // by itself), or a mark once the shot is on Visualizer.
@@ -64,7 +64,7 @@ export function renderTaste(el) {
       </div>
       <div class="chartcard">
         <div class="chart" data-live="chart"></div>
-        <div class="goalrow">${h.rows.map((r) => `<span class="gchip ${r.status}"><span class="k">${r.label}</span><span class="mono">${r.actual != null ? r.actual.toFixed(r.digits) : '–'}<small> ${r.unit}</small></span><span class="g mono">${r.goal != null ? (r.fromProfile ? 'profile ' : 'goal ') + r.goal.toFixed(r.digits) : 'no goal'}</span></span>`).join('')}</div>
+        <div class="goalrow">${h.rows.map((r) => `<span class="gchip ${r.status}"><span class="k">${r.label}</span><span class="mono">${r.actual != null ? r.actual.toFixed(r.digits) : '–'}<small> ${r.unit}</small></span><span class="g mono">${r.goal != null ? (r.fromProfile ? 'profile ' : 'goal ') + goalText(r) : 'no goal'}</span></span>`).join('')}</div>
         ${p ? `<div class="chips-row"><span class="faint" style="font-size:13px;padding:6px 0">vs previous</span>${cmp.filter(Boolean).map((c, i) => `<span class="cmp">${['time', 'yield', 'peak'][i]} ${c}</span>`).join('')}</div>` : ''}
       </div>
     </section>

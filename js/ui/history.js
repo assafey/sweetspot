@@ -8,7 +8,7 @@ import { shotToSeries, uploadShot, loadVisStatus } from '../controller.js';
 import { esc, fx, icon, toast, backButton, uploadIcon, gestures, menuSpot } from '../util.js';
 import { openSheet } from './overlays.js';
 import { drawChart } from './chart.js';
-import { evaluate } from '../goals.js';
+import { evaluate, goalText } from '../goals.js';
 
 const H = { items: [], total: 0, loading: false, q: '', sel: null, detail: null, cmp: null, picking: false, confirmDel: false, prevView: 'setup', uploading: null, menu: null };
 
@@ -122,7 +122,7 @@ export function renderHistory(el) {
         <div data-h="chart" class="hchartbox"></div>
       </div>
       ${H.cmp ? `<div class="faint" style="font-size:12px">Dashed: ${esc(ctxOf(H.items.find((x) => x.id === H.cmp.id)).coffeeName || '')} · ${when(H.cmp.timestamp)}</div>` : ''}
-      <div class="goalrow">${rows.map((r) => `<span class="gchip ${r.status}"><span class="k">${r.label}</span><span class="mono">${r.actual != null ? r.actual.toFixed(r.digits) : '–'}<small> ${r.unit}</small></span><span class="g mono">${r.goal != null ? (r.fromProfile ? 'profile ' : 'goal ') + r.goal.toFixed(r.digits) : ''}</span></span>`).join('')}</div>
+      <div class="goalrow">${rows.map((r) => `<span class="gchip ${r.status}"><span class="k">${r.label}</span><span class="mono">${r.actual != null ? r.actual.toFixed(r.digits) : '–'}<small> ${r.unit}</small></span><span class="g mono">${r.goal != null ? (r.fromProfile ? 'profile ' : 'goal ') + goalText(r) : ''}</span></span>`).join('')}</div>
       <div class="card hnotes"><span class="label">Notes</span>${s.annotations && s.annotations.espressoNotes ? `<span class="n">${esc(s.annotations.espressoNotes)}</span>` : '<span class="n faint">No notes.</span>'}</div>
 `}
     </section>

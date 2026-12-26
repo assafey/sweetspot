@@ -26,6 +26,7 @@ export const state = {
   recipe: null,
   filled: {},                 // grind / dose / yield the user has set for a new coffee
   lastByBean: {},             // beanId → newest shot with that coffee (for the coffee cards)
+  lastInfo: null,             // { beanId, shotId, metrics } of the selected coffee's last shot (Brew setup)
   grindRpm: {},               // beanId → grinder speed (rpm) used with that coffee
   nextGrind: {},              // beanId → grind the dial-in helper suggested for next time
   yieldFromProfile: null,     // the selected profile's own target weight (g), for 'reset to profile'
