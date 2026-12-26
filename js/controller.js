@@ -330,7 +330,7 @@ function finishShot() {
   if (!shot || shot.samples.length < 10) return;
   const ctx = (state.workflow && state.workflow.context) || {};
   const stoppedForTime = !!shot.stoppedForTime, baseWeight = shot.baseWeight || 0;
-  const finished = { id: null, samples: shot.samples, metrics: metrics(shot.samples, ctx), context: { ...ctx }, profile: state.workflow && state.workflow.profile && state.workflow.profile.title, profileData: state.workflow && state.workflow.profile };
+  const finished = { id: null, rpm: rpmNow(), samples: shot.samples, metrics: metrics(shot.samples, ctx), context: { ...ctx }, profile: state.workflow && state.workflow.profile && state.workflow.profile.title, profileData: state.workflow && state.workflow.profile };
   const prev = state.previousShot;
   state.lastShot = { ...finished, previous: prev };
   countShot();
@@ -441,6 +441,14 @@ export async function uploadShot(id) {
 
 const rpmNow = () => (state.selectedBeanId ? state.grindRpm[state.selectedBeanId] : undefined) ?? undefined;
 
+// Keep the grinder speed of the shot on the shot, even when it is saved without a rating
+async function annotateRpm(id, shot) {
+  if (!shot || shot.rpm == null) return;
+  let extras = {};
+  try { const cur = await api.getShot(id); extras = (cur && cur.annotations && cur.annotations.extras) || {}; } catch { /* write ours only */ }
+  await api.updateShot(id, { annotations: { extras: { ...extras, sweetspot: { ...(extras.sweetspot || {}), rpm: shot.rpm } } } });
+}
+
 async function annotate(id, t, shot) {
   // keep what others stored in extras (the Visualizer plugin keeps its id there)
   let extras = {};
@@ -450,7 +458,7 @@ async function annotate(id, t, shot) {
       enjoyment: t.rating ? t.rating * 2 : undefined, // Decaid uses 0–10
       espressoNotes: t.notes || undefined,
       actualYield: shot.metrics && shot.metrics.yield ? +shot.metrics.yield.toFixed(1) : undefined,
-      extras: { ...extras, sweetspot: { balance: t.balance, body: t.body, rpm: rpmNow() } },
+      extras: { ...extras, sweetspot: { balance: t.balance, body: t.body, rpm: shot.rpm !== undefined ? shot.rpm : rpmNow() } },
     },
   });
 }
@@ -813,7 +821,9 @@ const actions2 = {
     const shot = state.lastShot;
     toast('Shot saved without rating');
     actions.nextShot();
-    if (shot && !shot.visualizerId) watchVisualizer(shot.id || await lastShotId());
+    const id = shot && (shot.id || await lastShotId());
+    if (id) await annotateRpm(id, shot).catch(() => {});
+    if (id && !shot.visualizerId) watchVisualizer(id);
   },
 
   // Upload button on the Taste screen (auto upload off): save the rating

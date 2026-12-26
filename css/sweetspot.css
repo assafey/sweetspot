@@ -293,8 +293,8 @@ button.bigval:active { background: var(--surface-2); }
 .hchart { flex: 1; min-height: 0; padding: 10px 10px 6px; position: relative; }
 .hprof { position: absolute; left: 18px; top: 12px; font-size: 20px; font-weight: 600; }
 .hchartbox { position: absolute; inset: 46px 10px 6px; }
-.hnotes { flex-shrink: 0; padding: 12px 18px; display: flex; gap: 16px; align-items: center; }
-.hnotes .n { font-size: 18px; color: var(--text-2); min-width: 0; }
+.hnotes { flex-shrink: 0; padding: 10px 18px; display: flex; gap: 16px; align-items: center; }
+.hnotes .n { font-size: 15px; color: var(--text-2); min-width: 0; }
 .hnotes .n.faint { color: var(--faint); }
 .hst { font-size: 12px; color: var(--amber); display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
 .hst .vis { font-size: 10px; font-weight: 700; color: var(--ink); background: var(--green); border-radius: 4px; padding: 0 4px; }
