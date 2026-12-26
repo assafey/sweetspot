@@ -130,6 +130,32 @@ def test_history_shows_grinder_rpm_and_target_yield(app):
     app.click('[data-act=save]', 1200)
     app.mod('ui/history.js', 'm.openHistory()')
     app.wait(900)
-    assert '1250 rpm' in app.page.locator('.hitem .meta').first.inner_text()
-    assert 'rpm' in app.page.locator('.hdetail .faint').first.inner_text()
-    assert 'target' in app.page.locator('.hdetail .faint').first.inner_text()
+    assert '1250' in app.page.locator('.hitem .schips').first.inner_text()
+    setup = app.page.locator('.hsetup').inner_text()
+    assert 'Rpm' in setup and '1250' in setup
+    assert 'Target yield' in setup and 'Actual yield' in setup and 'Dose' in setup
+
+
+def test_history_setup_shows_what_changed_since_the_last_shot_of_the_coffee(app):
+    app.open()
+    app.js("""(async () => {
+      const a = (await import('/js/api.js')).api;
+      const base = (await a.listShots('limit=5')).items[0], full = await a.getShot(base.id);
+      const mk = (id, grind, rpm, hours) => { const s = structuredClone(full); s.id = id;
+        s.timestamp = new Date(Date.now() - hours * 3600e3).toISOString();
+        s.workflow.context = { ...s.workflow.context, coffeeName: 'Test coffee', grinderSetting: grind, targetDoseWeight: 18, targetYield: 40 };
+        s.annotations = { ...(s.annotations || {}), espressoNotes: 'Sweet and clean', extras: { sweetspot: { rpm } } }; return s; };
+      const items = [mk('n1', '1.4', 900, 1), mk('n0', '1.6', 900, 30)];
+      a.listShots = async () => ({ items, total: 2 });
+      a.getShot = async (id) => items.find((x) => x.id === id);
+    })()""")
+    app.mod('ui/history.js', 'm.openHistory()')
+    app.until("document.querySelectorAll('.hitem').length === 2 && !!document.querySelector('.hsetup')")
+    setup = app.page.locator('.hsetup').inner_text()
+    assert 'was 1.6' in setup and 'same' in setup           # grind changed, rpm did not
+    assert app.page.locator('.hsetup .scell.chg').count() >= 1
+    assert app.page.locator('.hitem').first.locator('.schip.chg').count() == 1   # only the grind chip of the newest shot
+    assert app.page.locator('.hitem').last.locator('.schip.chg').count() == 0    # nothing earlier to compare with
+    assert 'Sweet and clean' in app.page.locator('.hnotes').inner_text()
+    assert app.page.locator('.hprof').inner_text().strip() != ''
+    app.snap('history-setup')
