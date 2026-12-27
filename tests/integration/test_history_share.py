@@ -120,6 +120,19 @@ def test_delete_from_the_hold_menu(app):
         app.wait_text('No shots yet')
 
 
+def test_brew_screen_shows_grinder_rpm(app):
+    app.open()
+    app.click('[data-bean]', 800)
+    app.click('[data-open=grindDial]', 400)
+    app.click('[data-rpm="50"]', 200)
+    app.click('[data-dial-done]', 600)
+    app.state('(state.view = "brew", 1)')
+    app.page.evaluate("import('/js/store.js').then(s => s.emit())")
+    app.wait_view('brew')
+    assert '1250' in app.page.locator('.side .kv [data-rpm]').inner_text()
+    app.snap('brew-rpm')
+
+
 def test_history_shows_grinder_rpm_and_target_yield(app):
     app.open()
     app.click('[data-bean]', 800)                  # first coffee
