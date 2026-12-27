@@ -9,13 +9,14 @@ import { TIME_WINDOW, timeWindow, pauseTime, GOAL_KEYS, goalsFor, setGoal, expec
 
 export function brewKey() {
   const ctx = (state.workflow && state.workflow.context) || {};
-  return JSON.stringify([ctx, state.goals, state.workflow && state.workflow.profile && state.workflow.profile.title, prefs.lines, prefs.showGhost, !!state.previousShot, state.connection]);
+  return JSON.stringify([ctx, state.goals, state.workflow && state.workflow.profile && state.workflow.profile.title, prefs.lines, prefs.showGhost, !!state.previousShot, state.selectedBeanId, state.grindRpm, state.connection]);
 }
 
 export function renderBrew(el) {
   const ctx = (state.workflow && state.workflow.context) || {};
   const prof = state.workflow && state.workflow.profile;
   const prev = state.previousShot;
+  const rpm = state.selectedBeanId ? state.grindRpm[state.selectedBeanId] : null;
   el.innerHTML = `
   <div class="brew">
     <aside class="side">
@@ -27,9 +28,10 @@ export function renderBrew(el) {
         <div class="faint" style="font-size:13px;margin-top:-6px">${esc(prof ? prof.title : '–')}${ctx.targetYield ? ' · stops at ' + fx(ctx.targetYield) + ' g' : ''}</div>
         <div class="kv">
           <div><div class="k">Grind</div><div class="v">${esc(ctx.grinderSetting || '–')}</div></div>
-          <div><div class="k">Ratio</div><div class="v">${ctx.targetDoseWeight && ctx.targetYield ? '1:' + (ctx.targetYield / ctx.targetDoseWeight).toFixed(2) : '–'}</div></div>
+          <div><div class="k">Rpm</div><div class="v" data-rpm>${rpm == null ? '–' : rpm}</div></div>
           <div><div class="k">Dose</div><div class="v">${fx(ctx.targetDoseWeight)} g</div></div>
           <div><div class="k">Yield</div><div class="v">${ctx.targetYield ? fx(ctx.targetYield) + ' g' : 'off'}</div></div>
+          <div><div class="k">Ratio</div><div class="v">${ctx.targetDoseWeight && ctx.targetYield ? '1:' + (ctx.targetYield / ctx.targetDoseWeight).toFixed(2) : '–'}</div></div>
         </div>
       </div>
       <div class="card goals" style="display:flex;flex-direction:column;gap:2px;padding:14px 16px">
