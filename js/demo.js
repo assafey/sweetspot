@@ -137,6 +137,8 @@ export function createDemo() {
         run.drip = { left: 1.6, flow: lerp(W, t), t };
       }
       }
+    } else if (run && run.kind === 'steam' && (now - run.t0) / 1000 * SPEED < 3) {
+      m.state = 'steam'; m.substate = 'preparingForShot'; m.pressure = 0; m.flow = 0; // the steam heats first
     } else if (run && now < run.until) {
       m.state = run.kind; m.substate = 'pouring';
       m.flow = run.kind === 'flush' ? workflow.rinseData.flow : run.kind === 'hotWater' ? workflow.hotWaterData.flow : workflow.steamSettings.flow;
