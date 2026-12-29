@@ -35,13 +35,20 @@ export function onSteamSnapshot(m) {
   if (RUNNING.has(m.state) && m.substate !== 'pouringDone') {
     clearTimeout(S.endTimer); S.endTimer = null;
     if (!S.run || S.run.done) {
-      S.run = { t0: now, samples: [], milk: prefs.milk.startC, prevView: state.view === 'steam' ? 'setup' : state.view, purge: false, done: false };
+      S.run = { t0: now, samples: [], milk: prefs.milk.startC, prevView: state.view === 'steam' ? 'setup' : state.view, purge: false, done: false, flowing: false, heating: true };
       S.last = now;
       if (state.view !== 'steam') set({ view: 'steam' });
     }
     const dt = Math.min(1, (now - S.last) / 1000); S.last = now;
     const r = S.run;
     r.purge = m.state === 'steamRinse';
+    // The machine first heats the steam (substate preparingForShot, no flow). The timer, the
+    // graph and the milk estimate start at the first real steam, like a shot starts at the first flow.
+    if (!r.flowing) {
+      if (r.purge || m.substate === 'pouring' || m.flow > 0.05) { r.flowing = true; r.t0 = now; r.samples = []; r.milk = prefs.milk.startC; }
+      else { r.heating = true; return; }
+    }
+    r.heating = false;
     // The machine's own steam timer stops a few seconds late, so stop it here at the set time.
     const limit = (state.workflow && state.workflow.steamSettings && state.workflow.steamSettings.duration) || 0;
     if (!r.purge && steamStopDue((now - r.t0) / 1000, limit, r.stopped)) {
@@ -68,7 +75,7 @@ const pushSteam = debounce(async (ss) => {
 
 const steaming = () => !!(S.run && !S.run.done);
 
-export function steamKey() { return JSON.stringify([!!S.run, S.run && S.run.done, S.run && S.run.purge, wfSteam(), prefs.milk]); }
+export function steamKey() { return JSON.stringify([!!S.run, S.run && S.run.done, S.run && S.run.purge, S.run && S.run.heating, wfSteam(), prefs.milk]); }
 
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -178,10 +185,10 @@ export function patchSteam(el) {
   const r = S.run, m = state.machine, ss = wfSteam();
   const q = (k) => el.querySelector(`[data-sl="${k}"]`);
   if (!q('clock')) return;
-  const t = r ? (r.done ? r.endAt : (Date.now() - r.t0) / 1000) : 0;
+  const t = r && !r.heating ? (r.done ? r.endAt : (Date.now() - r.t0) / 1000) : 0;
   q('clock').textContent = mmss(t);
-  q('title').textContent = !r ? 'Steam' : r.done ? 'Steam done' : r.purge ? 'Purging the wand' : 'Steaming';
-  q('sub').textContent = r && r.done ? `milk ≈ ${Math.round(r.milk)}° · going back in a moment` : 'back to where you were when it ends';
+  q('title').textContent = !r ? 'Steam' : r.done ? 'Steam done' : r.heating ? 'Heating the steam' : r.purge ? 'Purging the wand' : 'Steaming';
+  q('sub').textContent = r && r.heating ? 'the timer starts when the steam does' : r && r.done ? `milk ≈ ${Math.round(r.milk)}° · going back in a moment` : 'back to where you were when it ends';
   const milk = r ? r.milk : prefs.milk.startC;
   q('milk').textContent = `${Math.round(milk)}°`; q('milk2').textContent = `${Math.round(milk)}°`;
   const eta = r && !r.done ? forecast(r.milk, m.flow, m.steamTemp) : null;

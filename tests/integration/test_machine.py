@@ -36,6 +36,16 @@ def test_steaming_screen_opens_by_itself_and_closes_after(app):
     assert app.view() != 'steam'
 
 
+def test_steam_graph_starts_when_steam_flows_not_while_heating(app):
+    app.open()
+    app.js("import('/js/api.js').then((a) => a.api.requestState('steam'))")
+    app.wait_view('steam', 10)
+    assert app.js("document.querySelector('[data-sl=title]').textContent") == 'Heating the steam'
+    assert app.js("document.querySelector('[data-sl=clock]').textContent") == '0:00'
+    app.until("document.querySelector('[data-sl=title]').textContent === 'Steaming'")
+    assert app.js("import('/js/store.js').then((s) => s.state.machine.substate)") == 'pouring'
+
+
 def test_sleep_and_wake(app):
     app.open()
     app.menu('[data-sleep]', 1500)
