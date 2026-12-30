@@ -468,7 +468,7 @@ async function annotate(id, t, shot) {
 // saved until the user taps Save.
 function goalScore(shot) {
   try {
-    const rows = evaluate(shot.metrics, shot.profileData).filter((r) => r.status !== 'na');
+    const rows = evaluate(shot.metrics, shot.profileData).filter((r) => r.status !== 'na' && !r.advisory);
     if (!rows.length) return {};
     const missed = rows.filter((r) => r.status !== 'ok').length;
     return { rating: Math.max(1, 5 - missed), auto: true, met: rows.length - missed, measured: rows.length };
@@ -492,7 +492,10 @@ export function metrics(samples, ctx = {}) {
     ratio: dose && yieldG ? yieldG / dose : null,
     peak,
     pause: pauseTime(samples),
-    preinfusion: pour ? pour.t : null,
+    // With a scale the preinfusion lasts until the first 0.5 g is in the cup; without one, until the machine
+    // itself moves on from its preinfusion steps.
+    preinfusion: drops ? drops.t : pour ? pour.t : null,
+    preSource: drops ? 'cup' : 'machine',
     firstDrops: drops ? drops.t : null,
     dose,
   };

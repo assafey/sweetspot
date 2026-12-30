@@ -179,7 +179,6 @@ export function renderHistory(el) {
   });
   const ch = el.querySelector('[data-h="chart"]');
   if (ch && se) {
-    const pre = se.samples.find((x) => x.substate === 'pouring');
-    drawChart(ch, { series: se.samples, ghost: H.cmp ? H.cmp.samples : null, lines: prefs.lines, steps: se.profileData && se.profileData.steps, preinfusionEnd: pre ? pre.t : null });
+    drawChart(ch, { series: se.samples, ghost: H.cmp ? H.cmp.samples : null, lines: prefs.lines, steps: se.profileData && se.profileData.steps, preinfusionEnd: se.metrics ? se.metrics.preinfusion : null });
   }
 }

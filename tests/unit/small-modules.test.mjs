@@ -371,3 +371,21 @@ test('goals: a pause after the preinfusion widens the time window by 65%', () =>
   assert.equal(goals.goalText(row(33, 6)), '29–34');
   assert.equal(row(33, 0).status, 'high');
 });
+
+test('goals: a preinfusion measured to the cup does not steer the advice unless the goal is the user\'s own', () => {
+  const p = byTitle(/Gentle/);
+  state.goals = {};
+  // the machine moved on at 2 s, the first 0.5 g landed at 16 s
+  const m = { preinfusion: 16, preSource: 'cup', firstDrops: 16, time: 28, yield: 36, peak: 6, pause: 0 };
+  const pre = (mm) => goals.evaluate(mm, p).find((r) => r.key === 'preinfusion');
+  assert.equal(pre(m).advisory, true);
+  assert.equal(pre({ ...m, preSource: 'machine' }).advisory, false);
+  // far from the goal, yet it does not vote for a grind change
+  const ctx = { grinderSetting: '1.4' };
+  assert.deepEqual(goals.dialIn({ ...m, preinfusion: 40 }, p, ctx).grind, goals.dialIn({ ...m, preinfusion: 16 }, p, ctx).grind);
+  assert.ok(!/preinfusion/.test(goals.dialIn({ ...m, preinfusion: 40 }, p, ctx).text));
+  // a goal the user set themselves does count
+  state.goals = { [p.title]: { preinfusion: 14 } };
+  assert.equal(pre(m).advisory, false);
+  state.goals = {};
+});
