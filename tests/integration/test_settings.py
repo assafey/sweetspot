@@ -135,3 +135,18 @@ def test_refill_at_setting(app):
     for _ in range(4):
         app.page.locator('[data-refill="-1"]').click()
     app.until("import('/js/api.js').then((a) => a.api.waterLevels()).then((w) => w.refillLevel === 5)")
+
+
+def test_default_preinfusion_goal_setting(app):
+    app.open()
+    settings(app, 'app', 'BREWING')
+    goal = "import('/js/store.js').then((s) => import('/js/goals.js').then((g) => g.goalsFor(s.state.workflow.profile).preinfusion))"
+    assert app.js("import('/js/store.js').then((s) => s.prefs.preinfusionGoal)") == 8
+    assert app.js(goal) == 8
+    app.page.locator('[data-pref=preinfusionGoal][data-dir="1"]').click()
+    app.page.locator('[data-pref=preinfusionGoal][data-dir="1"]').click()
+    assert app.js("import('/js/store.js').then((s) => s.prefs.preinfusionGoal)") == 10
+    assert app.js(goal) == 10
+    for _ in range(40):
+        app.page.locator('[data-pref=preinfusionGoal][data-dir="-1"]').click()
+    assert app.js("import('/js/store.js').then((s) => s.prefs.preinfusionGoal)") == 1

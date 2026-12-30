@@ -5,7 +5,7 @@
 // coffee runs into the cup once it starts dripping). The fourth, peak pressure,
 // is read from the profile itself.
 
-import { state } from './store.js';
+import { state, prefs } from './store.js';
 import { api } from './api.js';
 
 export const GOAL_KEYS = [
@@ -19,7 +19,8 @@ const TOL_PEAK = 1; // bar
 // preinfusion + the pour of a pressure profile used to add up to 37 s).
 export const TIME_WINDOW = [25, 30];
 const TIME_DEFAULT = 28;
-const PRE_DEFAULT = 8;
+const PRE_FALLBACK = 8;
+const preDefault = () => +prefs.preinfusionGoal || PRE_FALLBACK; // Settings → Brewing
 // A pause after the preinfusion (pump off or nearly: pressure or flow under 0.5) is not extraction
 // time: the window grows by 65% of it. Low flow with high pressure is a choked puck, not a pause,
 // so flow only counts below 3 bar. At most 15 s count.
@@ -56,7 +57,7 @@ export function expectedPeak(profile) {
 }
 
 // Goals read from the profile:
-//  preinfusion – 8 s for every profile (until the user sets one); it is the time to the first 0.5 g in the cup
+//  preinfusion – the default from Settings (8 s) for every profile, until the user sets one; it is the time to the first 0.5 g in the cup
 //  cup flow    – flow profiles: the pour steps' flow, less ~10% the puck holds back;
 //                pressure profiles: the yield spread over a typical 20 s pour
 //  total time  – preinfusion + the time to reach the yield at that cup flow
@@ -71,9 +72,9 @@ export function defaultGoals(profile, yieldG) {
   if (pour.length && !pourPressure) {
     const secs = pour.reduce((a, s) => a + (+s.seconds || 1), 0);
     cupFlow = pour.reduce((a, s) => a + +s.flow * (+s.seconds || 1), 0) / secs * 0.9;
-  } else cupFlow = y / Math.max(8, TIME_DEFAULT - PRE_DEFAULT);
+  } else cupFlow = y / Math.max(8, TIME_DEFAULT - preDefault());
   cupFlow = Math.round(Math.min(5, Math.max(0.8, cupFlow)) * 10) / 10;
-  return { preinfusion: PRE_DEFAULT, time: TIME_DEFAULT, cupFlow };
+  return { preinfusion: preDefault(), time: TIME_DEFAULT, cupFlow };
 }
 
 const yieldNow = () => state.workflow && state.workflow.context && state.workflow.context.targetYield;
