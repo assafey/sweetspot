@@ -13,8 +13,13 @@ function counts(s, batch, since) {
 }
 
 // grams left, or null when the coffee has no bag weight. Never below 0.
-export function bagLeft(batch, shots, since) {
-  const total = batch && +batch.weight;
+// `start` is the grams the owner said were in the bag when pressing "New bag" (it replaces the bag weight).
+export function bagTotal(batch, rec) {
+  return rec && rec.since && +rec.start > 0 ? +rec.start : (batch && +batch.weight) || 0;
+}
+
+export function bagLeft(batch, shots, since, start) {
+  const total = bagTotal(batch, since ? { since, start } : null);
   if (!(total > 0)) return null;
   const used = (shots || []).reduce((sum, s) => (counts(s, batch, since) ? sum + (+((s.workflow && s.workflow.context) || {}).targetDoseWeight || 0) : sum), 0);
   return Math.max(0, Math.round((total - used) * 10) / 10);

@@ -16,7 +16,7 @@ const rpmNow = () => (state.selectedBeanId ? state.grindRpm[state.selectedBeanId
 
 export function setupKey() {
   const ctx = (state.workflow && state.workflow.context) || {};
-  return JSON.stringify([sortBy, activeFilter(), dueItems().map((i) => i.key), state.beans.map((b) => [b.id, b.ageDays]), prefs.showBagLeft, prefs.bagLowG, state.bagLeft,  state.lastByBean, state.coffeeTags, state.recipe, state.filled, state.selectedBeanId, state.grindRpm, state.selectedProfileId, state.yieldFromProfile, query, ctx.grinderSetting, ctx.targetDoseWeight, ctx.targetYield,
+  return JSON.stringify([sortBy, activeFilter(), dueItems().map((i) => i.key), state.beans.map((b) => [b.id, b.ageDays]), prefs.showBagLeft, prefs.bagLowG, state.bagLeft, state.bagTotal, state.lastByBean, state.coffeeTags, state.recipe, state.filled, state.selectedBeanId, state.grindRpm, state.selectedProfileId, state.yieldFromProfile, query, ctx.grinderSetting, ctx.targetDoseWeight, ctx.targetYield,
     state.workflow && state.workflow.profile && state.workflow.profile.title, state.quickProfiles, state.profiles.length, state.lastInfo, state.goals]);
 }
 
@@ -303,7 +303,7 @@ function grindAdvice() {
 // Coffee left in the bag, or '' when it is off or the coffee has no bag weight.
 function bagLine(b) {
   const left = state.bagLeft[b.id];
-  return prefs.showBagLeft && left != null && b.batch ? bagHtml(left, +b.batch.weight, prefs.bagLowG) : '';
+  return prefs.showBagLeft && left != null && b.batch ? bagHtml(left, state.bagTotal[b.id] || +b.batch.weight, prefs.bagLowG) : '';
 }
 
 function chosenCard() {
@@ -316,7 +316,7 @@ function chosenCard() {
     ['Roasted', fmtDate(bt.roastDate)], ['Notes', b.notes || bt.notes]].filter((r) => r[1]);
   const left = state.bagLeft[b.id], dose = +((state.workflow && state.workflow.context) || {}).targetDoseWeight || 0;
   const bagRow = prefs.showBagLeft && left != null && b.batch
-    ? `<span class="faint">In the bag</span><span class="bagcell">${bagHtml(left, +b.batch.weight, prefs.bagLowG)}${left > 0 && dose ? `<span class="faint" style="font-size:12px">after this shot (${fx(dose)} g): ${Math.max(0, Math.round(left - dose))} g</span>` : ''}</span>` : '';
+    ? `<span class="faint">In the bag</span><span class="bagcell">${bagHtml(left, state.bagTotal[b.id] || +b.batch.weight, prefs.bagLowG)}${left > 0 && dose ? `<span class="faint" style="font-size:12px">after this shot (${fx(dose)} g): ${Math.max(0, Math.round(left - dose))} g</span>` : ''}</span>` : '';
   const s = state.lastByBean[b.id], c = (s && s.workflow && s.workflow.context) || {}, p = s && s.workflow && s.workflow.profile;
   const stars = s && s.annotations && s.annotations.enjoyment ? '★'.repeat(Math.round(s.annotations.enjoyment / 2)) : '';
   return `<div class="card chosen">

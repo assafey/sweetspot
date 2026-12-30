@@ -84,3 +84,21 @@ def test_new_bag_only_for_coffees_with_a_bag_weight(app):
     hold_bean(app, 'Brazil')
     assert app.page.locator('[data-go=editCoffee]').count() == 1
     assert app.page.locator('[data-go=newBag]').count() == 0
+
+
+def test_new_bag_with_what_is_left_in_an_open_bag(app):
+    app.open()
+    app.until("state.bagLeft.b1 === 232")
+    hold_bean(app, 'Ethiopia')
+    app.click('[data-go=newBag]', 300)
+    assert '250 g' in app.page.locator('#sheet .srow').inner_text()
+    for _ in range(11):
+        app.click('[data-bagstep="-1"]', 30)
+    assert '140 g' in app.page.locator('#sheet .srow').inner_text()
+    app.snap('bag-open')
+    app.click('[data-confirm-newbag]', 600)
+    app.until("state.bagLeft.b1 === 140 && state.bagTotal.b1 === 140")
+    assert app.state('state.beans.find((b) => b.id === "b1").batch.weight') == 250, "the coffee's own bag weight is not changed"
+    assert 'New bag started · 140 g' in app.page.locator('#toast').inner_text()
+    app.click('.toastbtn', 400)
+    app.until("state.bagLeft.b1 === 232 && state.bagTotal.b1 === 250")
