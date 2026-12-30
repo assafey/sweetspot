@@ -25,7 +25,8 @@ test('goals: defaults from the profile, overrides, consistency and reset', async
   const gentle = byTitle(/Gentle/);
   state.workflow = { context: { targetYield: 36 } };
   const d = goals.defaultGoals(gentle, 36);
-  assert.equal(d.preinfusion, 20);
+  assert.equal(d.preinfusion, 8); // the same for every profile
+  assert.equal(goals.defaultGoals(byTitle(/Rao/), 0).preinfusion, 8);
   assert.ok(d.cupFlow > 0.8 && d.cupFlow <= 5 && d.time === 28);
   const rao = goals.defaultGoals(byTitle(/Rao/), 0);
   assert.ok(rao.cupFlow > 3);
@@ -42,7 +43,7 @@ test('goals: defaults from the profile, overrides, consistency and reset', async
   assert.ok(!goals.isOverride(gentle, 'cupFlow'));
   const g = goals.goalsFor(gentle);
   assert.equal(g.time, 30);
-  assert.equal(g.cupFlow, 3.6, 'cup flow follows yield over the pour time');
+  assert.equal(g.cupFlow, 1.6, 'cup flow follows yield over the pour time (30 s less the 8 s preinfusion)');
   await tick(700);
   assert.ok(saved.goals['Gentle and sweet']);
   goals.resetGoals(gentle);
