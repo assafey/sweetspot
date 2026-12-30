@@ -328,7 +328,10 @@ function renderSheet() {
   }
 
   if (kind === 'newBag') {
-    html = head(`Start a new bag of ${esc(draft.name)}?`, `The count goes back to a full ${esc(draft.weight)} g bag. Shots already made stay in your history.`)
+    if (draft.bag == null) draft.bag = +draft.weight || 250;
+    html = head(`New bag of ${esc(draft.name)}`, 'How much coffee is in the bag now. The count goes down from here. Shots already made stay in your history.')
+      + `<div class="srow" style="display:flex;align-items:center;justify-content:space-between;padding:10px 0"><div><div class="h" style="font-size:15px;font-weight:600">In the bag now</div><div class="faint" style="font-size:13px">Starts at the bag weight set for the coffee</div></div>
+        <span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-bagstep="-1" aria-label="Less">−</button><span class="mono" style="min-width:84px;text-align:center;font-size:20px">${draft.bag} g</span><button class="sbtn sm" data-bagstep="1" aria-label="More">+</button></span></div>`
       + `<div class="row" style="justify-content:flex-end;gap:10px"><button class="btn" data-x>Cancel</button><button class="btn primary" data-confirm-newbag>Start new bag</button></div>`;
   }
 
@@ -1110,7 +1113,8 @@ function bindSheet(el) {
   const keyRemove = el.querySelector('[data-key-remove]');
   if (keyRemove) keyRemove.addEventListener('click', () => { geminiKey.set(''); openSheet('settings', { tab: 'app' }); });
   const nb = el.querySelector('[data-confirm-newbag]');
-  if (nb) nb.addEventListener('click', async () => { closeAll(); await actions.newBag(opts.id); });
+  if (nb) nb.addEventListener('click', async () => { closeAll(); await actions.newBag(opts.id, draft.bag); });
+  el.querySelectorAll('[data-bagstep]').forEach((b) => b.addEventListener('click', () => { draft.bag = clamp(draft.bag + 10 * +b.dataset.bagstep, 10, 2000); renderSheet(); }));
   const del = el.querySelector('[data-confirm-delete]');
   if (del) del.addEventListener('click', async () => { closeAll(); await actions.deleteBean(opts.id); });
   const clear = el.querySelector('[data-clear]');

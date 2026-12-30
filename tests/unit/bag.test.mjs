@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bagLeft, bagLevel, bagHtml } from '../../js/bag.js';
+import { bagLeft, bagTotal, bagLevel, bagHtml } from '../../js/bag.js';
 
 const shot = (batch, dose) => ({ workflow: { context: { beanBatchId: batch, targetDoseWeight: dose } } });
 
@@ -38,4 +38,13 @@ test('bagLeft: after New bag only the shots from that moment count, whatever the
   const since = new Date(Date.now() - 3 * 86400000).toISOString();
   assert.equal(bagLeft(batch, [at(1, 'b', 18), at(2, undefined, 17), at(4, 'b', 18)], since), 215);
   assert.equal(bagLeft(batch, [at(4, 'b', 18)], since), 250);
+});
+
+test('bagLeft: New bag can start from what is left in an open bag, without changing the bag weight', () => {
+  const batch = { id: 'b', weight: 250, roastDate: new Date(Date.now() - 10 * 86400000).toISOString() };
+  const since = new Date(Date.now() - 3 * 86400000).toISOString();
+  assert.equal(bagLeft(batch, [at(1, 'b', 18), at(5, 'b', 18)], since, 140), 122);
+  assert.equal(bagTotal(batch, { since, start: 140 }), 140);
+  assert.equal(bagTotal(batch, null), 250);
+  assert.equal(bagTotal(batch, { since, start: 0 }), 250);
 });
