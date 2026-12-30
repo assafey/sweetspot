@@ -42,10 +42,14 @@ export function onSteamSnapshot(m) {
     const dt = Math.min(1, (now - S.last) / 1000); S.last = now;
     const r = S.run;
     r.purge = m.state === 'steamRinse';
-    // The machine first heats the steam (substate preparingForShot, no flow). The timer, the
+    // The machine first heats the steam; it may already report the substate 'pouring' then, so only the flow tells. The timer, the
     // graph and the milk estimate start at the first real steam, like a shot starts at the first flow.
     if (!r.flowing) {
-      if (r.purge || m.substate === 'pouring' || m.flow > 0.05) { r.flowing = true; r.t0 = now; r.samples = []; r.milk = prefs.milk.startC; }
+      const tgt = (state.workflow && state.workflow.steamSettings && state.workflow.steamSettings.targetTemperature) || 0;
+      const hot = !tgt || m.steamTemp == null || m.steamTemp >= tgt - 15; // still heating up to the set temperature
+      // fallback: steam that flows for 3 s counts even if the temperature never looks hot, so the stop time always works
+      if (m.flow > 0.2) r.flowSince = r.flowSince || now; else r.flowSince = 0;
+      if (r.purge || (m.flow > 0.2 && (hot || now - r.flowSince >= 3000))) { r.flowing = true; r.t0 = now; r.samples = []; r.milk = prefs.milk.startC; }
       else { r.heating = true; return; }
     }
     r.heating = false;
