@@ -233,3 +233,17 @@ def test_roast_date_reads_like_dec_3_2026(app):
     assert app.js("document.querySelector('[data-date-text]').textContent") == 'Dec 3, 2026'
     assert app.js("document.querySelector('[data-f=roastDate]').value") == '2026-12-03'  # what is saved stays a plain date
     app.snap('date')
+
+
+def test_long_coffee_name_stays_on_one_line_below_the_tag_row(app):
+    app.open()
+    app.page.evaluate("""async () => { const s = await import('/js/store.js');
+      s.state.beans[0].name = 'Finca La Esperanza Geisha Washed Reserva Especial'; s.state.beans[0].ageDays = 99; s.emit(); }""")
+    app.settle()
+    r = app.page.evaluate("""async () => { const s = await import('/js/store.js');
+      const c = document.querySelector(`.pcard[data-bean="${s.state.beans[0].id}"]`);
+      const n = c.querySelector('.name'), t = c.querySelector('.ctop');
+      return { oneLine: n.getBoundingClientRect().height < 30, cut: n.scrollWidth > n.clientWidth,
+               below: !t || n.getBoundingClientRect().top >= t.getBoundingClientRect().bottom,
+               full: Math.abs(n.getBoundingClientRect().width - (c.clientWidth - 36)) < 3 }; }""")
+    assert r == {'oneLine': True, 'cut': True, 'below': True, 'full': True}, r

@@ -243,7 +243,8 @@ button.bigval:active { background: var(--surface-2); }
 .pgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .pcard { text-align: left; display: flex; flex-direction: column; gap: 8px; padding: 18px; min-height: 150px; border-radius: 18px; background: var(--surface); border: 1px solid var(--surface-3); }
 .pcard:active { background: var(--surface-2); }
-.pcard .name { font-size: 19px; font-weight: 600; line-height: 1.25; flex: 1; }
+.pcard .name { font-size: 19px; font-weight: 600; line-height: 1.25; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pcard .ctop { display: flex; justify-content: flex-end; align-items: center; gap: 10px; width: 100%; }
 .pcard .age { font-size: 12px; color: var(--muted); white-space: nowrap; padding: 3px 8px; border-radius: 99px; background: var(--surface-2); }
 .pcard .meta { font-size: 13px; color: var(--muted); }
 .bagleft { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text-2); }
