@@ -14,6 +14,15 @@ const STEP_ICON = {
   brew: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M12 3v3"/></svg>',
   taste: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><g transform="translate(6.5 1.5) scale(.46)"><path d="M12 2l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 16.9 6.1 20l1.2-6.5L2.5 8.9 9.1 8z"/></g><g transform="translate(1 11) scale(.46)"><path d="M12 2l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 16.9 6.1 20l1.2-6.5L2.5 8.9 9.1 8z"/></g><g transform="translate(12 11) scale(.46)"><path d="M12 2l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 16.9 6.1 20l1.2-6.5L2.5 8.9 9.1 8z"/></g></svg>',
 };
+// status chip icons (they replace the words Group / Water / Tank / Scale; the icon is coloured by status)
+const CI = (d) => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const CHIP_ICON = {
+  group: CI('<path d="M6 3h12v4H6z"/><path d="M9 10v2M12 10v3M15 10v2"/><path d="M7 16h10v2a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2z"/>'),
+  water: CI('<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/>'),
+  tank: CI('<path d="M6 3h12v18H6z"/><path d="M6 12c2-2 4 2 6 0s4 2 6 0"/><path d="M6 15h12v6H6z" fill="currentColor" fill-opacity=".35" stroke="none"/>'),
+  scale: CI('<path d="M8 3h7v5a3.5 3.5 0 0 1-7 0z"/><path d="M15 4.5h1.5a1.5 1.5 0 0 1 0 3H15"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M15 17h3"/>'),
+};
+const CHIP_NAME = { group: 'Group temperature', water: 'Water temperature', tank: 'Water tank', scale: 'Scale' };
 const STEPS = [['pick', 'Coffee'], ['setup', 'Brew setup'], ['brew', 'Brew'], ['taste', 'Taste']];
 const RUN_LABEL = { flush: 'Stop flush', water: 'Stop water', steam: 'Stop steam' };
 const NAME = { flush: 'Flush', water: 'Hot water', steam: 'Steam' };
@@ -76,18 +85,13 @@ export function mountHeader(el) {
     <button class="hbtn" data-id="water" title="Tap to pour · double-tap for settings">${icon.water}<span>Hot water</span></button>
     <button class="hbtn" data-id="steam" title="Tap to steam · double-tap for settings">${icon.steam}<span>Steam</span></button>
     <nav class="steps icons" aria-label="Shot steps">${STEPS.map(([k, l], i) => `<span data-view="${k}" title="${i + 1} · ${l}" aria-label="Step ${i + 1}: ${l}">${STEP_ICON[k]}</span>`).join('')}</nav>
-    <div class="chips">
-      <div class="chip" data-chip="group">Group <span class="v"></span><i class="dot"></i></div>
-      <div class="chip" data-chip="water">Water <span class="v"></span><i class="dot"></i></div>
-      <div class="chip" data-chip="tank">Tank <span class="v"></span><i class="dot"></i></div>
-      <div class="chip" data-chip="scale">Scale <span class="v"></span><i class="dot"></i></div>
-    </div>`;
-  // dot first, like the mockup
-  el.querySelectorAll('.chip').forEach((c) => c.prepend(c.querySelector('.dot')));
+    <div class="chips">${['group', 'water', 'tank', 'scale'].map((k) => `<div class="chip" data-chip="${k}" title="${CHIP_NAME[k]}" aria-label="${CHIP_NAME[k]}"><span class="ci">${CHIP_ICON[k]}</span><span class="v"></span></div>`).join('')}</div>
+    <button class="hbtn icon" data-id="sleep" aria-label="Sleep" title="Put the machine to sleep">${icon.power}</button>`;
 
   const q = (id) => el.querySelector(`[data-id="${id}"]`);
   q('menu').addEventListener('click', () => { if (!isBrewing()) openDrawer(); });
   q('tare').addEventListener('click', actions.tare);
+  q('sleep').addEventListener('click', () => { if (!isBrewing() && !state.running) actions.sleep(); });
   for (const kind of ['flush', 'water', 'steam']) {
     gestures(q(kind), { tap: () => { if (!isBrewing()) actions.toggle(kind); }, doubleTap: () => { if (isBrewing()) return; if (kind === 'steam' && ['steam', 'steamRinse'].includes(state.machine.state)) return toast('Steam settings can be changed when steaming ends'); openSheet(kind); } });
   }
@@ -113,6 +117,10 @@ export function updateHeader(el) {
     b.disabled = brewing;
     b.classList.toggle('locked', brewing);
   }
+  // Sleep is also locked while steam, hot water or a flush is running
+  const sl = el.querySelector('[data-id="sleep"]');
+  const noSleep = brewing || !!state.running;
+  if (sl.disabled !== noSleep) { sl.disabled = noSleep; sl.classList.toggle('locked', noSleep); }
   // steps are a progress indicator only; you move with the buttons on each screen
   // the Coffee screen is two steps: choosing the coffee, then its brew setup
   const step = state.view === 'setup' ? (state.selectedBeanId ? 'setup' : 'pick') : state.view;

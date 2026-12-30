@@ -62,6 +62,26 @@ def test_sleep_and_wake(app):
     assert app.js("document.getElementById('sleep').hidden")
 
 
+def test_header_sleep_button_sleeps_and_locks_while_running(app):
+    app.open()
+    app.until("document.querySelector('[data-id=sleep]') && !document.querySelector('[data-id=sleep]').disabled")
+    # steam running: Sleep is locked and does nothing
+    app.js("import('/js/store.js').then((s) => { s.state.running = 'steam'; s.emit(); })")
+    app.until("document.querySelector('[data-id=sleep]').disabled")
+    app.js("import('/js/store.js').then((s) => { s.state.running = null; s.emit(); })")
+    app.until("!document.querySelector('[data-id=sleep]').disabled")
+    app.click('[data-id=sleep]', 1500)
+    assert app.js("!document.getElementById('sleep').hidden")
+    app.click('#sleep', 1500)
+    assert app.js("document.getElementById('sleep').hidden")
+
+
+def test_status_chips_are_icons_coloured_by_status(app):
+    app.open()
+    assert app.js("[...document.querySelectorAll('.chip')].every((c) => c.querySelector('.ci svg') && !c.querySelector('.dot'))")
+    assert app.js("document.querySelector('[data-chip=scale]').getAttribute('aria-label')") == 'Scale'
+
+
 def test_demo_group_head_button_starts_a_shot_on_brew(app):
     app.open()
     app.click('[data-bean]', 1200)

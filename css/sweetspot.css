@@ -58,10 +58,11 @@ input, textarea { user-select: text; }
 .steps span.on { background: var(--cream); color: var(--ink); font-weight: 600; }
 .chips { margin-left: auto; display: flex; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; }
 .chip { display: flex; align-items: center; gap: 6px; padding: 10px 9px; border-radius: 12px; background: var(--surface); white-space: nowrap; }
-.chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+.chip .ci { display: flex; color: var(--faint); }
 .chip .v { font-family: var(--mono); font-size: 13px; color: var(--text); }
 .ok { --c: var(--green); } .warn { --c: var(--amber); } .bad { --c: var(--coral); }
-.chip.ok .dot, .chip.warn .dot, .chip.bad .dot { background: var(--c); }
+.chip.ok .ci, .chip.warn .ci, .chip.bad .ci { color: var(--c); }
+#header > [data-id=sleep] { margin-left: 4px; }
 
 /* ---------- shared blocks ---------- */
 .card { background: var(--surface); border-radius: var(--radius); padding: 18px; }
