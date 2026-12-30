@@ -318,6 +318,7 @@ function renderSheet() {
       + `<div class="list" style="max-height:none">
         <button data-go="editCoffee"><span>Edit coffee</span><span class="faint">›</span></button>
         ${draft.weight ? '<button data-go="newBag"><span>New bag</span><span class="faint">›</span></button>' : ''}
+        ${draft.weight && state.bagLeft[opts.id] > 0 ? '<button data-bagdone><span>Bag finished</span><span class="faint">›</span></button>' : ''}
         <button data-go="deleteCoffee" style="color:var(--coral)"><span>Delete coffee</span><span class="faint">›</span></button>
       </div>`;
   }
@@ -1112,6 +1113,8 @@ function bindSheet(el) {
   });
   const keyRemove = el.querySelector('[data-key-remove]');
   if (keyRemove) keyRemove.addEventListener('click', () => { geminiKey.set(''); openSheet('settings', { tab: 'app' }); });
+  const bd = el.querySelector('[data-bagdone]');
+  if (bd) bd.addEventListener('click', async () => { closeAll(); await actions.bagFinished(opts.id); });
   const nb = el.querySelector('[data-confirm-newbag]');
   if (nb) nb.addEventListener('click', async () => { closeAll(); await actions.newBag(opts.id, draft.bag); });
   el.querySelectorAll('[data-bagstep]').forEach((b) => b.addEventListener('click', () => { draft.bag = clamp(draft.bag + 10 * +b.dataset.bagstep, 10, 2000); renderSheet(); }));

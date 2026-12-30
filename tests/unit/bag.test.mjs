@@ -48,3 +48,12 @@ test('bagLeft: New bag can start from what is left in an open bag, without chang
   assert.equal(bagTotal(batch, null), 250);
   assert.equal(bagTotal(batch, { since, start: 0 }), 250);
 });
+
+test('bagLeft never goes below 0, however many shots are counted', () => {
+  const batch = { id: 'b', weight: 250 };
+  const since = new Date(Date.now() - 86400000).toISOString();
+  const shots = [at(0.1, 'b', 18), at(0.2, 'b', 18)];
+  assert.equal(bagLeft(batch, shots, since, 10), 0);
+  assert.equal(bagLeft({ id: 'b', weight: 20 }, shots), 0);
+  assert.match(bagHtml(0, 10, 40), /Bag finished/);
+});

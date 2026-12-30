@@ -104,7 +104,7 @@ export async function loadBagLeft() {
     const r = await api.listShots(`beanId=${encodeURIComponent(b.id)}&limit=500`).catch(() => null);
     const st = state.bagStart[b.id];
     const rec = st && st.batchId === b.batch.id ? st : null;
-    if (r) { out[b.id] = bagLeft(b.batch, r.items || [], rec && rec.since, rec && rec.start); tot[b.id] = bagTotal(b.batch, rec); }
+    if (r) { out[b.id] = rec && rec.finished ? 0 : bagLeft(b.batch, r.items || [], rec && rec.since, rec && rec.start); tot[b.id] = bagTotal(b.batch, rec); }
   }));
   if (JSON.stringify([out, tot]) !== JSON.stringify([state.bagLeft, state.bagTotal])) { state.bagLeft = out; state.bagTotal = tot; emit(); }
 }
@@ -688,6 +688,22 @@ const actions2 = {
     const start = grams > 0 ? Math.round(grams) : Math.round(+b.batch.weight);
     await save({ batchId: b.batch.id, since: new Date().toISOString(), start });
     toast(`New bag started · ${start} g`, 6000, { label: 'Undo', fn: () => save(prev) });
+  },
+
+  // "Bag finished": marks the bag as empty by hand, until New bag. Undo puts the old state back.
+  async bagFinished(beanId) {
+    const b = state.beans.find((x) => x.id === beanId);
+    if (!b || !b.batch || !(+b.batch.weight > 0)) return;
+    const prev = state.bagStart[beanId];
+    const save = async (rec) => {
+      const o = { ...state.bagStart };
+      if (rec) o[beanId] = rec; else delete o[beanId];
+      state.bagStart = o;
+      await api.storeSet('bags', o).catch((e) => toast('Could not save: ' + e.message));
+      await loadBagLeft();
+    };
+    await save({ ...(prev && prev.batchId === b.batch.id ? prev : {}), batchId: b.batch.id, finished: true });
+    toast(`${b.name} marked as finished`, 6000, { label: 'Undo', fn: () => save(prev) });
   },
 
   setGrindRpm(v) {
