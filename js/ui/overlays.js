@@ -205,10 +205,15 @@ export function openSheet(kind, opts = {}) {
   if (kind === 'aiProgress') draft = opts.job;
   if (kind === 'geminiKey') draft = { key: '' };
   if (kind === 'grindDial' || kind === 'doseDrum' || kind === 'yieldDrum') {
-    const ctx = (state.workflow && state.workflow.context) || {};
+    const ctx = opts.shot ? ((opts.shot.workflow && opts.shot.workflow.context) || {}) : (state.workflow && state.workflow.context) || {};
     const v = kind === 'grindDial' ? (parseFloat(ctx.grinderSetting) || 0) : kind === 'doseDrum' ? (ctx.targetDoseWeight || 18) : (ctx.targetYield || (ctx.targetDoseWeight || 18) * 2);
     draft = { v: Math.round(v * 10) / 10, orig: Math.round(v * 10) / 10 };
-    if (kind === 'grindDial') draft.rpm = (state.selectedBeanId && state.grindRpm[state.selectedBeanId]) ?? null;
+    if (kind === 'grindDial') {
+      // from Shot history: the grinder speed of that shot (empty when it was not written down)
+      const sw = opts.shot && opts.shot.annotations && opts.shot.annotations.extras && opts.shot.annotations.extras.sweetspot;
+      draft.rpm = opts.shot ? (sw && sw.rpm ? +sw.rpm : null) : (state.selectedBeanId && state.grindRpm[state.selectedBeanId]) ?? null;
+      draft.origRpm = draft.rpm;
+    }
   }
   if (kind === 'geminiTest') draft = { results: {}, done: false };
   if (kind === 'shareShot') draft = { msg: 'Getting a code…', code: null, error: null, manual: false, shot: opts.shot };
@@ -439,7 +444,7 @@ function renderSheet() {
   if (kind === 'grindDial') {
     // same drum as Dose and Target yield
     const d = +(draft.v - draft.orig).toFixed(1);
-    const hint = state.selectedBeanId && state.nextGrind && state.nextGrind[state.selectedBeanId];
+    const hint = !opts.shot && state.selectedBeanId && state.nextGrind && state.nextGrind[state.selectedBeanId];
     const chip = (label, val, color) => `<button class="pill" data-set-v="${val}" style="height:44px;${color ? `color:${color};border-color:${color}` : ''}${Math.abs(draft.v - val) < 0.05 ? ';background:var(--cream);color:var(--ink);border-color:var(--cream)' : ''}">${label}</button>`;
     const chips = (d !== 0 ? chip(`Back to ${fmt(draft.orig)}`, draft.orig) : '') + (hint != null && Math.abs(hint - draft.orig) >= 0.05 ? chip(`Dial-in hint ${fmt(hint)}`, hint, 'var(--green)') : '');
     html = `<div style="display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:28px;height:560px">
@@ -449,7 +454,7 @@ function renderSheet() {
           <div data-dd style="font-size:15px;color:${d === 0 ? 'var(--muted)' : 'var(--amber)'}">${d === 0 ? 'Unchanged' : `Was ${fmt(draft.orig)} · ${d > 0 ? '+' : ''}${d.toFixed(1)} ${d > 0 ? 'coarser' : 'finer'}`}</div>
           <div style="display:flex;gap:10px"><button class="btn" data-nudge-d="-0.1">− 0.1 finer</button><button class="btn" data-nudge-d="0.1">+ 0.1 coarser</button></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">${chips}</div>
-          ${state.selectedBeanId ? `<div style="display:flex;align-items:center;gap:14px"><span class="label" style="min-width:90px">Grinder speed</span><button class="sbtn" data-rpm="-50" aria-label="Slower">−</button><span class="mono" data-rpmv style="font-size:36px;min-width:150px;text-align:center">${draft.rpm == null ? '–' : draft.rpm} <small style="font-size:15px">rpm</small></span><button class="sbtn" data-rpm="50" aria-label="Faster">+</button></div>` : ''}
+          ${state.selectedBeanId || opts.shot ? `<div style="display:flex;align-items:center;gap:14px"><span class="label" style="min-width:90px">Grinder speed</span><button class="sbtn" data-rpm="-50" aria-label="Slower">−</button><span class="mono" data-rpmv style="font-size:36px;min-width:150px;text-align:center">${draft.rpm == null ? '–' : draft.rpm} <small style="font-size:15px">rpm</small></span><button class="sbtn" data-rpm="50" aria-label="Faster">+</button></div>` : ''}
           <div style="margin-top:auto;display:flex;gap:10px"><button class="btn primary" data-dial-done style="padding:0 34px">Done</button><button class="btn" data-x>Cancel</button></div>
         </div>
         <div style="position:relative">
@@ -462,16 +467,16 @@ function renderSheet() {
 
   if (kind === 'doseDrum' || kind === 'yieldDrum') {
     const y = kind === 'yieldDrum';
-    const ctx = (state.workflow && state.workflow.context) || {};
+    const ctx = opts.shot ? ((opts.shot.workflow && opts.shot.workflow.context) || {}) : (state.workflow && state.workflow.context) || {};
     const dose = ctx.targetDoseWeight || 18;
     const prof = state.yieldFromProfile;
     const info = y
       ? (!prof ? `Ratio 1:${(draft.v / dose).toFixed(2)}` : Math.abs(draft.v - prof) < 0.05 ? 'From the profile · the shot stops here' : `Changed · profile says ${fmt(prof)} g · ratio 1:${(draft.v / dose).toFixed(2)}`)
-      : (state.scale.connected ? `Scale reads ${fmt(state.scale.weight)} g` : 'Scale not connected');
+      : opts.shot ? (Math.abs(draft.v - draft.orig) < 0.05 ? 'Unchanged' : `Was ${fmt(draft.orig)} g`) : (state.scale.connected ? `Scale reads ${fmt(state.scale.weight)} g` : 'Scale not connected');
     const chip = (label, val, color) => `<button class="pill" data-set-v="${val}" style="height:44px;${color ? `color:${color};border-color:${color}` : ''}${Math.abs(draft.v - val) < 0.05 ? ';background:var(--cream);color:var(--ink);border-color:var(--cream)' : ''}">${label}</button>`;
     const chips = y
       ? [2, 2.5, 3].map((r) => chip('1:' + r, Math.round(dose * r * 10) / 10)).join('') + (prof ? chip('Profile ' + fmt(prof), prof, 'var(--amber)') : '')
-      : (state.scale.connected && state.scale.weight > 1 ? chip('Use scale · ' + fmt(state.scale.weight) + ' g', Math.round(state.scale.weight * 10) / 10, 'var(--green)') : '') + chip('18.0', 18) + chip('20.0', 20);
+      : (!opts.shot && state.scale.connected && state.scale.weight > 1 ? chip('Use scale · ' + fmt(state.scale.weight) + ' g', Math.round(state.scale.weight * 10) / 10, 'var(--green)') : '') + chip('18.0', 18) + chip('20.0', 20);
     html = `<div style="display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:28px;height:560px">
         <div style="display:flex;flex-direction:column;gap:18px;min-width:0">
           <div><h2>${y ? 'Target yield' : 'Dose'}</h2><div class="faint" style="font-size:13px;margin-top:4px">Slide the drum up or down. Each mark is 0.1 g.</div></div>
@@ -1027,6 +1032,13 @@ function bindSheet(el) {
   if (dreset) dreset.addEventListener('click', () => { draft.v = draft.orig; renderSheet(); });
   const ddone = el.querySelector('[data-dial-done]');
   if (ddone) ddone.addEventListener('click', () => {
+    if (opts.shot && opts.onFix) {
+      // corrected from Shot history: the shot itself changes, not the Brew setup
+      if (kind === 'grindDial') opts.onFix({ grind: draft.v, rpm: draft.rpm });
+      if (kind === 'doseDrum') opts.onFix({ dose: draft.v });
+      closeAll();
+      return;
+    }
     if (kind === 'grindDial') { actions.setGrind(draft.v); if (draft.rpm != null) actions.setGrindRpm(draft.rpm); }
     if (kind === 'doseDrum') actions.setDose(draft.v);
     if (kind === 'yieldDrum') actions.setYield(draft.v);

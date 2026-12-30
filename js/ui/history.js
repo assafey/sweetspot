@@ -4,7 +4,7 @@
 
 import { state, prefs, emit, set } from '../store.js';
 import { api } from '../api.js';
-import { shotToSeries, uploadShot, loadVisStatus } from '../controller.js';
+import { shotToSeries, uploadShot, loadVisStatus, fixShotSetup } from '../controller.js';
 import { esc, fx, icon, toast, backButton, uploadIcon, gestures, menuSpot } from '../util.js';
 import { openSheet } from './overlays.js';
 import { drawChart } from './chart.js';
@@ -67,11 +67,11 @@ const setupOf = (s) => { const c = ctxOf(s); return { grind: c.grinderSetting !=
 const prevShot = (id) => { const i = H.items.findIndex((x) => x.id === id); if (i < 0) return null; const name = ctxOf(H.items[i]).coffeeName; for (let j = i + 1; j < H.items.length; j++) if (ctxOf(H.items[j]).coffeeName === name) return H.items[j]; return null; };
 const differs = (a, b) => a != null && b != null && String(a) !== String(b);
 const chip = (k, v, amb) => `<span class="schip${amb ? ' chg' : ''}">${k}<b class="mono">${v}</b></span>`;
-const cell = (k, v, sub, amb) => `<div class="scell${amb ? ' chg' : ''}"><div class="label">${k}</div><div class="mono">${v}</div><div class="faint">${sub || ''}</div></div>`;
+const cell = (k, v, sub, amb, edit) => `<div class="scell${amb ? ' chg' : ''}"${edit ? ` data-h-fix="${edit}" role="button" style="cursor:pointer"` : ''}><div class="label">${k}</div><div class="mono">${v}</div><div class="faint">${sub || ''}</div></div>`;
 const ratio = (y, d) => (y && d ? '1 : ' + (y / d).toFixed(1) : '');
 
 export function historyKey() {
-  return JSON.stringify([H.items.length, H.sel, !!H.detail, H.cmp && H.cmp.id, H.picking, H.confirmDel, H.loading, H.q, state.vis, H.uploading, H.detail && visId(H.detail.raw), H.menu, H.items.map((x) => visId(x)).join()]);
+  return JSON.stringify([H.items.length, H.sel, !!H.detail, H.cmp && H.cmp.id, H.picking, H.confirmDel, H.loading, H.q, state.vis, H.uploading, H.detail && visId(H.detail.raw), H.menu, H.items.map((x) => visId(x)).join(), H.detail && setupOf(H.detail.raw), H.items.map((x) => { const u = setupOf(x); return `${u.grind}/${u.rpm}/${u.dose}`; }).join()]);
 }
 
 export function renderHistory(el) {
@@ -111,9 +111,9 @@ export function renderHistory(el) {
         </span>
       </div>
       <div class="card hsetup" data-h="setup">
-        ${cell('Grind', u.grind != null ? esc(u.grind) : '–', pu.grind != null && u.grind != null ? (differs(u.grind, pu.grind) ? 'was ' + esc(pu.grind) : 'same') : '', differs(u.grind, pu.grind))}
-        ${cell('Rpm', u.rpm || '–', pu.rpm != null && u.rpm ? (differs(u.rpm, pu.rpm) ? 'was ' + pu.rpm : 'same') : '', differs(u.rpm, pu.rpm))}
-        ${cell('Dose', u.dose ? fx(u.dose) + ' <small>g</small>' : '–', pu.dose != null && u.dose ? (differs(u.dose, pu.dose) ? 'was ' + fx(pu.dose) : 'same') : '', differs(u.dose, pu.dose))}
+        ${cell('Grind', u.grind != null ? esc(u.grind) : '–', pu.grind != null && u.grind != null ? (differs(u.grind, pu.grind) ? 'was ' + esc(pu.grind) : 'same') : '', differs(u.grind, pu.grind), 'grind')}
+        ${cell('Rpm', u.rpm || '–', pu.rpm != null && u.rpm ? (differs(u.rpm, pu.rpm) ? 'was ' + pu.rpm : 'same') : '', differs(u.rpm, pu.rpm), 'rpm')}
+        ${cell('Dose', u.dose ? fx(u.dose) + ' <small>g</small>' : '–', pu.dose != null && u.dose ? (differs(u.dose, pu.dose) ? 'was ' + fx(pu.dose) : 'same') : '', differs(u.dose, pu.dose), 'dose')}
         ${cell('Target yield', u.yield ? fx(u.yield) + ' <small>g</small>' : '–', ratio(u.yield, u.dose), differs(u.yield, pu.yield))}
         ${cell('Actual yield', m && m.yield != null ? fx(m.yield) + ' <small>g</small>' : '–', ratio(m && m.yield, u.dose), m && m.yield != null && u.yield && Math.abs(m.yield - u.yield) > 1)}
       </div>
@@ -142,6 +142,20 @@ export function renderHistory(el) {
   const on = (k, fn) => { const b = el.querySelector(`[data-h="${k}"]`); if (b) b.addEventListener('click', fn); };
   on('close', () => set({ view: H.prevView === 'history' ? 'setup' : H.prevView }));
   on('more', () => load(false));
+  // Tap Grind, Rpm or Dose: the same window as on Brew setup, to fix what was not written down before the shot
+  el.querySelectorAll('[data-h-fix]').forEach((c) => c.addEventListener('click', () => {
+    const raw = H.detail && H.detail.raw;
+    if (!raw) return;
+    openSheet(c.dataset.hFix === 'dose' ? 'doseDrum' : 'grindDial', { shot: raw, onFix: async (fix) => {
+      try {
+        const fixed = await fixShotSetup(raw, fix);
+        if (H.detail && H.detail.raw.id === raw.id) H.detail = { ...H.detail, raw: fixed };
+        H.items = H.items.map((x) => (x.id === raw.id ? { ...x, workflow: fixed.workflow, annotations: fixed.annotations } : x));
+        toast('Shot setup fixed');
+      } catch (e) { toast('Could not fix the shot: ' + e.message, 6000); }
+      emit();
+    } });
+  }));
   on('compare', () => { if (H.cmp) H.cmp = null; else { H.picking = true; toast('Tap the shot to compare with'); } emit(); });
   on('scrim', () => { H.menu = null; H.confirmDel = false; emit(); });
   on('share', async () => {

@@ -187,3 +187,55 @@ def test_grinder_rpm_is_kept_when_the_shot_is_saved_without_rating(app):
     app.until("!!document.querySelector('.hitem .schips')")
     assert '1250' in app.page.locator('.hitem .schips').first.inner_text()
     assert '1250' in app.page.locator('.hsetup').inner_text()
+
+
+def test_history_fix_grind_rpm_and_dose_of_a_shot(app):
+    app.open()
+    open_history(app)
+    g0 = app.js("document.querySelector('[data-h-fix=grind] .mono').textContent.trim()")
+    # grind: the same window as on Brew setup, with the grinder speed in it (a shot with no rpm starts empty)
+    app.click('[data-h-fix=grind]', 500)
+    assert app.js("document.querySelector('#sheet h2').textContent") == 'Grind'
+    app.click('[data-nudge-d="0.1"]', 100)
+    app.click('[data-rpm="50"]', 100)
+    app.click('[data-dial-done]', 800)
+    assert app.page.locator('#sheet:not([hidden])').count() == 0
+    assert app.js("document.querySelector('[data-h-fix=grind] .mono').textContent.trim()") == '%.1f' % (float(g0) + 0.1)
+    assert '1250' in app.page.locator('.hsetup').inner_text()
+    app.click('[data-h-fix=dose]', 500)
+    assert app.js("document.querySelector('#sheet h2').textContent") == 'Dose'
+    app.click('[data-nudge-d="0.1"]', 100)
+    app.click('[data-dial-done]', 800)
+    assert '18.1' in app.page.locator('[data-h-fix=dose]').inner_text()
+    # it is stored on the shot, and the list shows it
+    sid = app.js("import('/js/api.js').then(async (a) => (await a.api.listShots('limit=1')).items[0].id)")
+    shot = app.js("(id) => import('/js/api.js').then((a) => a.api.getShot(id))", sid)
+    assert shot['workflow']['context']['targetDoseWeight'] == 18.1
+    assert shot['annotations']['extras']['sweetspot']['rpm'] == 1250
+    assert '18.1' in app.page.locator('.hitem .schips').first.inner_text()
+    app.snap('history-fix-setup')
+    # Cancel changes nothing
+    app.click('[data-h-fix=dose]', 500)
+    app.click('[data-nudge-d="0.1"]', 100)
+    app.click('#sheet [data-x]', 400)
+    assert '18.1' in app.page.locator('[data-h-fix=dose]').inner_text()
+
+
+def test_fixing_the_last_shot_changes_the_grind_advice(app):
+    app.open()
+    app.click(".pcard:has(.last b)", 400)
+    app.until("state.lastInfo && state.lastInfo.metrics")
+    app.settle()
+    m = app.state('state.lastInfo.metrics')
+    app.js("""(m) => import('/js/store.js').then((s) => { s.state.lastInfo = { ...s.state.lastInfo, metrics: m }; s.emit(); })""",
+           {**m, 'time': 21, 'pause': 0, 'peak': 6, 'preinfusion': 8, 'firstDrops': 10, 'yield': 36})
+    app.settle()
+    old = float(app.state('state.lastByBean[state.selectedBeanId].workflow.context.grinderSetting'))
+    assert 'Recommended' in app.js("(document.querySelector('.grindadv') || {}).textContent || ''")
+    # the grind of that shot was written down wrong: fixing it moves the form and the advice with it
+    app.js("""() => import('/js/controller.js').then(async (c) => { const s = await (await import('/js/api.js')).api.getShot((await import('/js/store.js')).state.lastByBean[(await import('/js/store.js')).state.selectedBeanId].id); await c.fixShotSetup(s, { grind: %s }); })""" % (old + 0.5))
+    app.settle()
+    assert float(app.state('state.workflow.context.grinderSetting')) == round(old + 0.5, 1)
+    text = app.js("(document.querySelector('.grindadv') || {}).textContent || ''")
+    assert 'Recommended' in text, text
+    assert float(text.split('Recommended ')[1].split(' ')[0]) < old + 0.5   # finer than the fixed grind
