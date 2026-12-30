@@ -47,7 +47,9 @@ export function onSteamSnapshot(m) {
     if (!r.flowing) {
       const tgt = (state.workflow && state.workflow.steamSettings && state.workflow.steamSettings.targetTemperature) || 0;
       const hot = !tgt || m.steamTemp == null || m.steamTemp >= tgt - 15; // still heating up to the set temperature
-      if (r.purge || (m.flow > 0.2 && hot)) { r.flowing = true; r.t0 = now; r.samples = []; r.milk = prefs.milk.startC; }
+      // fallback: steam that flows for 3 s counts even if the temperature never looks hot, so the stop time always works
+      if (m.flow > 0.2) r.flowSince = r.flowSince || now; else r.flowSince = 0;
+      if (r.purge || (m.flow > 0.2 && (hot || now - r.flowSince >= 3000))) { r.flowing = true; r.t0 = now; r.samples = []; r.milk = prefs.milk.startC; }
       else { r.heating = true; return; }
     }
     r.heating = false;

@@ -46,6 +46,14 @@ def test_steam_graph_starts_when_steam_flows_not_while_heating(app):
     assert app.js("import('/js/store.js').then((s) => s.state.machine.substate)") == 'pouring'
 
 
+def test_steam_starts_after_3s_of_flow_even_if_heater_reads_cold(app):
+    app.open()
+    app.js("import('/js/store.js').then((s) => { s.state.workflow = { ...s.state.workflow, steamSettings: { ...s.state.workflow.steamSettings, targetTemperature: 170 } }; })")
+    app.js("import('/js/api.js').then((a) => a.api.requestState('steam'))")
+    app.wait_view('steam', 10)
+    app.until("document.querySelector('[data-sl=title]').textContent === 'Steaming'", 15)
+
+
 def test_sleep_and_wake(app):
     app.open()
     app.menu('[data-sleep]', 1500)
