@@ -126,6 +126,7 @@ export function actuals(m) {
     cupFlow: m.yield != null && pourTime > 2 ? m.yield / pourTime : null,
     peak: m.peak,
     pause: m.pause || 0,
+    preSource: m.preSource,
   };
 }
 
@@ -142,7 +143,10 @@ export function evaluate(m, profile) {
       return { ...d, goal, actual, off, window: [lo, hi], status: off === 0 ? 'ok' : off < 0 ? 'low' : 'high' };
     }
     const off = actual - goal;
-    return { ...d, goal, actual, off, status: Math.abs(off) <= d.tol ? 'ok' : off < 0 ? 'low' : 'high' };
+    // The preinfusion goal is read from the profile's steps, but with a scale the actual is the time to the first
+    // 0.5 g in the cup, so the two don't measure the same thing: shown, but not used for advice or the rating.
+    const advisory = d.key === 'preinfusion' && a.preSource === 'cup' && !('preinfusion' in own);
+    return { ...d, goal, actual, off, advisory, status: Math.abs(off) <= d.tol ? 'ok' : off < 0 ? 'low' : 'high' };
   });
   const peakGoal = expectedPeak(profile);
   const pa = a.peak;
@@ -161,7 +165,7 @@ export function dialIn(m, profile, ctx = {}, balance = 0) {
   let score = 0; // < 0 → ran fast → finer, > 0 → ran slow → coarser
   const why = [];
   const add = (r, w, fastWhen, txt) => {
-    if (!r || r.status === 'na' || r.status === 'ok') return;
+    if (!r || r.status === 'na' || r.status === 'ok' || r.advisory) return;
     const fast = r.status === fastWhen;
     score += fast ? -w : w;
     why.push(txt(fast));
@@ -174,7 +178,8 @@ export function dialIn(m, profile, ctx = {}, balance = 0) {
   const g = parseFloat(ctx.grinderSetting);
   const big = Math.abs(score) >= 2 || (by.time.status !== 'ok' && by.time.status !== 'na' && Math.abs(by.time.off) > 6);
   const stepG = big ? 0.2 : 0.1;
-  const met = rows.filter((r) => r.status === 'ok').length, measured = rows.filter((r) => r.status !== 'na').length;
+  const counted = rows.filter((r) => !r.advisory);
+  const met = counted.filter((r) => r.status === 'ok').length, measured = counted.filter((r) => r.status !== 'na').length;
 
   if (Math.abs(score) >= 0.8) {
     const finer = score < 0;

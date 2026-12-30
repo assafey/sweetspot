@@ -60,7 +60,7 @@ export function renderTaste(el) {
         <div class="tile"><div class="k">Yield</div><div class="v">${fx(m.yield)}<small> g</small></div><div class="sub">${ctx.targetYield ? 'target ' + fx(ctx.targetYield) : '&nbsp;'}</div></div>
         <div class="tile"><div class="k">Ratio</div><div class="v">${m.ratio ? '1:' + m.ratio.toFixed(2) : '–'}</div><div class="sub">${m.dose ? fx(m.dose) + ' g in' : '&nbsp;'}</div></div>
         <div class="tile"><div class="k">Peak pressure</div><div class="v">${fx(m.peak)}<small> bar</small></div><div class="sub">${p ? 'prev ' + fx(p.peak) : '&nbsp;'}</div></div>
-        <div class="tile"><div class="k">Preinfusion</div><div class="v">${fx(m.preinfusion)}<small> s</small></div><div class="sub">${m.firstDrops != null ? 'first drops ' + fx(m.firstDrops) + ' s' : '&nbsp;'}</div></div>
+        <div class="tile"><div class="k">Preinfusion</div><div class="v">${fx(m.preinfusion)}<small> s</small></div><div class="sub">${m.preSource === 'cup' ? 'to 0.5 g in the cup' : '&nbsp;'}</div></div>
       </div>
       <div class="chartcard">
         <div class="chart" data-live="chart"></div>

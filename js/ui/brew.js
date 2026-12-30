@@ -122,8 +122,10 @@ export function patchBrew(el) {
   const live = (k, txt, cls) => { const n = el.querySelector(`[data-glive="${k}"]`); if (n) { n.textContent = txt; n.className = 'glive mono ' + (cls || ''); } };
   if (shot && last) {
     const pour = shot.samples.find((x) => x.substate === 'pouring');
-    const pre = pour ? pour.t : last.t;
-    live('preinfusion', fx(pre), pour ? (Math.abs(pre - g.preinfusion) <= 2 ? 'ok' : 'off') : pre > g.preinfusion + 2 ? 'off' : '');
+    const cup = shot.samples.some((x) => x.weight != null); // scale connected: until 0.5 g is in the cup
+    const first = cup ? shot.samples.find((x) => x.weight > 0.5) : pour;
+    const pre = first ? first.t : last.t;
+    live('preinfusion', fx(pre), first ? (Math.abs(pre - g.preinfusion) <= 2 ? 'ok' : 'off') : pre > g.preinfusion + 2 ? 'off' : '');
     const gt = el.querySelector('[data-gtime]');
     if (gt && !isOverride(prof, 'time')) { const w = timeWindow(pauseTime(shot.samples)).join('–'); if (gt._w !== w) { gt._w = w; gt.innerHTML = `${w}<small> s</small>`; } }
     live('time', fx(shotT), shotT > (isOverride(prof, 'time') ? g.time + 3 : timeWindow(pauseTime(shot.samples))[1]) ? 'off' : '');
