@@ -250,6 +250,7 @@ button.bigval:active { background: var(--surface-2); }
 .bagleft.low { color: var(--amber); font-weight: 600; }
 .bagleft.low .bagbar i { background: var(--amber); }
 .bagleft.empty { color: var(--faint); font-weight: 600; }
+.toastbtn { margin-left: 18px; color: var(--ink); font-weight: 700; text-decoration: underline; font-size: 14px; min-height: 44px; padding: 0 6px; }
 .bagcell { display: flex; flex-direction: column; gap: 6px; }
 .pcard .last { margin-top: auto; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--text-2); padding-top: 10px; border-top: 1px solid var(--surface-3); }
 .pcard .last .new { color: var(--amber); }

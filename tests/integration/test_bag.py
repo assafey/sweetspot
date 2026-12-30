@@ -48,3 +48,39 @@ def test_bag_left_can_be_switched_off_and_the_threshold_changed(app):
     app.click('#page .backbtn, .backbtn', 300)
     app.wait_view('setup')
     assert app.page.locator('.bagleft').count() == 0
+
+
+def hold_bean(app, name):
+    card = app.page.locator('.pcard[data-bean]', has_text=name)
+    box = card.bounding_box()
+    app.page.mouse.move(box['x'] + 60, box['y'] + 30)
+    app.page.mouse.down()
+    app.wait(900)
+    app.page.mouse.up()
+    app.wait(300)
+
+
+def test_new_bag_from_the_hold_menu_with_cancel_and_undo(app):
+    app.open()
+    app.until("state.bagLeft.b1 === 232")
+    hold_bean(app, 'Ethiopia')
+    app.snap('bag-hold-menu')
+    app.click('[data-go=newBag]', 300)
+    app.snap('bag-confirm')
+    app.click('#sheet [data-x] >> nth=-1', 300)  # Cancel: nothing changes
+    assert app.state('state.bagLeft.b1') == 232
+    hold_bean(app, 'Ethiopia')
+    app.click('[data-go=newBag]', 300)
+    app.click('[data-confirm-newbag]', 600)
+    app.until("state.bagLeft.b1 === 250")
+    assert 'New bag started · 250 g' in app.page.locator('#toast').inner_text()
+    app.click('.toastbtn', 400)  # Undo
+    app.until("state.bagLeft.b1 === 232")
+
+
+def test_new_bag_only_for_coffees_with_a_bag_weight(app):
+    app.open()
+    app.until("Object.keys(state.bagLeft).length === 2")
+    hold_bean(app, 'Brazil')
+    assert app.page.locator('[data-go=editCoffee]').count() == 1
+    assert app.page.locator('[data-go=newBag]').count() == 0
