@@ -238,9 +238,10 @@ def test_roast_date_reads_like_dec_3_2026(app):
 def test_long_coffee_name_stays_on_one_line_below_the_tag_row(app):
     app.open()
     app.page.evaluate("""async () => { const s = await import('/js/store.js');
-      s.state.beans[0].name = 'Finca La Esperanza Geisha Washed Reserva Especial'; s.emit(); }""")
+      s.state.beans[0].name = 'Finca La Esperanza Geisha Washed Reserva Especial'; s.state.beans[0].ageDays = 99; s.emit(); }""")
     app.settle()
-    r = app.page.evaluate("""() => { const c = document.querySelector('.pcard[data-bean]');
+    r = app.page.evaluate("""async () => { const s = await import('/js/store.js');
+      const c = document.querySelector(`.pcard[data-bean="${s.state.beans[0].id}"]`);
       const n = c.querySelector('.name'), t = c.querySelector('.ctop');
       return { oneLine: n.getBoundingClientRect().height < 30, cut: n.scrollWidth > n.clientWidth,
                below: !t || n.getBoundingClientRect().top >= t.getBoundingClientRect().bottom,
