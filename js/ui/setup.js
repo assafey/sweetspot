@@ -67,6 +67,7 @@ function renderPicker(el) {
     </div>
     ${dueItems().length ? `<div class="duebar">${icon.bulb}<span>${dueItems().map((i) => `<b>${i.name}</b> is due (${fmtUsed(progress(i.key))})`).join(' · ')}</span><button data-act="maint">Open maintenance</button></div>` : ''}
     ${filterRow}
+    <div class="pscroll">
     <div class="pgrid">
       ${beans.map((b) => { const tg = tagOf(state.coffeeTags, b.id); return `
         <button class="pcard${tg ? ' owned tg-' + tg.color : ''}" data-bean="${esc(b.id)}">
@@ -80,6 +81,7 @@ function renderPicker(el) {
     </div>
     ${!beans.length && state.beans.length ? '<div class="empty">No coffee matches your search or tag.</div>' : ''}
     <div class="faint" style="font-size:13px">Tap a coffee to load the recipe from its last shot. Hold a coffee to edit or delete it.</div>
+    </div>
   </div>`;
   const input = el.querySelector('.search');
   input.addEventListener('input', () => { query = input.value; renderPicker(el); const i = el.querySelector('.search'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); });

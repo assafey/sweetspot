@@ -84,3 +84,29 @@ def test_new_bag_only_for_coffees_with_a_bag_weight(app):
     hold_bean(app, 'Brazil')
     assert app.page.locator('[data-go=editCoffee]').count() == 1
     assert app.page.locator('[data-go=newBag]').count() == 0
+
+
+def test_coffee_list_scrolls_under_a_fixed_header(app):
+    app.open()
+    app.js("""async () => { const a = await import('/js/api.js'); const c = await import('/js/controller.js');
+        for (let i = 0; i < 18; i++) await a.api.createBean({ name: 'Extra ' + i, roaster: 'R' });
+        await c.loadBeans(); }""")
+    app.until('state.beans.length >= 20')
+    app.settle()
+    top = lambda: app.js("() => document.querySelector('.picker h1').getBoundingClientRect().top")
+    before = top()
+    assert app.js("() => { const e = document.querySelector('.pscroll'); return e.scrollHeight > e.clientHeight + 100 }"), 'the cards overflow'
+    app.page.mouse.move(640, 500)
+    app.page.mouse.wheel(0, 400)
+    app.page.wait_for_function("document.querySelector('.pscroll').scrollTop > 100")
+    assert app.js("() => document.querySelector('.pscroll').scrollTop") > 100
+    assert app.js("() => document.querySelector('.picker').scrollTop") == 0, 'only the cards scroll'
+    assert top() == before, 'title, search and filters stay put'
+
+
+def test_bag_finished_lines_up_with_the_text_above(app):
+    app.open()
+    app.js("""() => { document.querySelector('.pcard[data-bean]').insertAdjacentHTML('beforeend',
+        '<span class="bagleft empty"><span class="mono">Bag finished</span></span>'); }""")
+    pad = app.js("() => getComputedStyle(document.querySelector('.bagleft.empty')).paddingLeft")
+    assert pad == '0px', pad
