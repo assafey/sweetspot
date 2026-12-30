@@ -71,8 +71,8 @@ function renderPicker(el) {
     <div class="pgrid">
       ${beans.map((b) => { const tg = tagOf(state.coffeeTags, b.id); return `
         <button class="pcard${tg ? ' owned tg-' + tg.color : ''}" data-bean="${esc(b.id)}">
-          <span class="row" style="width:100%;align-items:flex-start;gap:10px"><span class="name">${esc(b.name)}</span>
-            ${b.ageDays != null ? `<span class="age">${b.ageDays} d off roast</span>` : ''}${tg ? `<span class="otag"><i></i>${esc(tg.name)}</span>` : ''}</span>
+          ${b.ageDays != null || tg ? `<span class="ctop">${b.ageDays != null ? `<span class="age">${b.ageDays} d off roast</span>` : ''}${tg ? `<span class="otag"><i></i>${esc(tg.name)}</span>` : ''}</span>` : ''}
+          <span class="name">${esc(b.name)}</span>
           <span class="meta">${esc([b.roaster, b.batch && b.batch.roastLevel, b.processing].filter(Boolean).join(' · '))}</span>
           ${bagLine(b)}
           <span class="last">${lastLine(state.lastByBean[b.id])}</span>
