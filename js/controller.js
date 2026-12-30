@@ -566,6 +566,41 @@ export const actions = {
   },
 };
 
+// Shot history: fix what was set before a shot (grind, dose, grinder speed) when it was not written down right.
+// It changes the shot itself on the machine. Brew setup's grind advice reads the coffee's last shot, so that is updated too.
+export async function fixShotSetup(shot, fix) {
+  const old = (shot.workflow && shot.workflow.context) || {};
+  const context = {};
+  if (fix.grind != null) context.grinderSetting = (Math.round(fix.grind * 10) / 10).toFixed(1);
+  if (fix.dose != null) context.targetDoseWeight = Math.round(fix.dose * 10) / 10;
+  const extras = (shot.annotations && shot.annotations.extras) || {};
+  const rpm = fix.rpm != null ? Math.max(0, Math.round(+fix.rpm)) : null;
+  const patch = {};
+  if (Object.keys(context).length) patch.workflow = { context };
+  if (rpm != null) patch.annotations = { extras: { ...extras, sweetspot: { ...(extras.sweetspot || {}), rpm } } };
+  if (!Object.keys(patch).length) return shot;
+  await api.updateShot(shot.id, patch);
+  const fixed = {
+    ...shot,
+    workflow: { ...(shot.workflow || {}), context: { ...old, ...context } },
+    annotations: patch.annotations ? { ...(shot.annotations || {}), ...patch.annotations } : shot.annotations,
+  };
+  // The advice on Brew setup: the coffee's last shot is this one
+  const beanId = Object.keys(state.lastByBean).find((k) => state.lastByBean[k] && state.lastByBean[k].id === shot.id);
+  if (beanId) {
+    state.lastByBean = { ...state.lastByBean, [beanId]: { ...state.lastByBean[beanId], workflow: fixed.workflow, annotations: fixed.annotations } };
+    // the form still holds the old last-shot values (not changed by the user, no "use next" hint): carry the fix over
+    if (state.selectedBeanId === beanId && state.recipe && state.recipe.kind === 'last') {
+      const cur = ctxOf(), patchCtx = {};
+      if (context.grinderSetting != null && String(cur.grinderSetting) === String(old.grinderSetting) && !state.recipe.nextGrind) patchCtx.grinderSetting = context.grinderSetting;
+      if (context.targetDoseWeight != null && +cur.targetDoseWeight === +old.targetDoseWeight) patchCtx.targetDoseWeight = context.targetDoseWeight;
+      if (Object.keys(patchCtx).length) patchContext(patchCtx);
+    }
+    emit();
+  }
+  return fixed;
+}
+
 // The numbers of the coffee's last shot (time, yield) for Brew setup: the grind advice and the last-shot panel.
 async function loadLastInfo(beanId, last) {
   if (!last || !last.id) return;

@@ -219,7 +219,15 @@ export function createDemo() {
       return ok(s);
     },
     deleteShot: (id) => { const i = shots.findIndex((s) => s.id === id); if (i >= 0) shots.splice(i, 1); return ok({}); },
-    updateShot: (id, patch) => { const s = shots.find((x) => x.id === id); if (s) s.annotations = { ...s.annotations, ...(patch.annotations || {}) }; return ok(s); },
+    updateShot: (id, patch) => {
+      const s = shots.find((x) => x.id === id);
+      if (s) {
+        s.annotations = { ...s.annotations, ...(patch.annotations || {}) };
+        // like Decaid, the workflow's context is merged into the stored shot
+        if (patch.workflow && patch.workflow.context) s.workflow = { ...s.workflow, context: { ...((s.workflow && s.workflow.context) || {}), ...patch.workflow.context } };
+      }
+      return ok(s);
+    },
     getSettings: () => ok({ ...dset, chargingState: { mode: dset.chargingMode, batteryPercent: dset.batteryPercent ?? 52, usbChargerOn: !!dset.usbChargerOn } }),
     setSettings: (p) => { Object.assign(dset, p); return ok(dset); },
     listDevices: () => ok(devs.map((d) => ({ ...d }))),
