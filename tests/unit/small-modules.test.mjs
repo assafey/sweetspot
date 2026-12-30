@@ -31,6 +31,9 @@ test('goals: defaults from the profile, overrides, consistency and reset', async
   const rao = goals.defaultGoals(byTitle(/Rao/), 0);
   assert.ok(rao.cupFlow > 3);
   assert.equal(goals.defaultGoals({ steps: [] }, 0).preinfusion, 8);
+  prefs.preinfusionGoal = 12; // Settings → Brewing
+  assert.equal(goals.defaultGoals(gentle, 36).preinfusion, 12);
+  prefs.preinfusionGoal = 8;
   assert.equal(goals.expectedPeak(gentle), 6);
   assert.equal(goals.expectedPeak(byTitle(/D-Flow/)), 8.5);
   assert.equal(goals.expectedPeak({ steps: [step({ pump: 'flow', flow: '2' })] }), null);

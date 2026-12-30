@@ -77,6 +77,7 @@ const defaults = {
   skipTaste: false,      // after a shot, save it without a rating and go straight to the next one
   autoSaveTaste: true,   // Taste screen: save without rating when nobody touches it for autoSaveSecs
   autoSaveSecs: 30,
+  preinfusionGoal: 8,   // s: the default preinfusion goal of every profile (a goal set on a profile wins)
   autoSwitchScale: true, // connect another known scale when this one's battery is low or it drops out
   scaleLowBattery: 15,   // % at which to switch
   steamTempOn: 150,      // °C the steam heater goes back to when it is switched on again
