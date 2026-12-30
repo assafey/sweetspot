@@ -19,6 +19,7 @@ const TOL_PEAK = 1; // bar
 // preinfusion + the pour of a pressure profile used to add up to 37 s).
 export const TIME_WINDOW = [25, 30];
 const TIME_DEFAULT = 28;
+const PRE_DEFAULT = 8;
 // A pause after the preinfusion (pump off or nearly: pressure or flow under 0.5) is not extraction
 // time: the window grows by 65% of it. Low flow with high pressure is a choked puck, not a pause,
 // so flow only counts below 3 bar. At most 15 s count.
@@ -55,15 +56,14 @@ export function expectedPeak(profile) {
 }
 
 // Goals read from the profile:
-//  preinfusion – the opening preinfusion / fill / soak / bloom steps
+//  preinfusion – 8 s for every profile (until the user sets one); it is the time to the first 0.5 g in the cup
 //  cup flow    – flow profiles: the pour steps' flow, less ~10% the puck holds back;
 //                pressure profiles: the yield spread over a typical 20 s pour
 //  total time  – preinfusion + the time to reach the yield at that cup flow
 export function defaultGoals(profile, yieldG) {
   const all = steps(profile);
-  let pre = 0, i = 0;
-  for (; i < all.length; i++) { if (PRE_NAME.test(all[i].name || '')) pre += +all[i].seconds || 0; else break; }
-  pre = Math.round(Math.min(pre || 8, 25));
+  let i = 0; // the opening preinfusion / fill / soak / bloom steps: the pour starts after them
+  while (i < all.length && PRE_NAME.test(all[i].name || '')) i++;
   const y = +yieldG || +(profile && profile.target_weight) || 36;
   const pour = all.slice(i).filter((s) => s.pump === 'flow' && +s.flow > 0);
   const pourPressure = all.slice(i).some((s) => s.pump === 'pressure');
@@ -71,9 +71,9 @@ export function defaultGoals(profile, yieldG) {
   if (pour.length && !pourPressure) {
     const secs = pour.reduce((a, s) => a + (+s.seconds || 1), 0);
     cupFlow = pour.reduce((a, s) => a + +s.flow * (+s.seconds || 1), 0) / secs * 0.9;
-  } else cupFlow = y / Math.max(8, TIME_DEFAULT - pre);
+  } else cupFlow = y / Math.max(8, TIME_DEFAULT - PRE_DEFAULT);
   cupFlow = Math.round(Math.min(5, Math.max(0.8, cupFlow)) * 10) / 10;
-  return { preinfusion: pre, time: TIME_DEFAULT, cupFlow };
+  return { preinfusion: PRE_DEFAULT, time: TIME_DEFAULT, cupFlow };
 }
 
 const yieldNow = () => state.workflow && state.workflow.context && state.workflow.context.targetYield;
