@@ -54,7 +54,8 @@ export function createDemo() {
     { id: 'b2', name: 'Colombia El Paraíso', roaster: 'Local roastery', processing: 'thermal shock', roastLevel: 'medium', roastDays: 20 },
     { id: 'b3', name: 'Brazil Cerrado', roaster: 'Local roastery', processing: 'natural', roastLevel: 'medium-dark', roastDays: 9 },
   ];
-  const batches = Object.fromEntries(beans.map((b) => [b.id, [{ id: 'batch-' + b.id, beanId: b.id, roastDate: daysAgo(b.roastDays), roastLevel: b.roastLevel }]]));
+  const BAGS = { b1: 250, b2: 30 }; // bag weights (g): the first coffee has plenty, the second is nearly out, the third (Brazil) has none set
+  const batches = Object.fromEntries(beans.map((b) => [b.id, [{ id: 'batch-' + b.id, beanId: b.id, roastDate: daysAgo(b.roastDays), roastLevel: b.roastLevel, ...(BAGS[b.id] ? { weight: BAGS[b.id] } : {}) }]]));
   let workflow = {
     id: 'wf', name: 'Sweetspot',
     profile: PROFILES[1].profile,

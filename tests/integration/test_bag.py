@@ -1,0 +1,50 @@
+"""Coffee left in the bag: shown on the coffee cards and Brew setup, yellow when low, and switched off in Settings."""
+
+PICK = "import('/js/store.js').then((s) => { s.state.selectedBeanId = '%s'; s.state.view = 'setup'; s.emit(); })"
+
+
+def test_bag_left_on_coffee_cards(app):
+    app.open()
+    app.until("Object.keys(state.bagLeft).length === 2")
+    app.settle()
+    cards = app.page.locator('.pcard[data-bean]')
+    text = cards.all_inner_texts()
+    ethiopia = [t for t in text if 'Ethiopia' in t][0]
+    assert '232 g left' in ethiopia, ethiopia  # 250 g bag, one 18 g shot
+    colombia = [t for t in text if 'Colombia' in t][0]
+    assert '30 g left · almost out' in colombia, colombia
+    assert not any('g left' in t or 'Bag finished' in t for t in text if 'Brazil' in t), 'no bag weight: nothing shown'
+    assert app.page.locator('.bagleft.low').count() == 1
+
+
+def test_bag_left_on_brew_setup_and_after_a_shot(app):
+    app.open()
+    app.until("Object.keys(state.bagLeft).length === 2")
+    app.page.locator('.pcard[data-bean]', has_text='Ethiopia').click()
+    app.wait_view('setup')
+    app.settle()
+    box = app.page.locator('.chosen').inner_text()
+    assert '232 g left' in box and 'after this shot (18.0 g): 214 g' in box, box
+    app.snap('bag-left-setup')
+
+
+def test_bag_left_follows_a_corrected_dose(app):
+    app.open()
+    app.until("Object.keys(state.bagLeft).length === 2")
+    app.js("""() => import('/js/controller.js').then(async (c) => { const s = (await (await import('/js/api.js')).api.listShots('beanId=b1&limit=1')).items[0]; await c.fixShotSetup(s, { dose: 20 }); })""")
+    app.until("state.bagLeft.b1 === 230")
+
+
+def test_bag_left_can_be_switched_off_and_the_threshold_changed(app):
+    app.open()
+    app.until("Object.keys(state.bagLeft).length === 2")
+    app.js("import('/js/ui/overlays.js').then((o) => o.openSheet('settings', { tab: 'app', sec: 'BREWING' }))")
+    app.wait(500)
+    app.click('[data-pref=bagLowG][data-dir="1"]', 200)
+    assert app.state('prefs.bagLowG') == 45
+    app.click('[data-tog=showBagLeft]', 200)
+    assert app.state('prefs.showBagLeft') is False
+    assert app.page.locator('[data-pref=bagLowG]').count() == 0, 'the threshold row hides while it is off'
+    app.click('#page .backbtn, .backbtn', 300)
+    app.wait_view('setup')
+    assert app.page.locator('.bagleft').count() == 0

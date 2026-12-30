@@ -25,6 +25,7 @@ export const state = {
   // where this shot's recipe came from: { kind: 'loading' } | { kind: 'last', date, profileTitle } | { kind: 'new' }
   recipe: null,
   filled: {},                 // grind / dose / yield the user has set for a new coffee
+  bagLeft: {},                // beanId → grams left in the current bag (only coffees with a bag weight)
   lastByBean: {},             // beanId → newest shot with that coffee (for the coffee cards)
   lastInfo: null,             // { beanId, shotId, metrics } of the selected coffee's last shot (Brew setup)
   grindRpm: {},               // beanId → grinder speed (rpm) used with that coffee
@@ -71,6 +72,8 @@ const defaults = {
   steamEfficiency: 0.45, // share of steam heat that reaches the milk (estimate)
   milk: { ml: 250, startC: 4, targetC: 60 },
   autoUpdate: true,      // install new Sweetspot releases automatically
+  showBagLeft: true,     // show the coffee left in the bag (bag weight minus the doses of its shots)
+  bagLowG: 40,           // g: the number turns yellow below this
   skipTaste: false,      // after a shot, save it without a rating and go straight to the next one
   autoSaveTaste: true,   // Taste screen: save without rating when nobody touches it for autoSaveSecs
   autoSaveSecs: 30,
