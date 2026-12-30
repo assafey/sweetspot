@@ -244,6 +244,13 @@ button.bigval:active { background: var(--surface-2); }
 .pcard .name { font-size: 19px; font-weight: 600; line-height: 1.25; flex: 1; }
 .pcard .age { font-size: 12px; color: var(--muted); white-space: nowrap; padding: 3px 8px; border-radius: 99px; background: var(--surface-2); }
 .pcard .meta { font-size: 13px; color: var(--muted); }
+.bagleft { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text-2); }
+.bagleft .bagbar { flex: 1; height: 4px; border-radius: 4px; background: var(--surface-3); overflow: hidden; }
+.bagleft .bagbar i { display: block; height: 100%; background: var(--muted); }
+.bagleft.low { color: var(--amber); font-weight: 600; }
+.bagleft.low .bagbar i { background: var(--amber); }
+.bagleft.empty { color: var(--faint); font-weight: 600; }
+.bagcell { display: flex; flex-direction: column; gap: 6px; }
 .pcard .last { margin-top: auto; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--text-2); padding-top: 10px; border-top: 1px solid var(--surface-3); }
 .pcard .last .new { color: var(--amber); }
 .pcard.add { align-items: center; justify-content: center; text-align: center; border: 1.5px dashed var(--line-2); background: transparent; color: var(--text-2); font-size: 16px; }

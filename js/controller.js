@@ -13,6 +13,7 @@ import { loadMaint, countShot, countWater, markDone } from './maint.js';
 import { loadMaxTimes, maxTimeFor } from './maxtime.js';
 import { dripCorrection, makeSettler } from './drip.js';
 import { cleanTags, newTagId } from './tags.js';
+import { bagLeft } from './bag.js';
 
 const KIND_TO_STATE = { flush: 'flush', water: 'hotWater', steam: 'steam' };
 const STATE_TO_KIND = { flush: 'flush', hotWater: 'water', steam: 'steam', steamRinse: 'steam' };
@@ -94,7 +95,18 @@ async function lastShotOfProfile(b, title) {
   return ((r && r.items) || []).find((x) => x.workflow && x.workflow.profile && x.workflow.profile.title === title) || null;
 }
 
+// Grams left in each coffee's current bag: its bag weight minus the doses of the shots made from that bag.
+export async function loadBagLeft() {
+  const out = {};
+  await Promise.all(state.beans.filter((b) => b.batch && +b.batch.weight > 0).map(async (b) => {
+    const r = await api.listShots(`beanId=${encodeURIComponent(b.id)}&limit=500`).catch(() => null);
+    if (r) out[b.id] = bagLeft(b.batch, r.items || []);
+  }));
+  if (JSON.stringify(out) !== JSON.stringify(state.bagLeft)) { state.bagLeft = out; emit(); }
+}
+
 export async function loadLastShots() {
+  loadBagLeft();
   const pairs = await Promise.all(state.beans.slice(0, 40).map(async (b) => [b.id, await lastShotOf(b).catch(() => null)]));
   state.lastByBean = Object.fromEntries(pairs);
   const ng = await api.storeGet('nextGrind').catch(() => null);
@@ -583,6 +595,7 @@ export async function fixShotSetup(shot, fix) {
   if (rpm != null) patch.annotations = { extras: { ...extras, sweetspot: { ...(extras.sweetspot || {}), rpm } } };
   if (!Object.keys(patch).length) return shot;
   await api.updateShot(shot.id, patch);
+  if (context.targetDoseWeight != null) loadBagLeft();
   const fixed = {
     ...shot,
     workflow: { ...(shot.workflow || {}), context: { ...old, ...context } },

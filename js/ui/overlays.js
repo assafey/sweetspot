@@ -684,6 +684,8 @@ function renderSheet() {
         + row('Minimum water in tank', 'Continue to brew stays locked below this', num('minTankMl', prefs.minTankMl, ' ml'))
         + row('Require a connected scale', 'Continue to brew stays locked without one', tog('requireScale'))
         + row('Milk estimate correction', 'Share of steam heat that reaches the milk', num('steamEfficiency', Math.round(prefs.steamEfficiency * 100), '%'))
+        + row('Show coffee left in the bag', 'Takes each shot\'s dose off the bag weight set for the coffee', tog('showBagLeft'))
+        + (prefs.showBagLeft ? row('Running low at', 'The number turns yellow below this', num('bagLowG', prefs.bagLowG, ' g')) : '')
         + row('Skip the Taste screen', 'After every shot, save it without a rating and go straight to the next one. With Visualizer auto upload on, it still uploads.', tog('skipTaste'))
         + row('Auto-save the Taste screen', 'Saves the shot without a rating when you tap nothing for a while', tog('autoSaveTaste'))
         + (prefs.autoSaveTaste ? row('Auto-save after', 'Any tap on the Taste screen starts the count again', num('autoSaveSecs', prefs.autoSaveSecs, ' s')) : '')
@@ -1106,7 +1108,7 @@ function bindSheet(el) {
   if (clear) clear.addEventListener('click', () => { actions.setQuickSlot(opts.slot, null); closeAll(); });
   el.querySelectorAll('[data-pref]').forEach((b) => b.addEventListener('click', () => {
     const k = b.dataset.pref, d = +b.dataset.dir;
-    const steps = { minGroupTemp: [1, 60, 95], minTankMl: [50, MIN_TANK_FLOOR_ML, 1500], tankOffsetMm: [1, -10, 20], steamEfficiency: [0.05, 0.2, 0.9], scaleLowBattery: [5, 5, 50], autoSaveSecs: [10, 10, 300] };
+    const steps = { minGroupTemp: [1, 60, 95], minTankMl: [50, MIN_TANK_FLOOR_ML, 1500], tankOffsetMm: [1, -10, 20], steamEfficiency: [0.05, 0.2, 0.9], scaleLowBattery: [5, 5, 50], autoSaveSecs: [10, 10, 300], bagLowG: [5, 5, 200] };
     const [st, lo, hi] = steps[k];
     savePrefs({ [k]: +clamp(prefs[k] + d * st, lo, hi).toFixed(2) });
     renderSheet();

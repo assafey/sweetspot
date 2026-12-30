@@ -7,6 +7,7 @@ import { profilePreview } from './chart.js';
 import { openSheet } from './overlays.js';
 import { tagOf } from '../tags.js';
 import { dialIn, evaluate } from '../goals.js';
+import { bagHtml } from '../bag.js';
 import { dueItems, progress, fmtUsed } from '../maint.js';
 
 let query = '';
@@ -15,7 +16,7 @@ const rpmNow = () => (state.selectedBeanId ? state.grindRpm[state.selectedBeanId
 
 export function setupKey() {
   const ctx = (state.workflow && state.workflow.context) || {};
-  return JSON.stringify([sortBy, activeFilter(), dueItems().map((i) => i.key), state.beans.map((b) => [b.id, b.ageDays]), state.lastByBean, state.coffeeTags, state.recipe, state.filled, state.selectedBeanId, state.grindRpm, state.selectedProfileId, state.yieldFromProfile, query, ctx.grinderSetting, ctx.targetDoseWeight, ctx.targetYield,
+  return JSON.stringify([sortBy, activeFilter(), dueItems().map((i) => i.key), state.beans.map((b) => [b.id, b.ageDays]), prefs.showBagLeft, prefs.bagLowG, state.bagLeft,  state.lastByBean, state.coffeeTags, state.recipe, state.filled, state.selectedBeanId, state.grindRpm, state.selectedProfileId, state.yieldFromProfile, query, ctx.grinderSetting, ctx.targetDoseWeight, ctx.targetYield,
     state.workflow && state.workflow.profile && state.workflow.profile.title, state.quickProfiles, state.profiles.length, state.lastInfo, state.goals]);
 }
 
@@ -72,6 +73,7 @@ function renderPicker(el) {
           <span class="row" style="width:100%;align-items:flex-start;gap:10px"><span class="name">${esc(b.name)}</span>
             ${b.ageDays != null ? `<span class="age">${b.ageDays} d off roast</span>` : ''}${tg ? `<span class="otag"><i></i>${esc(tg.name)}</span>` : ''}</span>
           <span class="meta">${esc([b.roaster, b.batch && b.batch.roastLevel, b.processing].filter(Boolean).join(' · '))}</span>
+          ${bagLine(b)}
           <span class="last">${lastLine(state.lastByBean[b.id])}</span>
         </button>`; }).join('')}
       <button class="pcard add" data-act="add-coffee2">${icon.plus}<span>Add a coffee</span><span class="faint" style="font-size:13px">Scan the bag, paste a link or type it</span></button>
@@ -298,6 +300,12 @@ function grindAdvice() {
   return null;
 }
 
+// Coffee left in the bag, or '' when it is off or the coffee has no bag weight.
+function bagLine(b) {
+  const left = state.bagLeft[b.id];
+  return prefs.showBagLeft && left != null && b.batch ? bagHtml(left, +b.batch.weight, prefs.bagLowG) : '';
+}
+
 function chosenCard() {
   const b = state.beans.find((x) => x.id === state.selectedBeanId);
   if (!b) return '';
@@ -306,6 +314,9 @@ function chosenCard() {
   const origin = [b.region, b.country].filter(Boolean).join(', ');
   const rows = [['Origin', origin], ['Producer', b.producer], ['Variety', list(b.variety)], ['Altitude', Array.isArray(b.altitude) && b.altitude.length ? b.altitude.join('–') + ' m' : ''],
     ['Roasted', fmtDate(bt.roastDate)], ['Notes', b.notes || bt.notes]].filter((r) => r[1]);
+  const left = state.bagLeft[b.id], dose = +((state.workflow && state.workflow.context) || {}).targetDoseWeight || 0;
+  const bagRow = prefs.showBagLeft && left != null && b.batch
+    ? `<span class="faint">In the bag</span><span class="bagcell">${bagHtml(left, +b.batch.weight, prefs.bagLowG)}${left > 0 && dose ? `<span class="faint" style="font-size:12px">after this shot (${fx(dose)} g): ${Math.max(0, Math.round(left - dose))} g</span>` : ''}</span>` : '';
   const s = state.lastByBean[b.id], c = (s && s.workflow && s.workflow.context) || {}, p = s && s.workflow && s.workflow.profile;
   const stars = s && s.annotations && s.annotations.enjoyment ? '★'.repeat(Math.round(s.annotations.enjoyment / 2)) : '';
   return `<div class="card chosen">
@@ -313,7 +324,7 @@ function chosenCard() {
       <div class="cname">${esc(b.name)}</div>
       <div class="faint" style="font-size:14px;margin-top:-6px">${esc([b.roaster, bt.roastLevel, b.processing].filter(Boolean).join(' · '))}</div>
       ${b.ageDays != null ? `<span class="age" style="align-self:flex-start">${b.ageDays} d off roast</span>` : ''}
-      ${rows.length ? `<div class="cgrid">${rows.map(([k, v]) => `<span class="faint">${k}</span><span>${esc(v)}</span>`).join('')}</div>` : ''}
+      ${rows.length || bagRow ? `<div class="cgrid">${rows.map(([k, v]) => `<span class="faint">${k}</span><span>${esc(v)}</span>`).join('')}${bagRow}</div>` : ''}
       ${p ? lastShotPanel(s, c, p, stars) : `<div class="clast"><span class="label">New coffee</span><span class="faint" style="font-size:14px">No shots yet. Choose a profile and set grind, dose and yield.</span></div>`}
     </div>`;
 }
