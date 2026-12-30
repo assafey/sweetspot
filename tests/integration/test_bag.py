@@ -128,3 +128,57 @@ def test_bag_finished_lines_up_with_the_text_above(app):
         '<span class="bagleft empty"><span class="mono">Bag finished</span></span>'); }""")
     pad = app.js("() => getComputedStyle(document.querySelector('.bagleft.empty')).paddingLeft")
     assert pad == '0px', pad
+
+
+def test_bag_finished_from_the_hold_menu_with_undo_and_new_bag(app):
+    app.open()
+    app.until("state.bagLeft.b1 === 232")
+    hold_bean(app, 'Ethiopia')
+    app.snap('bag-finished-menu')
+    app.click('[data-bagdone]', 600)
+    app.until("state.bagLeft.b1 === 0")
+    assert 'Bag finished' in app.page.locator('.pcard[data-bean]', has_text='Ethiopia').inner_text()
+    assert 'marked as finished' in app.page.locator('#toast').inner_text()
+    app.click('.toastbtn', 400)  # Undo
+    app.until("state.bagLeft.b1 === 232")
+    hold_bean(app, 'Ethiopia')
+    app.click('[data-bagdone]', 600)
+    app.until("state.bagLeft.b1 === 0")
+    hold_bean(app, 'Ethiopia')
+    assert app.page.locator('[data-bagdone]').count() == 0, 'not offered for a finished bag'
+    app.click('[data-go=newBag]', 300)
+    app.click('[data-confirm-newbag]', 600)
+    app.until("state.bagLeft.b1 === 250")
+
+
+def test_bag_finished_not_offered_without_a_bag_weight(app):
+    app.open()
+    app.until("Object.keys(state.bagLeft).length === 2")
+    hold_bean(app, 'Brazil')
+    assert app.page.locator('[data-bagdone]').count() == 0
+
+
+def test_bag_never_goes_below_zero_and_brewing_with_a_finished_bag_works(app):
+    app.open()
+    app.until("state.bagLeft.b1 === 232")
+    # a bag with only 10 g in it, then an 18 g shot: 0, not -8
+    app.js("import('/js/controller.js').then((c) => c.actions.newBag('b1', 10))")
+    app.until("state.bagLeft.b1 === 10")
+    app.shot_to_taste()
+    app.js("import('/js/controller.js').then((c) => c.loadBagLeft())")
+    app.until("state.bagLeft.b1 === 0")
+    # marked finished by hand, one more shot: still finished
+    app.js("import('/js/controller.js').then((c) => c.actions.bagFinished('b1'))")
+    app.until("state.bagLeft.b1 === 0")
+    app.js("import('/js/controller.js').then((c) => c.actions.nextShot())")
+    app.wait_view('setup')
+    app.shot_to_taste()
+    app.js("import('/js/controller.js').then((c) => c.loadBagLeft())")
+    app.wait(300)
+    assert app.state('state.bagLeft.b1') == 0
+    app.js("import('/js/controller.js').then((c) => c.actions.nextShot())")
+    app.wait_view('setup')
+    app.page.locator('.pcard[data-bean]', has_text='Ethiopia').click()
+    app.settle()
+    box = app.page.locator('.chosen').inner_text()
+    assert 'Bag finished' in box and 'after this shot' not in box and '-' not in box.split('In the bag')[1][:40], box
