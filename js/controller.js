@@ -6,6 +6,7 @@ import { closeAll } from './ui/overlays.js';
 import { state, prefs, set, emit, savePrefs } from './store.js';
 import { tankMl } from './tank.js';
 import { toast, debounce, daysSince, round, clamp, tdeg } from './util.js';
+const fx0 = (n) => String(Math.round(+n));
 import { startUpdater } from './updater.js';
 import { startScaleWatch } from './scales.js';
 import { onSteamSnapshot } from './ui/steamlive.js';
@@ -98,9 +99,12 @@ async function lastShotOfProfile(b, title) {
 // Grams left in each coffee's current bag: its bag weight minus the doses of the shots made from that bag.
 export async function loadBagLeft() {
   const out = {};
+  const bs = await api.storeGet('bags').catch(() => null);
+  state.bagStart = bs && typeof bs === 'object' ? bs : {};
   await Promise.all(state.beans.filter((b) => b.batch && +b.batch.weight > 0).map(async (b) => {
     const r = await api.listShots(`beanId=${encodeURIComponent(b.id)}&limit=500`).catch(() => null);
-    if (r) out[b.id] = bagLeft(b.batch, r.items || []);
+    const st = state.bagStart[b.id];
+    if (r) out[b.id] = bagLeft(b.batch, r.items || [], st && st.batchId === b.batch.id ? st.since : null);
   }));
   if (JSON.stringify(out) !== JSON.stringify(state.bagLeft)) { state.bagLeft = out; emit(); }
 }
@@ -667,6 +671,22 @@ const actions2 = {
     state.nextGrind = { ...state.nextGrind, [id]: +(+v).toFixed(1) };
     emit();
     api.storeSet('nextGrind', state.nextGrind).catch(() => {});
+  },
+
+  // "New bag": the count starts again from now, at the full bag weight. Undo puts the old start back.
+  async newBag(beanId) {
+    const b = state.beans.find((x) => x.id === beanId);
+    if (!b || !b.batch || !(+b.batch.weight > 0)) return;
+    const prev = state.bagStart[beanId];
+    const save = async (rec) => {
+      const o = { ...state.bagStart };
+      if (rec) o[beanId] = rec; else delete o[beanId];
+      state.bagStart = o;
+      await api.storeSet('bags', o).catch((e) => toast('Could not save the new bag: ' + e.message));
+      await loadBagLeft();
+    };
+    await save({ batchId: b.batch.id, since: new Date().toISOString() });
+    toast(`New bag started · ${fx0(b.batch.weight)} g`, 6000, { label: 'Undo', fn: () => save(prev) });
   },
 
   setGrindRpm(v) {

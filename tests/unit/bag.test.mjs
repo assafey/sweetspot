@@ -25,3 +25,17 @@ test('bagLevel and bagHtml: ok, low below the threshold, empty at 0', () => {
   assert.match(bagHtml(0, 250, 40), /bagleft empty.*Bag finished/);
   assert.match(bagHtml(212, 250, 40), /bagleft ok.*212 g left/);
 });
+
+const at = (days, batch, dose) => ({ timestamp: new Date(Date.now() - days * 86400000).toISOString(), workflow: { context: { beanBatchId: batch, targetDoseWeight: dose } } });
+
+test('bagLeft: shots without a batch id count from the roast date on', () => {
+  const batch = { id: 'b', weight: 250, roastDate: new Date(Date.now() - 10 * 86400000).toISOString() };
+  assert.equal(bagLeft(batch, [at(2, undefined, 18), at(5, undefined, 18), at(20, undefined, 18), at(3, 'old-batch', 18)]), 214);
+});
+
+test('bagLeft: after New bag only the shots from that moment count, whatever their batch id', () => {
+  const batch = { id: 'b', weight: 250, roastDate: new Date(Date.now() - 10 * 86400000).toISOString() };
+  const since = new Date(Date.now() - 3 * 86400000).toISOString();
+  assert.equal(bagLeft(batch, [at(1, 'b', 18), at(2, undefined, 17), at(4, 'b', 18)], since), 215);
+  assert.equal(bagLeft(batch, [at(4, 'b', 18)], since), 250);
+});

@@ -26,9 +26,17 @@ export function daysSince(iso) {
 }
 
 let toastTimer;
-export function toast(msg, ms = 2600) {
+// `action` ({ label, fn }) adds a button to the toast, for example Undo.
+export function toast(msg, ms = 2600, action = null) {
   const el = document.getElementById('toast');
   el.textContent = msg;
+  if (action) {
+    const btn = document.createElement('button');
+    btn.textContent = action.label;
+    btn.className = 'toastbtn';
+    btn.addEventListener('click', () => { el.hidden = true; clearTimeout(toastTimer); action.fn(); });
+    el.append(btn);
+  }
   el.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.hidden = true; }, ms);

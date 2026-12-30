@@ -25,6 +25,7 @@ export const state = {
   // where this shot's recipe came from: { kind: 'loading' } | { kind: 'last', date, profileTitle } | { kind: 'new' }
   recipe: null,
   filled: {},                 // grind / dose / yield the user has set for a new coffee
+  bagStart: {},               // beanId → { batchId, since }: when "New bag" was last pressed (store key `bags`)
   bagLeft: {},                // beanId → grams left in the current bag (only coffees with a bag weight)
   lastByBean: {},             // beanId → newest shot with that coffee (for the coffee cards)
   lastInfo: null,             // { beanId, shotId, metrics } of the selected coffee's last shot (Brew setup)

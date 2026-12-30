@@ -1,13 +1,22 @@
 // Coffee left in the bag: the bag weight set on the coffee (Decaid batch weight) minus the dose of every shot made from that bag.
 
+// Does this shot count against the bag? `since` is when the owner pressed "New bag" (ISO time, or none).
+// With it: every shot of the coffee from then on. Without it: shots made from this batch, plus older shots
+// of the coffee that have no batch id, from the roast date on.
+function counts(s, batch, since) {
+  const c = (s.workflow && s.workflow.context) || {};
+  const t = s.timestamp ? new Date(s.timestamp).getTime() : NaN;
+  if (since) return !(t < new Date(since).getTime());
+  if (c.beanBatchId) return c.beanBatchId === batch.id;
+  const roast = batch.roastDate ? new Date(batch.roastDate).getTime() : 0;
+  return !(t < roast);
+}
+
 // grams left, or null when the coffee has no bag weight. Never below 0.
-export function bagLeft(batch, shots) {
+export function bagLeft(batch, shots, since) {
   const total = batch && +batch.weight;
   if (!(total > 0)) return null;
-  const used = (shots || []).reduce((sum, s) => {
-    const c = (s.workflow && s.workflow.context) || {};
-    return c.beanBatchId === batch.id ? sum + (+c.targetDoseWeight || 0) : sum;
-  }, 0);
+  const used = (shots || []).reduce((sum, s) => (counts(s, batch, since) ? sum + (+((s.workflow && s.workflow.context) || {}).targetDoseWeight || 0) : sum), 0);
   return Math.max(0, Math.round((total - used) * 10) / 10);
 }
 

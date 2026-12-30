@@ -186,7 +186,7 @@ export function openSheet(kind, opts = {}) {
   }
   if (kind === 'steam') draft = { flow: (wf.steamSettings && wf.steamSettings.flow) || 1.5, targetTemperature: wf.steamSettings && wf.steamSettings.targetTemperature != null ? wf.steamSettings.targetTemperature : 150, duration: (wf.steamSettings && wf.steamSettings.duration) || 40, ...prefs.milk };
   if (kind === 'addCoffee') draft = opts.prefill ? { ...EMPTY_COFFEE, ...opts.prefill } : { ...EMPTY_COFFEE, roastDate: new Date().toISOString().slice(0, 10) };
-  if (kind === 'editCoffee' || kind === 'beanMenu' || kind === 'deleteCoffee') {
+  if (kind === 'editCoffee' || kind === 'beanMenu' || kind === 'deleteCoffee' || kind === 'newBag') {
     const b = state.beans.find((x) => x.id === opts.id) || {};
     const bt = b.batch || {};
     draft = {
@@ -317,6 +317,7 @@ function renderSheet() {
     html = head(esc(draft.name), esc([draft.roaster, draft.roastDate && 'roasted ' + fmtDate(draft.roastDate)].filter(Boolean).join(' · ')))
       + `<div class="list" style="max-height:none">
         <button data-go="editCoffee"><span>Edit coffee</span><span class="faint">›</span></button>
+        ${draft.weight ? '<button data-go="newBag"><span>New bag</span><span class="faint">›</span></button>' : ''}
         <button data-go="deleteCoffee" style="color:var(--coral)"><span>Delete coffee</span><span class="faint">›</span></button>
       </div>`;
   }
@@ -324,6 +325,11 @@ function renderSheet() {
   if (kind === 'deleteCoffee') {
     html = head(`Delete ${esc(draft.name)}?`, 'This removes the coffee and its roast dates from the machine and cannot be undone. Shots already pulled with it keep their record.')
       + `<div class="row" style="justify-content:flex-end;gap:10px"><button class="btn" data-x>Cancel</button><button class="btn" style="background:var(--coral);color:var(--ink);font-weight:600" data-confirm-delete>Delete</button></div>`;
+  }
+
+  if (kind === 'newBag') {
+    html = head(`Start a new bag of ${esc(draft.name)}?`, `The count goes back to a full ${esc(draft.weight)} g bag. Shots already made stay in your history.`)
+      + `<div class="row" style="justify-content:flex-end;gap:10px"><button class="btn" data-x>Cancel</button><button class="btn primary" data-confirm-newbag>Start new bag</button></div>`;
   }
 
   if (kind === 'addCoffee' || kind === 'editCoffee') {
@@ -1103,6 +1109,8 @@ function bindSheet(el) {
   });
   const keyRemove = el.querySelector('[data-key-remove]');
   if (keyRemove) keyRemove.addEventListener('click', () => { geminiKey.set(''); openSheet('settings', { tab: 'app' }); });
+  const nb = el.querySelector('[data-confirm-newbag]');
+  if (nb) nb.addEventListener('click', async () => { closeAll(); await actions.newBag(opts.id); });
   const del = el.querySelector('[data-confirm-delete]');
   if (del) del.addEventListener('click', async () => { closeAll(); await actions.deleteBean(opts.id); });
   const clear = el.querySelector('[data-clear]');
