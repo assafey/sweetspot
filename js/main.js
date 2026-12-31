@@ -92,8 +92,12 @@ function render() {
   const v = VIEWS[state.view] || VIEWS.setup;
   const key = v.key();
   if (shown.name !== state.view || shown.key !== key) {
+    const again = shown.name === state.view;
+    const sc = again && view.querySelector('.pscroll'), keep = sc ? sc.scrollTop : 0;
     shown = { name: state.view, key };
     v.render(view);
+    // a late load (shots, maintenance) redraws the screen: the list stays where the user scrolled it
+    if (keep) { const n = view.querySelector('.pscroll'); if (n) n.scrollTop = keep; }
   } else {
     v.patch(view);
   }

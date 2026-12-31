@@ -11,7 +11,7 @@ import { startScaleWatch } from './scales.js';
 import { onSteamSnapshot } from './ui/steamlive.js';
 import { loadMaint, countShot, countWater, markDone } from './maint.js';
 import { loadMaxTimes, maxTimeFor } from './maxtime.js';
-import { dripCorrection, makeSettler } from './drip.js';
+import { dripCorrection, makeSettler, applySavedYield } from './drip.js';
 import { cleanTags, newTagId } from './tags.js';
 import { bagLeft, bagTotal } from './bag.js';
 
@@ -204,7 +204,11 @@ export function shotToSeries(shot) {
     cupFlow: x.scale ? x.scale.weightFlow : null,
     substate: x.machine.state && x.machine.state.substate, frame: x.machine.profileFrame,
   }));
-  return { id: shot.id, timestamp: shot.timestamp, samples, profileData: shot.workflow && shot.workflow.profile, metrics: metrics(samples, shot.workflow && shot.workflow.context) };
+  const mt = metrics(samples, shot.workflow && shot.workflow.context);
+  // Decaid stops recording when the machine leaves the shot, but drips keep falling: the yield saved
+  // with the shot (after the scale settled) is the real one.
+  applySavedYield(mt, shot.annotations);
+  return { id: shot.id, timestamp: shot.timestamp, samples, profileData: shot.workflow && shot.workflow.profile, metrics: mt };
 }
 
 // ---------------- live streams ----------------
@@ -350,6 +354,7 @@ function finishShot() {
   const prev = state.previousShot;
   state.lastShot = { ...finished, previous: prev };
   countShot();
+  finished.settled = settleYield(finished, baseWeight);
   if (prefs.dripAuto) autoDrip(finished, stoppedForTime, baseWeight);
   // the suggested grind has been used now
   if (state.selectedBeanId && state.nextGrind[state.selectedBeanId] != null) {
@@ -376,28 +381,33 @@ function finishShot() {
 
 // Settings → Machine → Calibration → Stop early for drips → Automatic:
 // after a weight-stopped shot, move Decaid's multiplier toward zero overshoot.
+// The drips keep falling after the machine leaves the shot, so watch the scale for a few more
+// seconds (the cup may be lifted off sooner). The Taste screen and the saved shot show what is really in the cup.
+// Resolves to the settled yield, or null when the scale was touched.
+async function settleYield(shot, baseWeight) {
+  let yieldG = shot.metrics && shot.metrics.yield;
+  if (yieldG == null || !state.scale.connected) return yieldG;
+  const settle = makeSettler(yieldG);
+  for (let i = 0; i < 24; i++) {
+    await new Promise((r) => setTimeout(r, 250));
+    if (!state.scale.connected) break;
+    const r = settle(state.scale.weight - baseWeight);
+    if (r.state === 'bad') return null;
+    yieldG = r.yieldG;
+    if (r.state === 'done') break;
+  }
+  if (yieldG > shot.metrics.yield) {
+    shot.metrics.yield = yieldG;
+    if (shot.metrics.dose) shot.metrics.ratio = yieldG / shot.metrics.dose;
+    if (state.lastShot && state.lastShot.samples === shot.samples) emit();
+  }
+  return yieldG;
+}
+
 async function autoDrip(shot, stoppedForTime, baseWeight) {
   try {
-    // The drips keep falling after the machine leaves the shot, so watch the scale
-    // for a few more seconds (the cup may be lifted off sooner).
-    let yieldG = shot.metrics && shot.metrics.yield;
-    if (yieldG != null && state.scale.connected) {
-      const settle = makeSettler(yieldG);
-      for (let i = 0; i < 24; i++) {
-        await new Promise((r) => setTimeout(r, 250));
-        if (!state.scale.connected) break;
-        const r = settle(state.scale.weight - baseWeight);
-        if (r.state === 'bad') return; // the scale was touched: learn nothing from this shot
-        yieldG = r.yieldG;
-        if (r.state === 'done') break;
-      }
-      // the Taste screen and the saved rating should show what is really in the cup
-      if (yieldG > shot.metrics.yield && state.lastShot && state.lastShot.samples === shot.samples) {
-        shot.metrics.yield = yieldG;
-        if (shot.metrics.dose) shot.metrics.ratio = yieldG / shot.metrics.dose;
-        emit();
-      }
-    }
+    const yieldG = await shot.settled;
+    if (yieldG == null) return; // the scale was touched: learn nothing from this shot
     const cfg = await api.getSettings();
     const r = dripCorrection({ samples: shot.samples, yieldG, target: shot.context.targetYield, current: cfg.weightFlowMultiplier, stoppedForTime });
     if (!r) return;
@@ -459,13 +469,17 @@ const rpmNow = () => (state.selectedBeanId ? state.grindRpm[state.selectedBeanId
 
 // Keep the grinder speed of the shot on the shot, even when it is saved without a rating
 async function annotateRpm(id, shot) {
-  if (!shot || shot.rpm == null) return;
+  if (!shot) return;
+  await shot.settled;
+  const actualYield = shot.metrics && shot.metrics.yield ? +shot.metrics.yield.toFixed(1) : undefined;
+  if (shot.rpm == null) { if (actualYield) await api.updateShot(id, { annotations: { actualYield } }); return; }
   let extras = {};
   try { const cur = await api.getShot(id); extras = (cur && cur.annotations && cur.annotations.extras) || {}; } catch { /* write ours only */ }
-  await api.updateShot(id, { annotations: { extras: { ...extras, sweetspot: { ...(extras.sweetspot || {}), rpm: shot.rpm } } } });
+  await api.updateShot(id, { annotations: { actualYield, extras: { ...extras, sweetspot: { ...(extras.sweetspot || {}), rpm: shot.rpm } } } });
 }
 
 async function annotate(id, t, shot) {
+  await shot.settled;
   // keep what others stored in extras (the Visualizer plugin keeps its id there)
   let extras = {};
   try { const cur = await api.getShot(id); extras = (cur && cur.annotations && cur.annotations.extras) || {}; } catch { /* write ours only */ }

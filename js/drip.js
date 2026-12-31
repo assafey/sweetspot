@@ -42,3 +42,11 @@ export function makeSettler(recordedYield) {
     return still >= SETTLE_STILL_READS ? { state: 'done', yieldG: best } : { state: 'more', yieldG: best };
   };
 }
+
+// A stored shot stops recording when the machine leaves the shot, but drips keep falling. The yield saved
+// with the shot (annotations.actualYield, written after the scale settled) is the real one when it is larger.
+export function applySavedYield(mt, annotations) {
+  const saved = annotations && +annotations.actualYield;
+  if (mt && saved > (mt.yield || 0)) { mt.yield = saved; if (mt.dose) mt.ratio = saved / mt.dose; }
+  return mt;
+}
