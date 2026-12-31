@@ -122,6 +122,19 @@ def test_coffee_list_scrolls_under_a_fixed_header(app):
     assert top() == before, 'title, search and filters stay put'
 
 
+def test_coffee_list_keeps_its_place_when_the_screen_redraws(app):
+    app.open()
+    app.js("""async () => { const a = await import('/js/api.js'); const c = await import('/js/controller.js');
+        for (let i = 0; i < 18; i++) await a.api.createBean({ name: 'Extra ' + i, roaster: 'R' });
+        await c.loadBeans(); }""")
+    app.until('state.beans.length >= 20')
+    app.settle()
+    app.js("() => { document.querySelector('.pscroll').scrollTop = 300 }")
+    app.js("import('/js/store.js').then((s) => { s.state.bagLeft = { ...s.state.bagLeft, extra: 1 }; s.emit(); })")
+    app.settle()
+    assert app.js("() => document.querySelector('.pscroll').scrollTop") > 100, 'a redraw must not send the list back to the top'
+
+
 def test_bag_finished_lines_up_with_the_text_above(app):
     app.open()
     app.js("""() => { document.querySelector('.pcard[data-bean]').insertAdjacentHTML('beforeend',
