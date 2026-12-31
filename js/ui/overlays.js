@@ -331,8 +331,8 @@ function renderSheet() {
   if (kind === 'newBag') {
     if (draft.bag == null) draft.bag = +draft.weight || 250;
     html = head(`New bag of ${esc(draft.name)}`, 'How much coffee is in the bag now. The count goes down from here. Shots already made stay in your history.')
-      + `<div class="srow" style="display:flex;align-items:center;justify-content:space-between;padding:10px 0"><div><div class="h" style="font-size:15px;font-weight:600">In the bag now</div><div class="faint" style="font-size:13px">Starts at the bag weight set for the coffee</div></div>
-        <span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-bagstep="-1" aria-label="Less">−</button><span class="mono" style="min-width:84px;text-align:center;font-size:20px">${draft.bag} g</span><button class="sbtn sm" data-bagstep="1" aria-label="More">+</button></span></div>`
+      + `<div class="srow" style="display:flex;align-items:center;justify-content:space-between;padding:10px 0"><div><div class="h" style="font-size:15px;font-weight:600">In the bag now</div><div class="faint" style="font-size:13px">Type the grams, or use − / + (5 g). Starts at the bag weight set for the coffee</div></div>
+        <span style="display:flex;align-items:center;gap:8px"><button class="sbtn sm" data-bagstep="-1" aria-label="Less">−</button><input class="input mono" type="number" inputmode="numeric" min="1" max="5000" step="5" data-bagnum value="${draft.bag == null ? '' : draft.bag}" aria-label="Grams in the bag now" style="width:96px;height:48px;text-align:center;font-size:20px"><span class="faint" style="font-size:16px">g</span><button class="sbtn sm" data-bagstep="1" aria-label="More">+</button></span></div>`
       + `<div class="row" style="justify-content:flex-end;gap:10px"><button class="btn" data-x>Cancel</button><button class="btn primary" data-confirm-newbag>Start new bag</button></div>`;
   }
 
@@ -1116,8 +1116,13 @@ function bindSheet(el) {
   const bd = el.querySelector('[data-bagdone]');
   if (bd) bd.addEventListener('click', async () => { closeAll(); await actions.bagFinished(opts.id); });
   const nb = el.querySelector('[data-confirm-newbag]');
-  if (nb) nb.addEventListener('click', async () => { closeAll(); await actions.newBag(opts.id, draft.bag); });
-  el.querySelectorAll('[data-bagstep]').forEach((b) => b.addEventListener('click', () => { draft.bag = clamp(draft.bag + 10 * +b.dataset.bagstep, 10, 2000); renderSheet(); }));
+  if (nb) nb.addEventListener('click', async () => {
+    if (!(draft.bag > 0)) { toast('Type how many grams are in the bag'); return; }
+    closeAll(); await actions.newBag(opts.id, draft.bag);
+  });
+  const bn = el.querySelector('[data-bagnum]');
+  if (bn) bn.addEventListener('input', () => { const v = Math.round(parseFloat(bn.value)); draft.bag = v > 0 ? Math.min(v, 5000) : null; });
+  el.querySelectorAll('[data-bagstep]').forEach((b) => b.addEventListener('click', () => { draft.bag = clamp((draft.bag || 0) + 5 * +b.dataset.bagstep, 5, 5000); renderSheet(); }));
   const del = el.querySelector('[data-confirm-delete]');
   if (del) del.addEventListener('click', async () => { closeAll(); await actions.deleteBean(opts.id); });
   const clear = el.querySelector('[data-clear]');
