@@ -870,6 +870,20 @@ const actions2 = {
     try { await api.storeSet('quickProfiles', state.quickProfiles); } catch (e) { toast('Could not save favorites'); }
   },
 
+  // Decaid keeps its own copy of the profile in the workflow, and that copy is what the machine runs.
+  // After an edit is saved, send the new version there too when the edited profile is the one loaded.
+  // Only the profile goes: grind, dose and yield stay as they are. Returns false (with a toast) when it failed.
+  async syncWorkflowProfile(oldId, oldTitle, rec) {
+    if (!rec || !rec.profile) return true;
+    const wfp = state.workflow && state.workflow.profile;
+    const loaded = state.selectedProfileId === oldId || state.selectedProfileId === rec.id || (wfp && wfp.title === oldTitle);
+    if (!loaded) return true;
+    state.workflow = { ...(state.workflow || {}), profile: rec.profile };
+    emit();
+    try { state.workflow = await api.updateWorkflow({ profile: rec.profile }); emit(); return true; }
+    catch (e) { toast('Saved, but the machine still has the old profile: ' + e.message + '. Tap the profile again to load it.', 6000); return false; }
+  },
+
   async setQuickSlot(index, profileId) {
     pruneFavorites();
     const q = state.quickProfiles.slice();
