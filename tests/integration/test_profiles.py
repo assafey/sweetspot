@@ -468,3 +468,48 @@ def test_profile_change_loads_grinder_speed_from_that_profiles_shot(app):
       await c.actions.selectProfile(first.id);
     })()""")
     app.until("state.grindRpm.b1 === 1100")
+
+
+def _own_steps_profile_loaded(app):
+    """Save a copy of a built-in Steps profile, load it on the machine with a grind, dose and yield set."""
+    _editor(app)
+    app.click('[data-sec="0"]', 100)
+    app.click('[data-seg=pump][data-v=pressure]', 200)
+    app.click('[data-e=saveas]', 1200)
+    app.js("""async () => { const s = await import('/js/store.js'); const c = await import('/js/controller.js');
+      const r = s.state.profiles.find((x) => /\\(mine\\)/.test(x.profile.title));
+      await c.actions.selectProfile(r.id);
+      await (await import('/js/api.js')).api.updateWorkflow({ context: { grinderSetting: '2.3', targetDoseWeight: 17, targetYield: 41 } });
+      s.state.workflow = await (await import('/js/api.js')).api.getWorkflow(); }""")
+    assert app.state("state.workflow.context.grinderSetting") == '2.3'
+    return app.state("state.profiles.find((x) => x.id === state.selectedProfileId).id")
+
+
+def _first_step_pressure(app):
+    return app.js("import('/js/api.js').then(async (a) => (await a.api.getWorkflow()).profile.steps[0].pressure)")
+
+
+def test_saving_an_edit_of_the_loaded_profile_sends_it_to_the_machine_keeping_grind_dose_and_yield(app):
+    old_id = _own_steps_profile_loaded(app)
+    before = _first_step_pressure(app)
+    app.mod('ui/editor.js', f"m.openEditor('{old_id}')"); app.wait(400)
+    app.click('[data-sec="1"]', 100)
+    app.click('[data-st=pressure][data-d="0.1"]', 100)
+    app.click('[data-e=save]', 1200)
+    assert app.toast() == 'Profile saved'
+    assert _first_step_pressure(app) != before, 'the machine still has the old profile'
+    assert app.state("state.workflow.profile.steps[0].pressure") == _first_step_pressure(app)
+    ctx = app.state("state.workflow.context")
+    assert (ctx['grinderSetting'], ctx['targetDoseWeight'], ctx['targetYield']) == ('2.3', 17, 41)
+    assert app.state("state.profiles.some((x) => x.id === state.selectedProfileId)")
+
+
+def test_a_save_that_cannot_reach_the_machine_does_not_say_saved(app):
+    old_id = _own_steps_profile_loaded(app)
+    app.mod('ui/editor.js', f"m.openEditor('{old_id}')"); app.wait(400)
+    app.click('[data-sec="1"]', 100)
+    app.click('[data-st=pressure][data-d="0.1"]', 100)
+    app.js("""import('/js/api.js').then((a) => { a.api.updateWorkflow = () => Promise.reject(new Error('offline')); })""")
+    app.click('[data-e=save]', 1200)
+    assert 'still has the old profile' in app.toast()
+
