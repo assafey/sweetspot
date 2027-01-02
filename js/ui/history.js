@@ -7,9 +7,10 @@ import { api } from '../api.js';
 import { shotToSeries, uploadShot, loadVisStatus, fixShotSetup } from '../controller.js';
 import { esc, fx, icon, toast, backButton, uploadIcon, gestures, menuSpot } from '../util.js';
 import { openSheet } from './overlays.js';
-import { drawChart } from './chart.js';
+import { drawChart, startSim } from './chart.js';
 import { evaluate, goalText } from '../goals.js';
 
+const playIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>';
 const H = { items: [], total: 0, loading: false, q: '', sel: null, detail: null, cmp: null, picking: false, confirmDel: false, prevView: 'setup', uploading: null, menu: null };
 
 export function openHistory() {
@@ -119,6 +120,7 @@ export function renderHistory(el) {
       </div>
       <div class="card hchart">
         <div class="hprof">${esc(p ? p.title : '')}</div>
+        ${se && se.samples && se.samples.length > 1 ? `<button class="btn hsim" data-h="sim">${playIcon}Run simulation</button>` : ''}
         <div data-h="chart" class="hchartbox"></div>
       </div>
       ${H.cmp ? `<div class="faint" style="font-size:12px">Dashed: ${esc(ctxOf(H.items.find((x) => x.id === H.cmp.id)).coffeeName || '')} · ${when(H.cmp.timestamp)}</div>` : ''}
@@ -156,6 +158,16 @@ export function renderHistory(el) {
       emit();
     } });
   }));
+  on('sim', async () => {
+    // the dashed shot: the one picked with Compare, else the one before with the same coffee
+    let g = H.cmp, label = g ? `${esc(ctxOf(H.items.find((x) => x.id === g.id)).coffeeName || 'compared shot')}<br>${when(g.timestamp)}` : '';
+    if (!g) {
+      const pv = prevShot(s.id);
+      if (pv) { try { g = shotToSeries(await api.getShot(pv.id)); label = `previous shot<br>${when(pv.timestamp)}`; } catch (e) { g = null; } }
+    }
+    const host = el.querySelector('[data-h="chart"]');
+    if (host) startSim(host, { ghost: g ? g.samples : null, ghostLabel: label.replace('Dashed: ', '') });
+  });
   on('compare', () => { if (H.cmp) H.cmp = null; else { H.picking = true; toast('Tap the shot to compare with'); } emit(); });
   on('scrim', () => { H.menu = null; H.confirmDel = false; emit(); });
   on('share', async () => {

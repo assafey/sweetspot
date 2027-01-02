@@ -262,8 +262,16 @@ button.bigval:active { background: var(--surface-2); }
 .recipe.new { color: var(--amber); background: rgba(245,165,36,.08); }
 .bigval.unset { color: var(--amber); }
 .chartfs-able { cursor: zoom-in; }
-.chartfs { position: fixed !important; inset: 0 !important; z-index: 70; width: auto !important; height: auto !important; background: var(--bg); padding: 72px 20px 16px; cursor: zoom-out; }
+.chartfs { position: fixed !important; inset: 0 !important; z-index: 70; width: auto !important; height: auto !important; background: var(--bg); padding: 0; cursor: zoom-out; }
+.chartfs.chartfs svg { inset: 76px 16px 10px 16px; width: calc(100% - 32px); height: calc(100% - 86px); }
 .chartfs-back { position: fixed; top: 14px; left: 16px; z-index: 71; }
+.simbar { position: fixed; top: 0; left: 0; right: 0; height: 84px; z-index: 72; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 10px; pointer-events: none; }
+.simbar .btn { position: absolute; top: 14px; right: 16px; height: 48px; gap: 8px; display: flex; align-items: center; pointer-events: auto; }
+.simclock { font-size: 28px; font-weight: 600; color: var(--text); line-height: 1.1; }
+.simsteps { display: flex; gap: 6px; margin-top: 6px; }
+.simpill { padding: 6px 12px; border-radius: 999px; font-size: 14px; background: var(--surface-2); color: var(--muted); white-space: nowrap; }
+.simpill.on { background: var(--cream); color: var(--ink); font-weight: 600; }
+.simghost { position: absolute; top: 20px; left: 126px; font-size: 13px; color: var(--muted); }
 #sleep { position: fixed; inset: 0; z-index: 90; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
 #sleep[hidden] { display: none; }
 #sleep .zz { font-size: 28px; color: #4A403A; letter-spacing: .1em; }
@@ -303,7 +311,9 @@ button.bigval:active { background: var(--surface-2); }
 .scell.chg .mono, .scell.chg .faint { color: var(--amber); }
 .hchart { flex: 1; min-height: 0; padding: 10px 10px 6px; position: relative; }
 .hprof { position: absolute; left: 18px; top: 12px; font-size: 20px; font-weight: 600; }
+.hsim { position: absolute; right: 10px; top: 6px; height: 44px; gap: 8px; display: flex; align-items: center; z-index: 2; }
 .hchartbox { position: absolute; inset: 46px 10px 6px; }
+.hchartbox svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .hnotes { flex-shrink: 0; padding: 10px 18px; display: flex; gap: 16px; align-items: center; }
 .hnotes .n { font-size: 15px; color: var(--text-2); min-width: 0; }
 .hnotes .n.faint { color: var(--faint); }

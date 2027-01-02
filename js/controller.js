@@ -13,7 +13,7 @@ import { loadMaint, countShot, countWater, markDone } from './maint.js';
 import { loadMaxTimes, maxTimeFor } from './maxtime.js';
 import { dripCorrection, makeSettler, applySavedYield } from './drip.js';
 import { cleanTags, newTagId } from './tags.js';
-import { bagLeft, bagTotal } from './bag.js';
+import { bagLeft } from './bag.js';
 
 const KIND_TO_STATE = { flush: 'flush', water: 'hotWater', steam: 'steam' };
 const STATE_TO_KIND = { flush: 'flush', hotWater: 'water', steam: 'steam', steamRinse: 'steam' };
@@ -97,16 +97,16 @@ async function lastShotOfProfile(b, title) {
 
 // Grams left in each coffee's current bag: its bag weight minus the doses of the shots made from that bag.
 export async function loadBagLeft() {
-  const out = {}, tot = {};
+  const out = {};
   const bs = await api.storeGet('bags').catch(() => null);
   state.bagStart = bs && typeof bs === 'object' ? bs : {};
   await Promise.all(state.beans.filter((b) => b.batch && +b.batch.weight > 0).map(async (b) => {
     const r = await api.listShots(`beanId=${encodeURIComponent(b.id)}&limit=500`).catch(() => null);
     const st = state.bagStart[b.id];
     const rec = st && st.batchId === b.batch.id ? st : null;
-    if (r) { out[b.id] = rec && rec.finished ? 0 : bagLeft(b.batch, r.items || [], rec && rec.since, rec && rec.start); tot[b.id] = bagTotal(b.batch, rec); }
+    if (r) { out[b.id] = rec && rec.finished ? 0 : bagLeft(b.batch, r.items || [], rec && rec.since, rec && rec.start); }
   }));
-  if (JSON.stringify([out, tot]) !== JSON.stringify([state.bagLeft, state.bagTotal])) { state.bagLeft = out; state.bagTotal = tot; emit(); }
+  if (JSON.stringify(out) !== JSON.stringify(state.bagLeft)) { state.bagLeft = out; emit(); }
 }
 
 export async function loadLastShots() {
@@ -868,6 +868,20 @@ const actions2 = {
     state.quickProfiles = state.quickProfiles.map((id) => (id === oldId ? newId : id)).filter((id, i, a) => a.indexOf(id) === i);
     emit();
     try { await api.storeSet('quickProfiles', state.quickProfiles); } catch (e) { toast('Could not save favorites'); }
+  },
+
+  // Decaid keeps its own copy of the profile in the workflow, and that copy is what the machine runs.
+  // After an edit is saved, send the new version there too when the edited profile is the one loaded.
+  // Only the profile goes: grind, dose and yield stay as they are. Returns false (with a toast) when it failed.
+  async syncWorkflowProfile(oldId, oldTitle, rec) {
+    if (!rec || !rec.profile) return true;
+    const wfp = state.workflow && state.workflow.profile;
+    const loaded = state.selectedProfileId === oldId || state.selectedProfileId === rec.id || (wfp && wfp.title === oldTitle);
+    if (!loaded) return true;
+    state.workflow = { ...(state.workflow || {}), profile: rec.profile };
+    emit();
+    try { state.workflow = await api.updateWorkflow({ profile: rec.profile }); emit(); return true; }
+    catch (e) { toast('Saved, but the machine still has the old profile: ' + e.message + '. Tap the profile again to load it.', 6000); return false; }
   },
 
   async setQuickSlot(index, profileId) {
