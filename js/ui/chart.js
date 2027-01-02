@@ -233,9 +233,13 @@ function bindSimDrag(host) {
     sim.t = Math.max(0, Math.min(sim.total, ((x - PAD.l) / g.pw) * g.maxT));
     sim.playing = false;
   };
-  host.addEventListener('pointerdown', (e) => { if (!host._sim) return; host._dragging = true; try { host.setPointerCapture(e.pointerId); } catch (err) { /* no capture: the move still works over the chart */ } move(e); });
+  host.addEventListener('pointerdown', (e) => { if (!host._sim) return; host._dragging = true; host._wasPlaying = host._sim.playing; try { host.setPointerCapture(e.pointerId); } catch (err) { /* no capture: the move still works over the chart */ } move(e); });
   host.addEventListener('pointermove', (e) => { if (host._dragging) move(e); });
-  const up = () => { host._dragging = false; };
+  const up = () => { // let go: keep playing from here if it was playing when grabbed
+    const sim = host._sim;
+    if (host._dragging && sim && host._wasPlaying && sim.t < sim.total - 0.05) { sim.base = sim.t; sim.t0 = performance.now(); sim.playing = true; }
+    host._dragging = false;
+  };
   host.addEventListener('pointerup', up);
   host.addEventListener('pointercancel', up);
 }

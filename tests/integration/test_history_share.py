@@ -293,3 +293,21 @@ def test_history_simulation_shows_dashed_shot(app):
     app.until("!!document.querySelector('.simghost')")
     assert app.js("document.querySelector('[data-h=chart] svg').innerHTML.includes('stroke-dasharray=\"6 5\"')")
     assert 'previous shot' in app.js("document.querySelector('.simghost').textContent")
+
+
+def test_history_simulation_drag_while_playing(app):
+    """Dragging the line while it plays: it follows the finger and plays on from there."""
+    app.open()
+    open_history(app)
+    app.click('[data-h=sim]')
+    app.until("document.querySelector('[data-h=chart]')._sim.t > 0.3")
+    box = app.js("(() => { const r = document.querySelector('[data-h=chart] svg').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()")
+    y = box[1] + box[3] / 2
+    app.page.mouse.move(box[0] + box[2] * 0.2, y)
+    app.page.mouse.down()
+    app.page.mouse.move(box[0] + box[2] * 0.4, y)
+    assert not app.js("document.querySelector('[data-h=chart]')._sim.playing")  # held: the line stays under the finger
+    t_held = app.js("document.querySelector('[data-h=chart]')._sim.t")
+    app.page.mouse.up()
+    assert app.js("document.querySelector('[data-h=chart]')._sim.playing")  # let go: plays on
+    app.until(f"document.querySelector('[data-h=chart]')._sim.t > {t_held} + 0.3 || !document.querySelector('[data-h=chart]')._sim.playing")
