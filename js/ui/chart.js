@@ -57,7 +57,8 @@ export function drawChart(host, args) {
   host._args = args;
   bindFullScreen(host);
   const { series, ghost, lines, minSeconds = 30, marker, preinfusionEnd, message, steps } = args;
-  const w = Math.max(200, host.clientWidth), h = Math.max(120, host.clientHeight);
+  const fs = host.classList.contains('chartfs'); // full screen: the chart sits under the Back button
+  const w = Math.max(200, host.clientWidth - (fs ? 32 : 0)), h = Math.max(120, host.clientHeight - (fs ? 86 : 0));
   const maxT = Math.max(minSeconds, Math.ceil(((series && series.length ? series[series.length - 1].t : 0) + 2) / 5) * 5,
     ghost && ghost.length ? Math.ceil(ghost[ghost.length - 1].t / 5) * 5 : 0);
   const pw = w - PAD.l - PAD.r, ph = h - PAD.t - PAD.b;
