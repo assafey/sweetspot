@@ -250,3 +250,46 @@ def test_history_chart_full_screen_fits(app):
     box = app.js("(() => { const r = document.querySelector('[data-h=chart] svg').getBoundingClientRect(); return [r.top, r.bottom, innerHeight]; })()")
     assert box[1] <= box[2] + 1 and box[0] >= 70, box
     assert app.js("document.querySelector('[data-h=chart] svg').textContent.includes('0s')")
+
+
+def test_history_run_simulation(app):
+    """Run simulation: replays the shot in full screen; Pause holds it, dragging moves the line, Back stops."""
+    app.open()
+    open_history(app)
+    app.click('[data-h=sim]')
+    app.until("!!document.querySelector('.simbar')")
+    assert app.js("document.querySelector('[data-h=chart]').classList.contains('chartfs')")
+    app.until("document.querySelector('[data-h=chart]')._sim.t > 0.3")
+    assert 'Pause' in app.js("document.querySelector('.simplay').textContent")
+    # the values follow the line
+    assert app.js("/Pressure\\s+[\\d.]+ bar/.test(document.querySelector('[data-h=chart] svg').textContent)")
+    app.click('.simplay')
+    app.until("!document.querySelector('[data-h=chart]')._sim.playing")
+    assert 'Play' in app.js("document.querySelector('.simplay').textContent")
+    # drag the line to the middle of the chart, then near the start
+    box = app.js("(() => { const r = document.querySelector('[data-h=chart] svg').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()")
+    y = box[1] + box[3] / 2
+    app.page.mouse.click(box[0] + box[2] * 0.5, y)
+    t_mid = app.js("document.querySelector('[data-h=chart]')._sim.t")
+    assert 5 < t_mid <= app.js("document.querySelector('[data-h=chart]')._sim.total")
+    assert not app.js("document.querySelector('[data-h=chart]')._sim.playing")
+    app.page.mouse.click(box[0] + box[2] * 0.02, y)
+    assert app.js("document.querySelector('[data-h=chart]')._sim.t") < t_mid
+    assert app.js("!!document.querySelector('.simpill')")
+    app.click('.chartfs-back', 400)
+    assert app.js("!document.querySelector('.simbar') && !document.querySelector('[data-h=chart]')._sim")
+
+
+def test_history_simulation_shows_dashed_shot(app):
+    """A dashed previous shot is drawn behind the replay and named at the top."""
+    app.open()
+    open_history(app)
+    app.js("""(async () => {
+      const { startSim } = await import('/js/ui/chart.js');
+      const host = document.querySelector('[data-h=chart]');
+      const ghost = host._args.series.map((s) => ({ ...s, pressure: s.pressure * 0.9 }));
+      startSim(host, { ghost, ghostLabel: 'previous shot<br>Dec 30' });
+    })()""")
+    app.until("!!document.querySelector('.simghost')")
+    assert app.js("document.querySelector('[data-h=chart] svg').innerHTML.includes('stroke-dasharray=\"6 5\"')")
+    assert 'previous shot' in app.js("document.querySelector('.simghost').textContent")

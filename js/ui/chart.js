@@ -1,4 +1,4 @@
-import { fx, tv, esc, backButton } from '../util.js';
+import { fx, tv, tunit, esc, backButton } from '../util.js';
 // Shot chart drawn as SVG sized to its container.
 // Left axis 0–10: pressure (bar), water flow (ml/s), cup flow (g/s). Right axis: temperature.
 
@@ -30,6 +30,7 @@ export function stepMarks(series, steps) {
 }
 
 const LABEL = { pressure: 'Pressure', waterFlow: 'Flow', cupFlow: 'Cup', temp: 'Temp' };
+const UNIT = { pressure: 'bar', waterFlow: 'ml/s', cupFlow: 'g/s' };
 let fsClose = null;
 
 // Tap the chart: it fills the screen. Tap it again, or Back, to return.
@@ -38,6 +39,7 @@ function bindFullScreen(host) {
   host._fs = true;
   host.classList.add('chartfs-able');
   const set = (on) => {
+    if (!on && host._sim) stopSim(host, false);
     host.classList.toggle('chartfs', on);
     if (fsClose) { fsClose.remove(); fsClose = null; }
     if (on) {
@@ -50,18 +52,23 @@ function bindFullScreen(host) {
     }
     host._html = null; if (host._args) drawChart(host, host._args);
   };
-  host.addEventListener('click', () => set(!host.classList.contains('chartfs')));
+  host._setFs = set;
+  host.addEventListener('click', () => { if (!host._sim) set(!host.classList.contains('chartfs')); });
 }
 
 export function drawChart(host, args) {
   host._args = args;
   bindFullScreen(host);
-  const { series, ghost, lines, minSeconds = 30, marker, preinfusionEnd, message, steps } = args;
+  const { series: all, lines, minSeconds = 30, marker, preinfusionEnd, message, steps } = args;
+  const sim = host._sim; // replay of the shot: only what has happened up to sim.t is drawn
+  const series = sim && all ? all.filter((x) => x.t <= sim.t) : all;
+  const ghost = sim && sim.ghost !== undefined ? sim.ghost : args.ghost;
   const fs = host.classList.contains('chartfs'); // full screen: the chart sits under the Back button
   const w = Math.max(200, host.clientWidth - (fs ? 32 : 0)), h = Math.max(120, host.clientHeight - (fs ? 86 : 0));
-  const maxT = Math.max(minSeconds, Math.ceil(((series && series.length ? series[series.length - 1].t : 0) + 2) / 5) * 5,
+  const maxT = Math.max(minSeconds, Math.ceil(((all && all.length ? all[all.length - 1].t : 0) + 2) / 5) * 5,
     ghost && ghost.length ? Math.ceil(ghost[ghost.length - 1].t / 5) * 5 : 0);
   const pw = w - PAD.l - PAD.r, ph = h - PAD.t - PAD.b;
+  host._geom = { w, maxT, pw };
   const X = (t) => PAD.l + (t / maxT) * pw;
   const Y = (v) => PAD.t + ph - (Math.max(0, Math.min(10.5, v)) / 10) * ph;
   const YT = (v) => PAD.t + ph - ((Math.max(T_MIN - 2, Math.min(T_MAX, v)) - T_MIN) / (T_MAX - T_MIN)) * ph;
@@ -95,13 +102,17 @@ export function drawChart(host, args) {
     for (const line of LINES) if (lines[line.key]) out.push(`<path d="${path(ghost, line)}" stroke="${line.color}" stroke-width="2" stroke-dasharray="6 5" fill="none" opacity=".45" stroke-linejoin="round"/>`);
   }
   // lines where the profile moves to its next step, with the step's name
-  let lastLabelX = -99;
+  // names that would touch the one before go on a second row
+  let lastLabelX = -999, row = 0;
   for (const mk of stepMarks(series, steps)) {
     out.push(`<path d="M${X(mk.t)} ${PAD.t}V${PAD.t + ph}" stroke="#a78bfa" stroke-width="1.5" stroke-dasharray="2 4" opacity=".8"/>`);
-    if (X(mk.t) - lastLabelX > 70) { out.push(`<text x="${X(mk.t) + 4}" y="${PAD.t + 14}" fill="#a78bfa" font-size="12">${esc(String(mk.name).slice(0, 16))}</text>`); lastLabelX = X(mk.t); }
+    const name = String(mk.name).slice(0, 16);
+    row = X(mk.t) - lastLabelX < name.length * 7 + 14 ? 1 - row : 0;
+    out.push(`<text x="${X(mk.t) + 4}" y="${PAD.t + 14 + row * 16}" fill="#a78bfa" font-size="12">${esc(name)}</text>`);
+    lastLabelX = X(mk.t);
   }
   // the temperature the profile asks for, dashed, next to the real one
-  if (steps && lines.temp && series && series.length) {
+  if (steps && lines.temp && series && series.length && !sim) {
     let d = '', pen = false;
     for (const s of series) {
       const st = s.frame != null && steps[s.frame], tt = st ? parseFloat(st.temperature) : NaN;
@@ -114,26 +125,119 @@ export function drawChart(host, args) {
     for (const line of LINES) if (lines[line.key]) out.push(`<path d="${path(series, line)}" stroke="${line.color}" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`);
     // each line is named where it ends
     const lastT = series[series.length - 1].t;
-    if (lastT > 1) {
+    if (sim || lastT > 1) {
       const ends = [];
       for (const line of LINES) {
         if (!lines[line.key]) continue;
-        for (let i = series.length - 1; i >= 0; i--) { const v = line.get(series[i]); if (v != null && !Number.isNaN(v)) { ends.push({ line, y: line.right ? YT(v) : Y(v), x: X(series[i].t) }); break; } }
+        for (let i = series.length - 1; i >= 0; i--) { const v = line.get(series[i]); if (v != null && !Number.isNaN(v)) { ends.push({ line, v, y: line.right ? YT(v) : Y(v), x: X(series[i].t) }); break; } }
       }
       ends.sort((a, b) => a.y - b.y);
-      for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 14) ends[i].y = ends[i - 1].y + 14;
-      for (const e of ends) {
+      for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < (sim ? 22 : 14)) ends[i].y = ends[i - 1].y + (sim ? 22 : 14);
+      if (sim) {
+        for (const e of ends) {
+          const txt = `${LABEL[e.line.key]}  ${e.line.key === 'temp' ? fx(tv(e.v), 1) + tunit() : fx(e.v, 1) + ' ' + UNIT[e.line.key]}`;
+          const tw = txt.length * 8.6 + 14, left = X(sim.t) + 24 + tw > w - PAD.r + 4, x0 = left ? X(sim.t) - 24 - tw : X(sim.t) + 20;
+          out.push(`<rect x="${x0}" y="${e.y - 17}" width="${tw}" height="24" rx="6" fill="#121010" opacity=".88"/><text x="${x0 + 7}" y="${e.y}" fill="${e.line.color}" font-size="15" font-weight="600">${esc(txt)}</text>`);
+        }
+      }
+      else for (const e of ends) {
         const left = e.x + 70 > w - PAD.r;
         out.push(`<text x="${left ? e.x - 8 : e.x + 8}" y="${e.y - 6}" fill="${e.line.color}" font-size="12" text-anchor="${left ? 'end' : 'start'}">${LABEL[e.line.key]}</text>`);
       }
     }
   }
-  const now = marker != null ? marker : (series && series.length ? series[series.length - 1].t : 0);
+  const now = sim ? sim.t : marker != null ? marker : (series && series.length ? series[series.length - 1].t : 0);
   out.push(`<path d="M${X(now)} ${PAD.t}V${PAD.t + ph}" stroke="#f2e8dc" stroke-width="1.5" ${marker != null ? 'stroke-dasharray="3 4"' : ''}/>`);
+  if (sim) { // the handle: drag the line back and forward
+    const hy = PAD.t + ph * 0.4;
+    out.push(`<rect x="${X(now) - 16}" y="${hy - 30}" width="32" height="60" rx="16" fill="#f2e8dc"/><path d="M${X(now) - 4} ${hy - 14}V${hy + 14}M${X(now) + 4} ${hy - 14}V${hy + 14}" stroke="#1a1614" stroke-width="2.5" stroke-linecap="round"/>`);
+  }
   if (message) out.push(`<text x="${PAD.l + pw / 2}" y="${PAD.t + ph / 2}" text-anchor="middle" fill="#8d857e" font-size="14">${message}</text>`);
   out.push('</svg>');
   const html = out.join('');
   if (host._html !== html) { host.innerHTML = html; host._html = html; } // unchanged chart: leave the page alone
+}
+
+// ---- Run simulation: replay a stored shot at the speed it ran, in full screen ----
+// The progress line can be paused and dragged back and forward. Only the chart
+// is drawn here (drawChart reads host._sim); this adds the clock, the profile
+// steps and Pause / Play on top.
+const playIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>';
+const pauseIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg>';
+
+export function startSim(host, { ghost, ghostLabel } = {}) {
+  const all = host._args && host._args.series;
+  if (!all || all.length < 2 || host._sim) return false;
+  const total = all[all.length - 1].t;
+  const sim = { t: 0, total, playing: true, base: 0, t0: performance.now(), ghost: ghost || null, drawn: -1, bar: null };
+  host._sim = sim;
+  bindSimDrag(host);
+  host._setFs(true);
+  const steps = host._args.steps || [];
+  const bar = document.createElement('div');
+  bar.className = 'simbar';
+  bar.innerHTML = `<div class="simclock mono">0.0 s</div><div class="simsteps"></div>${ghost ? `<div class="simghost">Dashed: ${ghostLabel || 'previous shot'}</div>` : ''}<button class="btn simplay" data-sim="play"></button>`;
+  document.body.appendChild(bar);
+  sim.bar = bar;
+  const pills = bar.querySelector('.simsteps'), clock = bar.querySelector('.simclock'), btn = bar.querySelector('.simplay');
+  const stepName = (i) => (steps[i] && steps[i].name) || `Step ${i + 1}`;
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (sim.playing) sim.playing = false;
+    else { if (sim.t >= sim.total - 0.05) sim.t = 0; sim.base = sim.t; sim.t0 = performance.now(); sim.playing = true; }
+  });
+  const update = () => {
+    const shown = all.filter((x) => x.t <= sim.t), cur = shown.length ? shown[shown.length - 1].frame : null;
+    const c = sim.t.toFixed(1) + ' s'; if (clock._v !== c) { clock.textContent = c; clock._v = c; }
+    let html = '';
+    if (steps.length && steps.length <= 7) html = steps.map((_, i) => `<span class="simpill${i === cur ? ' on' : ''}">${esc(stepName(i))}</span>`).join('');
+    else if (steps.length && cur != null) html = `<span class="simpill on">Step ${cur + 1} of ${steps.length} · ${esc(stepName(cur))}</span>`;
+    if (pills._v !== html) { pills.innerHTML = html; pills._v = html; }
+    const b = sim.playing ? pauseIcon + 'Pause' : playIcon + 'Play'; if (btn._v !== b) { btn.innerHTML = b; btn._v = b; }
+  };
+  const tick = () => {
+    if (host._sim !== sim) return;
+    if (sim.playing) {
+      sim.t = Math.min(sim.total, sim.base + (performance.now() - sim.t0) / 1000);
+      if (sim.t >= sim.total) sim.playing = false;
+    }
+    const q = Math.round(sim.t * 20);
+    if (q !== sim.drawn) { sim.drawn = q; drawChart(host, host._args); }
+    update();
+    sim.raf = requestAnimationFrame(tick);
+  };
+  update();
+  tick();
+  return true;
+}
+
+export function stopSim(host, redraw = true) {
+  const sim = host._sim;
+  if (!sim) return;
+  cancelAnimationFrame(sim.raf);
+  if (sim.bar) sim.bar.remove();
+  host._sim = null;
+  if (redraw && host._args) { host._html = null; drawChart(host, host._args); }
+}
+
+// Touch or drag anywhere on the chart to move the progress line there (pauses)
+function bindSimDrag(host) {
+  if (host._simDrag) return;
+  host._simDrag = true;
+  host.style.touchAction = 'none';
+  const move = (e) => {
+    const sim = host._sim, g = host._geom, svg = host.querySelector('svg');
+    if (!sim || !g || !svg) return;
+    const r = svg.getBoundingClientRect();
+    const x = ((e.clientX - r.left) / r.width) * g.w;
+    sim.t = Math.max(0, Math.min(sim.total, ((x - PAD.l) / g.pw) * g.maxT));
+    sim.playing = false;
+  };
+  host.addEventListener('pointerdown', (e) => { if (!host._sim) return; host._dragging = true; try { host.setPointerCapture(e.pointerId); } catch (err) { /* no capture: the move still works over the chart */ } move(e); });
+  host.addEventListener('pointermove', (e) => { if (host._dragging) move(e); });
+  const up = () => { host._dragging = false; };
+  host.addEventListener('pointerup', up);
+  host.addEventListener('pointercancel', up);
 }
 
 // Small preview of a profile's goals for the setup screen.
