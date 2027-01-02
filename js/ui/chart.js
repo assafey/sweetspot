@@ -31,7 +31,8 @@ export function stepMarks(series, steps) {
 
 const LABEL = { pressure: 'Pressure', waterFlow: 'Flow', cupFlow: 'Cup', temp: 'Temp' };
 const UNIT = { pressure: 'bar', waterFlow: 'ml/s', cupFlow: 'g/s' };
-let fsClose = null;
+const playIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>';
+let fsClose = null, fsSim = null;
 
 // Tap the chart: it fills the screen. Tap it again, or Back, to return.
 function bindFullScreen(host) {
@@ -42,7 +43,15 @@ function bindFullScreen(host) {
     if (!on && host._sim) stopSim(host, false);
     host.classList.toggle('chartfs', on);
     if (fsClose) { fsClose.remove(); fsClose = null; }
+    if (fsSim) { fsSim.remove(); fsSim = null; }
     if (on) {
+      if (host._args && host._args.onSim && host._args.series && host._args.series.length > 1) { // Run simulation: only in full screen
+        fsSim = document.createElement('button');
+        fsSim.className = 'btn chartfs-sim';
+        fsSim.innerHTML = playIcon + 'Run simulation';
+        fsSim.addEventListener('click', (e) => { e.stopPropagation(); host._args.onSim(host); });
+        document.body.appendChild(fsSim);
+      }
       const tmp = document.createElement('div');
       tmp.innerHTML = backButton('data-chartfs');
       fsClose = tmp.firstElementChild;
@@ -162,7 +171,6 @@ export function drawChart(host, args) {
 // The progress line can be paused and dragged back and forward. Only the chart
 // is drawn here (drawChart reads host._sim); this adds the clock, the profile
 // steps and Pause / Play on top.
-const playIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>';
 const pauseIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg>';
 
 export function startSim(host, { ghost, ghostLabel } = {}) {
@@ -173,6 +181,7 @@ export function startSim(host, { ghost, ghostLabel } = {}) {
   host._sim = sim;
   bindSimDrag(host);
   host._setFs(true);
+  if (fsSim) { fsSim.remove(); fsSim = null; }
   const steps = host._args.steps || [];
   const bar = document.createElement('div');
   bar.className = 'simbar';
