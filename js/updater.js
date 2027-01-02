@@ -16,7 +16,7 @@ import { toast } from './util.js';
 
 export const REPO = 'assafey/sweetspot';
 const ASSET = 'sweetspot.zip';
-const CHECK_EVERY_MS = 3 * 60 * 60 * 1000; // 3 h (GitHub allows 60 anonymous checks an hour)
+const CHECK_EVERY_MS = 2 * 60 * 60 * 1000; // 2 h (GitHub allows 60 anonymous checks an hour)
 
 export const update = {
   current: null,      // version of the running skin (from manifest.json)
