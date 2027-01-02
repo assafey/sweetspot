@@ -239,3 +239,14 @@ def test_fixing_the_last_shot_changes_the_grind_advice(app):
     text = app.js("(document.querySelector('.grindadv') || {}).textContent || ''")
     assert 'Recommended' in text, text
     assert float(text.split('Recommended ')[1].split(' ')[0]) < old + 0.5   # finer than the fixed grind
+
+
+def test_history_chart_full_screen_fits(app):
+    """Full screen: the whole chart (axis 0 and time labels) stays inside the screen."""
+    app.open()
+    open_history(app)
+    app.click('[data-h=chart]')
+    app.settle()
+    box = app.js("(() => { const r = document.querySelector('[data-h=chart] svg').getBoundingClientRect(); return [r.top, r.bottom, innerHeight]; })()")
+    assert box[1] <= box[2] + 1 and box[0] >= 70, box
+    assert app.js("document.querySelector('[data-h=chart] svg').textContent.includes('0s')")
