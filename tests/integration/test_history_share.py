@@ -256,7 +256,10 @@ def test_history_run_simulation(app):
     """Run simulation: replays the shot in full screen; Pause holds it, dragging moves the line, Back stops."""
     app.open()
     open_history(app)
-    app.click('[data-h=sim]')
+    assert not app.js("!!document.querySelector('[data-h=sim]')")  # no button on the card
+    app.click('[data-h=chart]')  # full screen first
+    assert not app.js("!!document.querySelector('.simbar')")
+    app.click('.chartfs-sim')
     app.until("!!document.querySelector('.simbar')")
     assert app.js("document.querySelector('[data-h=chart]').classList.contains('chartfs')")
     app.until("document.querySelector('[data-h=chart]')._sim.t > 0.3")
@@ -299,7 +302,10 @@ def test_history_simulation_drag_while_playing(app):
     """Dragging the line while it plays: it follows the finger and plays on from there."""
     app.open()
     open_history(app)
-    app.click('[data-h=sim]')
+    assert not app.js("!!document.querySelector('[data-h=sim]')")  # no button on the card
+    app.click('[data-h=chart]')  # full screen first
+    assert not app.js("!!document.querySelector('.simbar')")
+    app.click('.chartfs-sim')
     app.until("document.querySelector('[data-h=chart]')._sim.t > 0.3")
     box = app.js("(() => { const r = document.querySelector('[data-h=chart] svg').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()")
     y = box[1] + box[3] / 2
