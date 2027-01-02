@@ -11,7 +11,7 @@ import { startScaleWatch } from './scales.js';
 import { onSteamSnapshot } from './ui/steamlive.js';
 import { loadMaint, countShot, countWater, markDone } from './maint.js';
 import { loadMaxTimes, maxTimeFor } from './maxtime.js';
-import { dripCorrection, makeSettler, applySavedYield } from './drip.js';
+import { dripCorrection, makeSettler, applySavedYield, trustedYield } from './drip.js';
 import { cleanTags, newTagId } from './tags.js';
 import { bagLeft } from './bag.js';
 
@@ -511,7 +511,7 @@ export function metrics(samples, ctx = {}) {
   const poured = samples.filter((x) => x.substate !== 'pouringDone');
   const last = poured.length ? poured[poured.length - 1] : samples[samples.length - 1];
   const weights = samples.filter((x) => x.weight != null);
-  const yieldG = weights.length ? Math.max(...weights.map((x) => x.weight)) : null;
+  const yieldG = trustedYield(weights);
   const peak = Math.max(...samples.map((x) => x.pressure || 0));
   const pour = samples.find((x) => x.substate === 'pouring');
   const drops = weights.find((x) => x.weight > 0.5);

@@ -47,6 +47,18 @@ export function makeSettler(recordedYield) {
 // with the shot (annotations.actualYield, written after the scale settled) is the real one when it is larger.
 export function applySavedYield(mt, annotations) {
   const saved = annotations && +annotations.actualYield;
-  if (mt && saved > (mt.yield || 0)) { mt.yield = saved; if (mt.dose) mt.ratio = saved / mt.dose; }
+  // only a little more than was recorded is drips; a bigger number is a hand or a knock on the scale
+  if (mt && saved > (mt.yield || 0) && saved - (mt.yield || 0) <= SETTLE_MAX_EXTRA_G) { mt.yield = saved; if (mt.dose) mt.ratio = saved / mt.dose; }
   return mt;
+}
+
+// The weight in the cup at the end of a recording. Drips add a little after the pour ends; a hand on the cup or a
+// knock on the scale adds far more, and must not count as coffee. So: start from the weight when the pour ended and
+// take the highest reading that is at most SETTLE_MAX_EXTRA_G above it.
+export function trustedYield(samples) {
+  const w = (samples || []).filter((x) => x.weight != null);
+  if (!w.length) return null;
+  const poured = w.filter((x) => x.substate !== 'pouringDone');
+  const ref = (poured.length ? poured[poured.length - 1] : w[w.length - 1]).weight;
+  return Math.max(...w.map((x) => x.weight).filter((x) => x <= ref + SETTLE_MAX_EXTRA_G));
 }
